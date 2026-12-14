@@ -1,0 +1,27 @@
+site_name: gosetta
+repo_url: https://github.com/frederik-jatzkowski/gosetta
+theme:
+  name: readthedocs
+  navigation_depth: 3
+  highlightjs: false
+plugins:
+  - search
+extra_css:
+  - styles/code.css
+markdown_extensions:
+  - fenced_code
+  - codehilite:
+      guess_lang: false
+hooks:
+  - scripts/docs_site.py
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Guides:
+      - Generation and rollback: generation.md
+  - Examples:
+      - MiniCalc: minicalc.md
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn

@@ -1,0 +1,5 @@
+.idea/
+.docs-venv/
+site/
+.gosetta-lock/
+__pycache__/

@@ -1,0 +1,12 @@
+architecture:
+  layers:
+    domain:
+      path: internal/domain
+      recursive_slices: true
+    application:
+      path: internal/application
+  unchecked:
+    - cmd/**
+    - internal/infrastructure/**
+    - pkg/gosetta
+    - examples/**
