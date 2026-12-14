@@ -1,9 +1,8 @@
 # gosetta
 
-Gosetta turns tagged Go specifications into ordinary Go packages. Each compiler
-stage lives in its own package and can be generated independently.
+Gosetta turns Go specifications into ordinary Go packages. A project composes
+its own generator executables from the stage builders it uses.
 
-The bootstrap runs stage specifications and builds their outputs. Follow the
-[CLI quickstart](quickstart.md) to generate the
-[MiniCalc scaffold](minicalc.md), or read how
+Follow the [CLI quickstart](quickstart.md) to generate the
+[MiniCalc lexer](minicalc.md), or read how
 [generation handles existing outputs and failures](generation.md).

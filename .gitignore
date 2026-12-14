@@ -3,3 +3,6 @@
 site/
 .gosetta-lock/
 __pycache__/
+.lake/
+*_gen.go
+*.gen.go

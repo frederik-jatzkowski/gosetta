@@ -1,54 +1,63 @@
 # Generation and rollback
 
-Put a top-level `Spec` function in a Go file enabled by the `gosetta`
-build tag. The file can start with this build constraint and use the public
-gosetta package to declare its output.
+Compose a generator executable from Go specs. Run it from the Go module root.
+The composer joins the output base with each stage name. For example, with
+`internal` as the base, `syntax/parser` writes to `internal/syntax/parser`.
 
 ~~~go
 //go:build gosetta
 
-package example
+package main
 
-import "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+import (
+    "fmt"
+    "os"
 
-func Spec() ([]gosetta.SourceFile, error) {
-	return []gosetta.SourceFile{{
-		Filename: "example_gen.go",
-		Source:   "package example\n\nconst Example = true\n",
-	}}, nil
+    "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func main() {
+    composer := gosetta.NewComposer(".", "internal")
+    err := composer.Register(gosetta.Stage{
+        Name:    "tokens",
+        Package: "tokens",
+        Builder: gosetta.NewTokenSpec().Symbol("Plus", "+"),
+    })
+    if err != nil {
+        fmt.Fprintln(os.Stderr, err)
+        os.Exit(1)
+    }
+    os.Exit(gosetta.RunCLI(composer, os.Args[1:], os.Stdout, os.Stderr))
 }
 ~~~
 
-## Commands
+Declare prerequisite stage names in `DependsOn`. The composer checks the
+registered graph for unknown dependencies and cycles before writing. Run the
+executable without arguments to generate every registered stage, or pass
+`-through <stage>` to generate one stage and its prerequisites. From Go, call
+`composer.Generate("")` for all stages or pass a stage name.
 
-| Command | Behavior |
-| --- | --- |
-| `gosetta gen <pkg>` | Generate one importable Go package with a tagged `Spec`. |
-| `gosetta build <pattern>` | Generate stages in the tagged, same-module import graph in dependency order, then run ordinary `go build` on the pattern. |
+Put tagged stage declarations in `stage.go` and language rules in `spec.go`.
+The composer supplies each builder with its Go package name, output directory,
+import path, and the locations of its direct dependencies.
 
-`Spec` returns the complete set of owned files in its package directory.
-Use local filenames ending in `_gen.go` and put generated Go in the
-same package as `Spec`. Emitted files can import other compiler stages and
-must have zero imports from the gosetta generator. A `Spec` can print diagnostics normally because its
-result is transferred separately.
+Keep generated Go in version control. If a downstream spec uses generated
+Go types, generate the upstream package before compiling a tool that imports
+that spec. Keep an upstream-only executable available for this step.
 
 ## Ownership and rollback
 
-Generation temporarily moves the stage's existing `_gen.go` files into a
-`.gosetta-lock` directory. All proposed files are validated and formatted
-before installation. If the operation fails, gosetta restores the prior files.
-A successful run removes old generated files that `Spec` no longer returns.
+Each registered stage owns its directory's `*_gen.go` files. A builder returns
+the complete set of files to keep. With `LeanEnums: true`, the stage also
+owns go-lean's `lean.gen.go` backing file. Emitted files can import other compiler
+stages and must be free of Gosetta generator imports.
 
-The stage package must compile with the generation tag while its own outputs
-are hidden. Put handwritten files that consume those outputs behind
-`//go:build !gosetta`, or keep the consumers in another package. A stage can
-import outputs from upstream stages.
+The writer creates a `.gosetta-lock` directory and prepares all formatted
+replacements before moving the old generated files into the lock's backup.
+If installation fails, the writer restores the old files. Successful
+generation removes any generated file that the builder no longer emits.
+Earlier stages keep their installed output when a later stage fails.
 
-Stage updates are isolated by package. If a later stage fails, earlier
-successful stages have already installed their outputs. A failed final
-`go build` also happens after the stage updates have completed.
-
-If a process is terminated abruptly, a later run reports the existing lock.
-After confirming that no generator is running, inspect
-`.gosetta-lock/backup` before removing the lock. Restore any prior files
-from that backup that are needed to recover an interrupted update.
+If a process stops abruptly, a later run reports the existing lock. After
+confirming that generation has stopped, inspect the lock's `backup` directory
+and recover the prior files before removing the lock.

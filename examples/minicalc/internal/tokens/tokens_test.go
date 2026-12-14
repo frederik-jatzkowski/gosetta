@@ -1,0 +1,74 @@
+package tokens
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestLexMiniCalc(t *testing.T) {
+	src := []byte("let x: int = 10;\r\nlet y: int = x + 20;\n(y * 2)")
+	want := []Token{
+		LetToken{}, IdentToken{Name: "x"}, ColonToken{}, TypeIntToken{Name: "int"}, AssignToken{}, IntToken{Val: 10}, SemicolonToken{},
+		LetToken{}, IdentToken{Name: "y"}, ColonToken{}, TypeIntToken{Name: "int"}, AssignToken{}, IdentToken{Name: "x"}, PlusToken{}, IntToken{Val: 20}, SemicolonToken{},
+		LParenToken{}, IdentToken{Name: "y"}, StarToken{}, IntToken{Val: 2}, RParenToken{},
+	}
+	result := Lex(src)
+	if result.IsErr() {
+		t.Fatal(result.Error().UnwrapOr(LexError{}))
+	}
+	found := result.Value().UnwrapOr(nil)
+	if !reflect.DeepEqual(found, want) {
+		t.Fatalf("Lex() = %#v, want %#v", found, want)
+	}
+	if found[0].Kind() != TokenKindLet || found[1].Kind() != TokenKindIdent {
+		t.Fatalf("unexpected kinds for %T and %T", found[0], found[1])
+	}
+}
+
+func TestLexPrefersLongerIdentifiersAndThenEarlierKeywords(t *testing.T) {
+	result := Lex([]byte("let letter int integer int1"))
+	if result.IsErr() {
+		t.Fatal(result.Error().UnwrapOr(LexError{}))
+	}
+	found := result.Value().UnwrapOr(nil)
+	want := []Token{LetToken{}, IdentToken{Name: "letter"}, TypeIntToken{Name: "int"}, IdentToken{Name: "integer"}, IdentToken{Name: "int1"}}
+	if !reflect.DeepEqual(found, want) {
+		t.Fatalf("Lex() = %#v, want %#v", found, want)
+	}
+}
+
+func TestLexErrors(t *testing.T) {
+	for _, test := range []struct {
+		source string
+		offset int
+		part   string
+	}{
+		{"let @", 4, "unexpected byte"},
+		{"1 + 9223372036854775808", 4, "Int"},
+	} {
+		result := Lex([]byte(test.source))
+		failure := result.Error().UnwrapOr(LexError{})
+		if result.Value().IsSome() || !result.IsErr() || failure.Offset != test.offset || !strings.Contains(failure.Message, test.part) {
+			t.Errorf("Lex(%q) = %#v, want byte %d and error containing %q", test.source, failure, test.offset, test.part)
+		}
+	}
+	empty := Lex([]byte(" \n\t"))
+	if empty.IsErr() || len(empty.Value().UnwrapOr(nil)) != 0 {
+		t.Fatalf("Lex(whitespace) = %v", empty)
+	}
+}
+
+func TestTokenKindText(t *testing.T) {
+	text, err := TokenKindInt.MarshalText()
+	if err != nil || string(text) != "Int" {
+		t.Fatalf("MarshalText() = %q, %v", text, err)
+	}
+	var kind TokenKind
+	if err := kind.UnmarshalText(text); err != nil || kind != TokenKindInt {
+		t.Fatalf("UnmarshalText() = %v, kind = %v", err, kind)
+	}
+	if err := kind.UnmarshalText([]byte("Invalid")); err == nil || kind != TokenKindInt {
+		t.Fatalf("UnmarshalText(Invalid) = %v, kind = %v", err, kind)
+	}
+}

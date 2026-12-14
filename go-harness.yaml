@@ -6,7 +6,6 @@ architecture:
     application:
       path: internal/application
   unchecked:
-    - cmd/**
     - internal/infrastructure/**
     - pkg/gosetta
     - examples/**

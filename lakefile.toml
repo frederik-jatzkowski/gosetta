@@ -1,0 +1,12 @@
+name = "goLeanWorkspace"
+defaultTargets = ["GoLeanProofs"]
+moreLeanArgs = ["-DwarningAsError=true"]
+
+[[lean_lib]]
+name = "GoLeanProofs"
+srcDir = "."
+roots = [
+  # BEGIN go-lean managed roots
+  'examples.minicalc.internal.syntax.syntax',
+  # END go-lean managed roots
+]

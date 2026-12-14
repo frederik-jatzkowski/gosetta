@@ -1,17 +1,27 @@
 # CLI quickstart
 
-Use Go 1.27.1 or later. Run these commands from the gosetta module root.
+Use Go 1.27.1 or later. These stages use the local go-lean checkout for
+the typed result and enum generator. With the two projects side by side,
+run this from their parent directory to add them to the Go workspace.
+If you have no workspace, first run `go work init` in that directory.
 
 ~~~console
-go run ./cmd/gosetta gen ./examples/minicalc
-go run ./cmd/gosetta build ./examples/minicalc/...
+go work use ./go-lean ./gosetta
+~~~
+
+Run the tools from the Gosetta module root. The lexer tool regenerates
+only the tokens. The syntax tool also regenerates the AST and parser.
+
+~~~console
+go run -tags=gosetta ./examples/minicalc/tools/tokensgen
+go run -tags=gosetta ./examples/minicalc/tools/syntaxgen
+go build ./examples/minicalc/...
 go test ./...
 go test -tags=gosetta ./...
 ~~~
 
-If a parent Go workspace omits this module, set `GOWORK=off` for these
-commands. For an installed CLI, use `gosetta gen` and `gosetta build`
-with the same package arguments.
+To set up a generator in another project, use the
+[composer and CLI handler](generation.md) in your own executable.
 
 ## Work on the docs
 
