@@ -27,13 +27,54 @@ type scope struct {
 // ScopeInfo records the parent frame when outer bindings remain visible.
 type ScopeInfo struct {
 	Parent lean.Option[uint64]
+	Names  lean.OrderedMap[string, Key]
 }
 
 // DefTable is the immutable collection of definitions and scope boundaries.
 type DefTable struct {
-	Entries lean.OrderedMap[uint32, Binding]
-	Scopes  lean.OrderedMap[uint64, ScopeInfo]
-	Exits   lean.OrderedMap[uint64, uint64]
+	Entries          lean.OrderedMap[uint32, Binding]
+	Scopes           lean.OrderedMap[uint64, ScopeInfo]
+	Exits            lean.OrderedMap[uint64, uint64]
+	Declarations     lean.OrderedMap[uint64, Key]
+	OccurrenceScopes lean.OrderedMap[uint64, uint64]
+}
+
+// DeclarationAt looks up the key assigned at a node's entry timestamp.
+//
+//golean:export
+func (table DefTable) DeclarationAt(occurrence uint64) lean.Option[Key] {
+	return table.Declarations.Find(occurrence)
+}
+
+// ResolveAt finds the visible binding at a node's entry timestamp.
+//
+//golean:export
+func (table DefTable) ResolveAt(name string, occurrence uint64) lean.Option[Key] {
+	scopeID := table.OccurrenceScopes.Find(occurrence)
+	if !scopeID.IsSome() {
+		return lean.None[Key]()
+	}
+	return resolveInScope(table, name, occurrence, scopeID.UnwrapOr(0))
+}
+
+//golean:termination:by scopeID.toNat
+func resolveInScope(table DefTable, name string, occurrence uint64, scopeID uint64) lean.Option[Key] {
+	info := table.Scopes.Find(scopeID).UnwrapOr(ScopeInfo{Parent: lean.None[uint64](), Names: lean.OrderedMap[string, Key]{}})
+	key := info.Names.Find(name)
+	if key.IsSome() {
+		binding := table.Lookup(key.UnwrapOr(Key{ID: 0}))
+		if binding.IsSome() && binding.UnwrapOr(Binding{Name: "", ScopeID: 0, Anchor: 0, After: false, AvailableFrom: 0}).AvailableFrom <= occurrence {
+			return key
+		}
+	}
+	if !info.Parent.IsSome() {
+		return lean.None[Key]()
+	}
+	parent := info.Parent.UnwrapOr(0)
+	if parent >= scopeID {
+		return lean.None[Key]()
+	}
+	return resolveInScope(table, name, occurrence, parent)
 }
 
 // Lookup returns the binding with its final visibility timestamp.
@@ -51,15 +92,24 @@ func (table DefTable) Lookup(key Key) lean.Option[Binding] {
 
 // Insert returns a new table containing entry at key.
 func (table DefTable) Insert(key Key, entry Binding) DefTable {
-	return DefTable{Entries: table.Entries.Insert(key.ID, entry), Scopes: table.Scopes, Exits: table.Exits}
+	return DefTable{Entries: table.Entries.Insert(key.ID, entry), Scopes: table.Scopes, Exits: table.Exits, Declarations: table.Declarations, OccurrenceScopes: table.OccurrenceScopes}
 }
 
 func (table DefTable) addScope(id uint64, parent lean.Option[uint64]) DefTable {
-	return DefTable{Entries: table.Entries, Scopes: table.Scopes.Insert(id, ScopeInfo{Parent: parent}), Exits: table.Exits}
+	return DefTable{Entries: table.Entries, Scopes: table.Scopes.Insert(id, ScopeInfo{Parent: parent, Names: lean.OrderedMap[string, Key]{}}), Exits: table.Exits, Declarations: table.Declarations, OccurrenceScopes: table.OccurrenceScopes}
 }
 
 func (table DefTable) addExit(id uint64, time uint64) DefTable {
-	return DefTable{Entries: table.Entries, Scopes: table.Scopes, Exits: table.Exits.Insert(id, time)}
+	return DefTable{Entries: table.Entries, Scopes: table.Scopes, Exits: table.Exits.Insert(id, time), Declarations: table.Declarations, OccurrenceScopes: table.OccurrenceScopes}
+}
+
+func (table DefTable) recordOccurrence(id uint64, scopeID uint64) DefTable {
+	return DefTable{Entries: table.Entries, Scopes: table.Scopes, Exits: table.Exits, Declarations: table.Declarations, OccurrenceScopes: table.OccurrenceScopes.Insert(id, scopeID)}
+}
+
+func (table DefTable) recordDeclaration(id uint64, key Key, entry Binding) DefTable {
+	info := table.Scopes.Find(entry.ScopeID).UnwrapOr(ScopeInfo{Parent: lean.None[uint64](), Names: lean.OrderedMap[string, Key]{}})
+	return DefTable{Entries: table.Entries.Insert(key.ID, entry), Scopes: table.Scopes.Insert(entry.ScopeID, ScopeInfo{Parent: info.Parent, Names: info.Names.Insert(entry.Name, key)}), Exits: table.Exits, Declarations: table.Declarations.Insert(id, key), OccurrenceScopes: table.OccurrenceScopes}
 }
 
 type state struct {
@@ -72,6 +122,10 @@ type state struct {
 
 func (s state) advance() state {
 	return state{Table: s.Table, Scope: s.Scope, Clock: s.Clock + 1, Next: s.Next, Failure: s.Failure}
+}
+
+func (s state) recordOccurrence() state {
+	return state{Table: s.Table.recordOccurrence(s.Clock, s.Scope.ID), Scope: s.Scope, Clock: s.Clock, Next: s.Next, Failure: s.Failure}
 }
 
 func (s state) open(independent bool) state {
@@ -102,7 +156,7 @@ func (s state) declare(name string, anchor uint64, after bool) state {
 	}
 	key := Key{ID: s.Next}
 	return state{
-		Table: s.Table.Insert(key, Binding{Name: name, ScopeID: s.Scope.ID, Anchor: anchor, After: after, AvailableFrom: anchor}),
+		Table: s.Table.recordDeclaration(s.Clock, key, Binding{Name: name, ScopeID: s.Scope.ID, Anchor: anchor, After: after, AvailableFrom: anchor}),
 		Scope: scope{Names: s.Scope.Names.Insert(name, key), ID: s.Scope.ID},
 		Clock: s.Clock, Next: s.Next + 1, Failure: s.Failure,
 	}
@@ -119,8 +173,9 @@ func walkProgram(input ast.Program, current state, ancestry lean.OrderedMap[stri
 
 		path := ancestry.Insert("ProgramNode", entered.Clock)
 		scoped := entered.open(true)
+		occurrence := scoped.recordOccurrence()
 
-		step0 := walkStatements(node.Statements, scoped, path)
+		step0 := walkStatements(node.Statements, occurrence, path)
 
 		step1 := walkExpr(node.Final, step0, path)
 
@@ -140,14 +195,18 @@ func walkStatements(input ast.Statements, current state, ancestry lean.OrderedMa
 	case ast.EmptyStatements:
 		entered := current.advance()
 
-		return entered.close(entered.Scope, entered.Clock)
+		occurrence := entered.recordOccurrence()
+
+		return occurrence.close(occurrence.Scope, entered.Clock)
 
 	case ast.MoreStatements:
 		entered := current.advance()
 
 		path := ancestry.Insert("MoreStatements", entered.Clock)
 
-		step0 := walkStmt(node.Head, entered, path)
+		occurrence := entered.recordOccurrence()
+
+		step0 := walkStmt(node.Head, occurrence, path)
 
 		step1 := walkStatements(node.Tail, step0, path)
 
@@ -168,7 +227,8 @@ func walkStmt(input ast.Stmt, current state, ancestry lean.OrderedMap[string, ui
 
 		path := ancestry.Insert("LetStmt", entered.Clock)
 
-		declared := entered.declare(node.UseName(), path.Find("LetStmt").UnwrapOr(0), true)
+		occurrence := entered.recordOccurrence()
+		declared := occurrence.declare(node.UseName(), path.Find("LetStmt").UnwrapOr(0), true)
 
 		step0 := walkExpr(node.Init, declared, path)
 
@@ -188,19 +248,25 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 	case ast.IntLit:
 		entered := current.advance()
 
-		return entered.close(entered.Scope, entered.Clock)
+		occurrence := entered.recordOccurrence()
+
+		return occurrence.close(occurrence.Scope, entered.Clock)
 
 	case ast.VarExpr:
 		entered := current.advance()
 
-		return entered.close(entered.Scope, entered.Clock)
+		occurrence := entered.recordOccurrence()
+
+		return occurrence.close(occurrence.Scope, entered.Clock)
 
 	case ast.AddExpr:
 		entered := current.advance()
 
 		path := ancestry.Insert("AddExpr", entered.Clock)
 
-		step0 := walkExpr(node.Left, entered, path)
+		occurrence := entered.recordOccurrence()
+
+		step0 := walkExpr(node.Left, occurrence, path)
 
 		step1 := walkExpr(node.Right, step0, path)
 
@@ -211,7 +277,9 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 
 		path := ancestry.Insert("MulExpr", entered.Clock)
 
-		step0 := walkExpr(node.Left, entered, path)
+		occurrence := entered.recordOccurrence()
+
+		step0 := walkExpr(node.Left, occurrence, path)
 
 		step1 := walkExpr(node.Right, step0, path)
 
@@ -222,7 +290,9 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 
 		path := ancestry.Insert("GroupExpr", entered.Clock)
 
-		step0 := walkExpr(node.Inner, entered, path)
+		occurrence := entered.recordOccurrence()
+
+		step0 := walkExpr(node.Inner, occurrence, path)
 
 		return step0.close(step0.Scope, entered.Clock)
 
@@ -232,7 +302,8 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 
 // Run builds the immutable definition table for an AST.
 func Run(program ast.Program) lean.Result[DefTable, ast.CompileError] {
-	initial := state{Table: DefTable{Entries: lean.OrderedMap[uint32, Binding]{}, Scopes: lean.OrderedMap[uint64, ScopeInfo]{}, Exits: lean.OrderedMap[uint64, uint64]{}}, Scope: scope{Names: lean.OrderedMap[string, Key]{}, ID: 0}, Clock: 0, Next: 0, Failure: lean.None[ast.CompileError]()}
+	empty := DefTable{Entries: lean.OrderedMap[uint32, Binding]{}, Scopes: lean.OrderedMap[uint64, ScopeInfo]{}, Exits: lean.OrderedMap[uint64, uint64]{}, Declarations: lean.OrderedMap[uint64, Key]{}, OccurrenceScopes: lean.OrderedMap[uint64, uint64]{}}
+	initial := state{Table: empty.addScope(0, lean.None[uint64]()), Scope: scope{Names: lean.OrderedMap[string, Key]{}, ID: 0}, Clock: 0, Next: 0, Failure: lean.None[ast.CompileError]()}
 	result := walkProgram(program, initial, lean.OrderedMap[string, uint64]{})
 	if result.Failure.IsSome() {
 		return lean.Err[DefTable](result.Failure.UnwrapOr(ast.CompileError{Stage: "symbols", Message: "missing failure"}))

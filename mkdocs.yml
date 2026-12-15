@@ -21,6 +21,8 @@ nav:
       - Generation and rollback: generation.md
       - Define a lexer: lexer.md
       - Define a parser: parser.md
+      - Annotate an AST: attributes.md
+      - Validate an AST: validation.md
   - Examples:
       - MiniCalc: minicalc.md
 validation:

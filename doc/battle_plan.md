@@ -56,17 +56,19 @@ and [MiniCalc walkthrough](../docs/minicalc.md) in the same pass.
 | **0 · Generation infrastructure** | Complete. Composer, CLI handler, transactional writer, harness configuration, and MkDocs. |
 | **1 · Lexer** | Complete. Longest-match DFA, typed token payloads, and `tools/tokensgen`. Declaration order breaks equal-length matches. |
 | **2 · Syntax** | Complete. LALR(1) runtime, typed fluent spec, modeled recursive AST, and `tools/syntaxgen`. Tests exercise precedence, grouping, and typed errors. |
-| **3A · Symbols** | Implemented locally and pending review. `NewDefPass` walks declarations in source order and builds one immutable binding table. Derive traversal from the upstream grammar, declare scope boundaries by AST variant, and give each declaration rule a typed name accessor and an entry or exit visibility anchor. Reject duplicate declarations in the same scope frame and verify that a nested scope can shadow an outer binding. Verify deterministic keys and the lookup-after-insert lemma. MiniCalc's syntax currently has one declaration scope. |
-| **3B · Resolve** | `NewAttrPass` reads the symbols table and emits a fresh AST with a key on declarations and references. Replay declaration identities in the same traversal order as symbols. Resolve an initializer before binding its declaration, then make the binding visible to following siblings. Test unresolved names, self-reference, and key assignment. |
-| **4 · Declared types** | A second `NewDefPass` extends the symbols table with each definition's declared type. Update by resolved key and preserve keys and entry data from the input table. Test missing keys and persistence. |
-| **5 · Inference** | Attach one `InferredType` attribute to each expression after left-to-right child traversal. Validate initializer types after visiting children. Test a mismatch with a constructed fixture and prove the integer-literal inference lemma. |
+| **3A · Symbols** | Complete. `NewDefPass` builds an immutable binding table from the grammar, using generated name accessors and entry or exit visibility anchors. The table exposes lookups at AST occurrences. Verify deterministic keys, scoped visibility, and lookup after insertion. |
+| **3B · Resolve** | `NewAttrPass` reads the symbols table and attaches `DefKey` to declarations and references in a fresh AST. Resolve uses the same occurrence numbering as Symbols. Test unresolved names, self-reference, and key assignment. |
+| **4 · Declared types** | An Attribute Pass attaches `DeclaredType` to declarations and indexes the attribute by `DefKey` for inference. Test duplicate and missing keys. |
+| **5A · Inference** | An Attribute Pass attaches `InferredType` to each expression after left-to-right child traversal. Verify every expression variant and prove the integer-literal inference lemma. |
+| **5B · Validation** | `NewValidationPass` checks each initializer against its declared type. Lowering receives the inferred tree after validation succeeds. Verify mismatches on a constructed AST and first-error ordering. |
 | **6 · Lowering** | `NewLowerPass` reads the table and exhaustively lowers the input variants to stack bytecode. Reject missing lowering rules during generation. Check the full reference instruction sequence and VM result of `60`. Prove the literal-lowering lemma. |
 
 Definition Passes create or extend one persistent table. Attribute Passes
-read those tables and attach one attribute to fresh AST payloads. Lowering
-Passes read the tables and must cover every input variant. Pass helpers can
-use named `Call0..3` functions. Validate helper signatures during generation
-and propagate typed failures before dependent calls execute.
+read those tables and attach one attribute to fresh AST payloads. An Attribute
+Pass can also index its output attribute for downstream lookups. Validation
+Passes run named checks on existing ASTs. Lowering covers every input variant.
+Validate named helper signatures during generation and propagate typed failures
+before dependent calls execute.
 
 ## Commands at each review gate
 

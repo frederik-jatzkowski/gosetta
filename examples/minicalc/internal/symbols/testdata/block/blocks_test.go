@@ -37,4 +37,32 @@ func TestRecursiveBlocks(t *testing.T) {
 	if isolated.ScopeID == inner.ScopeID || table.Scopes.Find(isolated.ScopeID).UnwrapOr(ScopeInfo{}).Parent.IsSome() {
 		t.Fatal(isolated)
 	}
+	if got := table.ResolveAt("x", first.Anchor); got.IsSome() {
+		t.Fatal("initializer sees its own declaration", got)
+	}
+	if got := table.ResolveAt("x", inner.Anchor); got.IsSome() {
+		t.Fatal("outer declaration anchor still encloses the nested block", got)
+	}
+	if got := table.ResolveAt("y", hoisted.Anchor); !got.IsSome() || got.UnwrapOr(Key{}).ID != 1 {
+		t.Fatal("hoisted binding unavailable on entry", got)
+	}
+	if got := table.ResolveAt("y", isolated.Anchor); got.IsSome() {
+		t.Fatal("independent frame sees outer binding", got)
+	}
+}
+
+func TestRecursiveBlocksFallBackToVisibleOuterBinding(t *testing.T) {
+	parsed := parser.Parse(lean.ByteArrayFromBytes([]byte("! let x: int = 0; | { int y; let x: int = 1; } x")))
+	if parsed.IsErr() {
+		t.Fatal(parsed.Error())
+	}
+	result := Run(parsed.Value().UnwrapOr(syntax.Program{}))
+	if result.IsErr() {
+		t.Fatal(result.Error())
+	}
+	table := result.Value().UnwrapOr(DefTable{})
+	inner := table.Lookup(Key{ID: 2}).UnwrapOr(Binding{})
+	if got := table.ResolveAt("x", inner.Anchor); got != lean.Some(Key{ID: 0}) {
+		t.Fatal("unavailable inner binding should leave the outer binding visible", got)
+	}
 }

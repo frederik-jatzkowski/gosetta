@@ -15,10 +15,13 @@ only the tokens. The syntax tool also regenerates the AST and parser.
 ~~~console
 go run -tags=gosetta ./examples/minicalc/tools/tokensgen
 go run -tags=gosetta ./examples/minicalc/tools/syntaxgen
+go run -tags=gosetta ./examples/minicalc/tools/validationgen
 go build ./examples/minicalc/...
 go test ./...
 go test -tags=gosetta ./...
 ~~~
+
+`validationgen` regenerates the pipeline through initializer validation.
 
 To set up a generator in another project, use the
 [composer and CLI handler](generation.md) in your own executable.

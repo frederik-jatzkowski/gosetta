@@ -36,7 +36,7 @@ func TestRecursiveBlockFixture(t *testing.T) {
 	fixtureGo(t, root, "run", "-tags=gosetta", "./examples/minicalc/tools/tokensgen")
 	fixtureGo(t, root, "run", "-tags=gosetta", "./examples/minicalc/tools/syntaxgen")
 	fixtureGo(t, root, "run", "-tags=gosetta", "./examples/minicalc/tools/symbolsgen")
-	fixtureGo(t, root, "test", "./examples/minicalc/internal/symbols", "-run", "^TestRecursiveBlocks$")
+	fixtureGo(t, root, "test", "./examples/minicalc/internal/symbols", "-run", "^TestRecursiveBlocks")
 	fixtureGo(t, root, "tool", "go-lean", "verify", "./examples/minicalc/internal/symbols")
 }
 

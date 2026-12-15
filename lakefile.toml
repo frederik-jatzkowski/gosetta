@@ -7,10 +7,19 @@ name = "GoLeanProofs"
 srcDir = "."
 roots = [
   'examples.minicalc.internal.symbols.Termination',
+  'examples.minicalc.internal.declared.Termination',
+  'examples.minicalc.internal.inferred.Termination',
+  'examples.minicalc.internal.validation.Termination',
   # BEGIN go-lean managed roots
+  'examples.minicalc.internal.declared.declared',
+  'examples.minicalc.internal.inferred.inferred',
+  'examples.minicalc.internal.inferred.inferred_proofs',
+  'examples.minicalc.internal.inferred.inferred_verify',
+  'examples.minicalc.internal.resolved.resolved',
   'examples.minicalc.internal.symbols.symbols',
   'examples.minicalc.internal.symbols.symbols_proofs',
   'examples.minicalc.internal.symbols.symbols_verify',
   'examples.minicalc.internal.syntax.syntax',
+  'examples.minicalc.internal.validation.validation',
   # END go-lean managed roots
 ]
