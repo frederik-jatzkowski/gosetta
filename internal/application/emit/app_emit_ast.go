@@ -43,6 +43,21 @@ func (a App) EmitAst(g syntaxgenvalue.Grammar) (string, error) {
 			}
 			out.WriteString("}\n")
 		}
+		for _, variant := range m.Variants[sort.Name] {
+			for _, field := range variant.Fields {
+				name := "Use" + field.Name
+				kind := variant.Right[field.Position]
+				if field.TokenField != "" {
+					kind = field.ValueType
+				}
+				for _, other := range variant.Fields {
+					if name == other.Name {
+						return "", fmt.Errorf("variant %s: accessor %s conflicts with a field", variant.Variant, name)
+					}
+				}
+				fmt.Fprintf(&out, "\n//golean:export\nfunc (node %s) %s() %s { return node.%s }\n", variant.Variant, name, kind, field.Name)
+			}
+		}
 	}
 	return out.String(), nil
 }

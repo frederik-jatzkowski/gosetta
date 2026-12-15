@@ -6,7 +6,11 @@ moreLeanArgs = ["-DwarningAsError=true"]
 name = "GoLeanProofs"
 srcDir = "."
 roots = [
+  'examples.minicalc.internal.symbols.Termination',
   # BEGIN go-lean managed roots
+  'examples.minicalc.internal.symbols.symbols',
+  'examples.minicalc.internal.symbols.symbols_proofs',
+  'examples.minicalc.internal.symbols.symbols_verify',
   'examples.minicalc.internal.syntax.syntax',
   # END go-lean managed roots
 ]

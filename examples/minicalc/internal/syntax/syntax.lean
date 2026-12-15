@@ -137,4 +137,46 @@ structure «ProgramNode» where
 inductive «Program» where
   | «ProgramNode» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«ProgramNode»)
 
+def «LetStmt$UseName» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«LetStmt») : (_root_.List _root_.UInt8) :=
+  («local:0»).«field:Name»
+
+def «ProgramNode$UseStatements» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«ProgramNode») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Statements» :=
+  («local:0»).«field:Statements»
+
+def «ProgramNode$UseFinal» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«ProgramNode») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr» :=
+  («local:0»).«field:Final»
+
+def «MoreStatements$UseHead» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«MoreStatements») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Stmt» :=
+  («local:0»).«field:Head»
+
+def «MoreStatements$UseTail» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«MoreStatements») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Statements» :=
+  («local:0»).«field:Tail»
+
+def «LetStmt$UseTypeName» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«LetStmt») : (_root_.List _root_.UInt8) :=
+  («local:0»).«field:TypeName»
+
+def «LetStmt$UseInit» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«LetStmt») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr» :=
+  («local:0»).«field:Init»
+
+def «IntLit$UseValue» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«IntLit») : _root_.Int64 :=
+  («local:0»).«field:Value»
+
+def «VarExpr$UseName» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«VarExpr») : (_root_.List _root_.UInt8) :=
+  («local:0»).«field:Name»
+
+def «AddExpr$UseLeft» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«AddExpr») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr» :=
+  («local:0»).«field:Left»
+
+def «AddExpr$UseRight» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«AddExpr») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr» :=
+  («local:0»).«field:Right»
+
+def «MulExpr$UseLeft» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«MulExpr») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr» :=
+  («local:0»).«field:Left»
+
+def «MulExpr$UseRight» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«MulExpr») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr» :=
+  («local:0»).«field:Right»
+
+def «GroupExpr$UseInner» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«GroupExpr») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr» :=
+  («local:0»).«field:Inner»
+
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax»

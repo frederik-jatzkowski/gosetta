@@ -40,3 +40,36 @@ as its left operand and `MulExpr` as its right operand. Parentheses, as in
 The Go parser package builds with default tags. Only the AST package is
 transpiled to Lean. The parser returns a typed lexical or syntax failure as
 soon as its active stage detects one.
+
+## Collect definitions
+
+Run the tagged symbols tool to generate the persistent definition table.
+
+~~~console
+go run -tags=gosetta ./examples/minicalc/tools/symbolsgen
+go test ./examples/minicalc/internal/symbols
+go run github.com/frederik-jatzkowski/go-lean/cmd/go-lean verify ./examples/minicalc/internal/symbols
+~~~
+
+The symbols spec derives its traversal from the upstream syntax spec:
+
+```go
+gosetta.NewDefPass(syntax.Spec()).
+    IndependentScope[syntax.ProgramNode]().
+    Declare[syntax.LetStmt](syntax.LetStmt.UseName).
+    VisibleAfter[syntax.LetStmt]()
+```
+
+Each declaration rule supplies a generated string accessor and a visibility
+boundary. `VisibleAfter[Anchor]()` activates the name at the nearest matching
+ancestor's exit. `VisibleIn[Anchor]()` activates it at that node's entry.
+The anchor may be the declaration itself. All declaration variants share
+one table and one sequence of keys. Use `DefTable.Lookup` to obtain the
+activation timestamp, including when the timestamp depends on an exit.
+
+For `let x: int = 10; let y: int = x + 20; y * 2`, keys 0 and 1 hold
+bindings for `x` and `y`. MiniCalc's program opens an independent scope.
+A language with blocks can use `ShadowingScope[Block]()` to retain access
+to outer bindings. The current generator supports direct recursion and
+reports mutual recursion between AST sorts during generation. The Lean
+check verifies the traversal and lookup after insertion.

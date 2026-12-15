@@ -17,6 +17,12 @@ type ProgramNode struct {
 	Final      Expr
 }
 
+//golean:export
+func (node ProgramNode) UseStatements() Statements { return node.Statements }
+
+//golean:export
+func (node ProgramNode) UseFinal() Expr { return node.Final }
+
 type EmptyStatements struct {
 }
 
@@ -25,11 +31,26 @@ type MoreStatements struct {
 	Tail Statements
 }
 
+//golean:export
+func (node MoreStatements) UseHead() Stmt { return node.Head }
+
+//golean:export
+func (node MoreStatements) UseTail() Statements { return node.Tail }
+
 type LetStmt struct {
 	Name     string
 	TypeName string
 	Init     Expr
 }
+
+//golean:export
+func (node LetStmt) UseName() string { return node.Name }
+
+//golean:export
+func (node LetStmt) UseTypeName() string { return node.TypeName }
+
+//golean:export
+func (node LetStmt) UseInit() Expr { return node.Init }
 
 type IntLit struct {
 	Value int64
@@ -52,3 +73,24 @@ type MulExpr struct {
 type GroupExpr struct {
 	Inner Expr
 }
+
+//golean:export
+func (node IntLit) UseValue() int64 { return node.Value }
+
+//golean:export
+func (node VarExpr) UseName() string { return node.Name }
+
+//golean:export
+func (node AddExpr) UseLeft() Expr { return node.Left }
+
+//golean:export
+func (node AddExpr) UseRight() Expr { return node.Right }
+
+//golean:export
+func (node MulExpr) UseLeft() Expr { return node.Left }
+
+//golean:export
+func (node MulExpr) UseRight() Expr { return node.Right }
+
+//golean:export
+func (node GroupExpr) UseInner() Expr { return node.Inner }
