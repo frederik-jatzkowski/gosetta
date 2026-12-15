@@ -13,6 +13,6 @@ func Spec() *gosetta.AttrSpec {
 	return gosetta.NewAttrPass(resolved.Spec()).
 		Attribute[types.Type]("DeclaredType").
 		Rule[resolved.LetStmt]().
-		Compute(parseDeclaredType, resolved.LetStmt.UseTypeName).
+		Compute(inferDeclaredType).
 		IndexBy(resolved.LetStmt.UseDefKey).EndRule()
 }

@@ -10,14 +10,12 @@ import (
 
 // Spec maps the validated MiniCalc tree into stack IR.
 func Spec() *gosetta.LowerSpec {
-	return gosetta.NewLowerPass(inferred.Spec(), ir.Spec()).
-		Rule[inferred.ProgramNode]().
-		Sequence().
+	return gosetta.NewLowerPass[struct{}](inferred.Spec(), ir.Spec()).
+		Rule[inferred.ProgramNode]().Build(ir.MakeProgram).Sequence().
 		Child(inferred.ProgramNode.UseStatements).
 		Child(inferred.ProgramNode.UseFinal).
-		Emit(ir.MakeHalt).
-		EndSequence().
-		Build(ir.MakeProgram).
+		Emit(emitHalt).
+		EndSequence().EndBuild().
 		EndRule().
 		Rule[inferred.EmptyStatements]().
 		Sequence().EndSequence().
@@ -31,31 +29,31 @@ func Spec() *gosetta.LowerSpec {
 		Rule[inferred.LetStmt]().
 		Sequence().
 		Child(inferred.LetStmt.UseInit).
-		Emit(storeSlot, gosetta.Field(inferred.LetStmt.UseDefKey)).
+		Emit(storeSlot).
 		EndSequence().
 		EndRule().
 		Rule[inferred.IntLit]().
 		Sequence().
-		Emit(ir.MakePush, gosetta.Field(inferred.IntLit.UseValue)).
+		Emit(emitPush).
 		EndSequence().
 		EndRule().
 		Rule[inferred.VarExpr]().
 		Sequence().
-		Emit(loadSlot, gosetta.Field(inferred.VarExpr.UseDefKey)).
+		Emit(loadSlot).
 		EndSequence().
 		EndRule().
 		Rule[inferred.AddExpr]().
 		Sequence().
 		Child(inferred.AddExpr.UseLeft).
 		Child(inferred.AddExpr.UseRight).
-		Emit(ir.MakeAdd).
+		Emit(emitAdd).
 		EndSequence().
 		EndRule().
 		Rule[inferred.MulExpr]().
 		Sequence().
 		Child(inferred.MulExpr.UseLeft).
 		Child(inferred.MulExpr.UseRight).
-		Emit(ir.MakeMul).
+		Emit(emitMul).
 		EndSequence().
 		EndRule().
 		Rule[inferred.GroupExpr]().

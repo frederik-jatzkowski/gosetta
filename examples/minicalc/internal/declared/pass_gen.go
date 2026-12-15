@@ -199,7 +199,7 @@ func walkStmt(input ast.Stmt, current passState) stepStmt {
 		if childInit.State.Failure.IsSome() {
 			return stepStmt{Node: zero, State: childInit.State}
 		}
-		value := parseDeclaredType(node.TypeName)
+		value := inferDeclaredType(LetStmt{Name: node.Name, TypeName: node.TypeName, Init: childInit.Node, DefKey: node.DefKey, DeclaredType: uint8(0)})
 		if !value.IsOk() {
 			return stepStmt{Node: zero, State: childInit.State.withFailure(value.Error())}
 		}

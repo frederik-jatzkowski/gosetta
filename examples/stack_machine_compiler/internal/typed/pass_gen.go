@@ -144,270 +144,6 @@ func (s passState) withFailure(failure lean.Option[ast.CompileError]) passState 
 	return passState{Clock: s.Clock, Failure: failure, Index: s.Index}
 }
 
-func readAddExpr0(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readAddExpr1(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readSubExpr0(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readSubExpr1(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readEqExpr0(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readEqExpr1(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readLtExpr0(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readLtExpr1(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readAndExpr0(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readAndExpr1(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
-func readNotExpr0(child Expr) dep2.Type {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case TrueLit:
-		return value.InferredType
-	case FalseLit:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case SubExpr:
-		return value.InferredType
-	case EqExpr:
-		return value.InferredType
-	case LtExpr:
-		return value.InferredType
-	case AndExpr:
-		return value.InferredType
-	case NotExpr:
-		return value.InferredType
-	}
-	return dep2.Type(0)
-}
-
 type stepProgram struct {
 	Node  Program
 	State passState
@@ -444,7 +180,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if entered.Failure.IsSome() {
 			return stepExpr{Node: zero, State: entered}
 		}
-		value := inferLiteral(node.Value)
+		value := inferIntLit(IntLit{Value: node.Value, InferredType: dep2.Type(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: entered.withFailure(value.Error())}
 		}
@@ -465,7 +201,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if childRight.State.Failure.IsSome() {
 			return stepExpr{Node: zero, State: childRight.State}
 		}
-		value := inferArithmetic(readAddExpr0(childLeft.Node), readAddExpr1(childRight.Node))
+		value := inferAddExpr(AddExpr{Left: childLeft.Node, Right: childRight.Node, InferredType: dep2.Type(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: childRight.State.withFailure(value.Error())}
 		}
@@ -478,7 +214,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if childRight.State.Failure.IsSome() {
 			return stepExpr{Node: zero, State: childRight.State}
 		}
-		value := inferArithmetic(readSubExpr0(childLeft.Node), readSubExpr1(childRight.Node))
+		value := inferSubExpr(SubExpr{Left: childLeft.Node, Right: childRight.Node, InferredType: dep2.Type(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: childRight.State.withFailure(value.Error())}
 		}
@@ -491,7 +227,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if childRight.State.Failure.IsSome() {
 			return stepExpr{Node: zero, State: childRight.State}
 		}
-		value := inferComparison(readEqExpr0(childLeft.Node), readEqExpr1(childRight.Node))
+		value := inferEqExpr(EqExpr{Left: childLeft.Node, Right: childRight.Node, InferredType: dep2.Type(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: childRight.State.withFailure(value.Error())}
 		}
@@ -504,7 +240,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if childRight.State.Failure.IsSome() {
 			return stepExpr{Node: zero, State: childRight.State}
 		}
-		value := inferComparison(readLtExpr0(childLeft.Node), readLtExpr1(childRight.Node))
+		value := inferLtExpr(LtExpr{Left: childLeft.Node, Right: childRight.Node, InferredType: dep2.Type(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: childRight.State.withFailure(value.Error())}
 		}
@@ -517,7 +253,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if childRight.State.Failure.IsSome() {
 			return stepExpr{Node: zero, State: childRight.State}
 		}
-		value := inferAnd(readAndExpr0(childLeft.Node), readAndExpr1(childRight.Node))
+		value := inferAndExpr(AndExpr{Left: childLeft.Node, Right: childRight.Node, InferredType: dep2.Type(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: childRight.State.withFailure(value.Error())}
 		}
@@ -529,7 +265,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if childOperand.State.Failure.IsSome() {
 			return stepExpr{Node: zero, State: childOperand.State}
 		}
-		value := inferNot(readNotExpr0(childOperand.Node))
+		value := inferNotExpr(NotExpr{Operand: childOperand.Node, InferredType: dep2.Type(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: childOperand.State.withFailure(value.Error())}
 		}

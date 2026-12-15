@@ -66,7 +66,7 @@ func TestValidationClosesMultipleChecksInOrder(t *testing.T) {
 }
 
 func TestLowerSequenceSnapshotAndExplicitItem(t *testing.T) {
-	pass := NewLowerPass(NewSyntaxSpec(), NewIRSpec())
+	pass := NewLowerPass[struct{}](NewSyntaxSpec(), NewIRSpec())
 	sequence := pass.Rule[ruleFixture]().Sequence().Item[string]()
 	completed := sequence.EndSequence()
 	sequence.Emit(nil)

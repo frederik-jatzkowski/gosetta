@@ -4,6 +4,7 @@ package tooling
 
 import (
 	"encoding/json"
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"go/parser"
 	"go/token"
 	"os"
@@ -41,12 +42,12 @@ func desugarContext() gosetta.StageContext {
 	return ctx
 }
 func TestLowerDesugaring(t *testing.T) {
-	spec := gosetta.NewLowerPass(desugarGrammar(), desugarIR()).
+	spec := gosetta.NewLowerPass[int64](desugarGrammar(), desugarIR()).
 		Rule[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule().
 		Rule[surface.Unless]().Build(core.MakeIf,
 		gosetta.Construct(core.MakeNot, gosetta.LoweredChild(surface.Unless.UseCondition)),
-		gosetta.LoweredChild(surface.Unless.UseBody), gosetta.Construct(core.MakeEmpty)).EndRule().
-		Rule[surface.Literal]().Compute(core.LowerValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
+		gosetta.LoweredChild(surface.Unless.UseBody), gosetta.Construct(core.MakeEmpty)).EndBuild().EndRule().
+		Rule[surface.Literal]().Compute(core.LowerValue).EndRule()
 	ctx := desugarContext()
 	ctx.Package = "mapping"
 	files, err := spec.Generate(ctx)
@@ -57,9 +58,9 @@ func TestLowerDesugaring(t *testing.T) {
 	if _, err := parser.ParseFile(token.NewFileSet(), files[0].Filename, source, parser.AllErrors); err != nil {
 		t.Fatal(err)
 	}
-	first := strings.Index(source, "lowerExpr(node.Condition)")
-	second := strings.Index(source, "lowerExpr(node.Body)")
-	if first < 0 || second <= first || !strings.Contains(source, "MakeIf(") || !strings.Contains(source, "MakeNot(") || !strings.Contains(source, "MakeEmpty()") || !strings.Contains(source, "lowerExpr(node.Inner)") {
+	first := strings.Index(source, "lowerExpr(node.Condition,context)")
+	second := strings.Index(source, "lowerExpr(node.Body,context)")
+	if first < 0 || second <= first || !strings.Contains(source, "MakeIf(") || !strings.Contains(source, "MakeNot(") || !strings.Contains(source, "MakeEmpty()") || !strings.Contains(source, "lowerExpr(node.Inner,context)") {
 		t.Fatal(source)
 	}
 	dir := t.TempDir()
@@ -84,10 +85,12 @@ func TestLowerDesugaring(t *testing.T) {
 		t.Fatalf("generated mapping failed: %v\n%s", err, output)
 	}
 }
-func returningScalar() int64 { return 1 }
+func returningScalar(_ int64, _ surface.Group) lean.Result[int64, surface.CompileError] {
+	return lean.Ok[int64, surface.CompileError](1)
+}
 func TestLowerRejectsConflictingResult(t *testing.T) {
-	spec := gosetta.NewLowerPass(desugarGrammar(), desugarIR()).
-		Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule().
+	spec := gosetta.NewLowerPass[int64](desugarGrammar(), desugarIR()).
+		Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndBuild().EndRule().
 		Rule[surface.Group]().Compute(returningScalar).EndRule().
 		Rule[surface.Unless]().Return(gosetta.LoweredChild(surface.Unless.UseBody)).EndRule()
 	if _, err := spec.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), "expected") || !strings.Contains(err.Error(), "Group") {
@@ -103,15 +106,15 @@ func TestLowerRejectsInvalidRules(t *testing.T) {
 	}{
 		{"missing", "missing lowering rule", func(*gosetta.LowerSpec) {}},
 		{"duplicate", "duplicate lowering rule", func(p *gosetta.LowerSpec) {
-			p.Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
+			p.Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndBuild().EndRule()
 		}},
 		{"selector", "requires a generated field accessor", func(p *gosetta.LowerSpec) {
 			p.Rule[surface.Unless]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			p := gosetta.NewLowerPass(desugarGrammar(), desugarIR()).
-				Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule().
+			p := gosetta.NewLowerPass[struct{}](desugarGrammar(), desugarIR()).
+				Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndBuild().EndRule().
 				Rule[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()
 			tt.add(p)
 			if _, err := p.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -124,10 +127,10 @@ func TestLowerRejectsInvalidRules(t *testing.T) {
 func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
 	unused := gosetta.NonTerminal("Unused")
 	newSpec := func() *gosetta.LowerSpec {
-		return gosetta.NewLowerPass(desugarGrammar().Production(unused).As("UnusedNode").EndProduction(), desugarIR())
+		return gosetta.NewLowerPass[struct{}](desugarGrammar().Production(unused).As("UnusedNode").EndProduction(), desugarIR())
 	}
 	addLiteral := func(p *gosetta.LowerSpec) {
-		p.Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
+		p.Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndBuild().EndRule()
 	}
 	addGroup := func(p *gosetta.LowerSpec) {
 		p.Rule[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()

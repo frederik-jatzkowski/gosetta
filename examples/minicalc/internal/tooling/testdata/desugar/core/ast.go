@@ -7,11 +7,11 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/desugar/surface"
 )
 
-func LowerValue(value int64) lean.Result[Expr, surface.CompileError] {
-	if value < 0 {
-		return lean.Err[Expr](surface.CompileError{Stage: "lower", Message: fmt.Sprint(value)})
+func LowerValue(offset int64, node surface.Literal) lean.Result[Expr, surface.CompileError] {
+	if node.Value < 0 {
+		return lean.Err[Expr](surface.CompileError{Stage: "lower", Message: fmt.Sprint(node.Value)})
 	}
-	return lean.Ok[Expr, surface.CompileError](MakeValue(value))
+	return lean.Ok[Expr, surface.CompileError](MakeValue(node.Value + offset))
 }
 
 type Expr struct{ Payload any }

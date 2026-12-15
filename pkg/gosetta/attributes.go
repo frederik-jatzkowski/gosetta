@@ -23,7 +23,6 @@ type attrRule struct {
 	node    reflect.Type
 	op      string
 	input   any
-	args    []any
 	key     any
 	indexed bool
 	table   TableInput
@@ -66,8 +65,8 @@ func (r AttrRule[T]) Use(value any) AttrRuleValue[T] {
 	r.rule.op, r.rule.input = "value", value
 	return AttrRuleValue[T]{r.pass, *r.rule}
 }
-func (r AttrRule[T]) Compute(fn any, args ...any) AttrRuleValue[T] {
-	r.rule.op, r.rule.input, r.rule.args = "compute", fn, args
+func (r AttrRule[T]) Compute(fn any) AttrRuleValue[T] {
+	r.rule.op, r.rule.input = "compute", fn
 	return AttrRuleValue[T]{r.pass, *r.rule}
 }
 func (r AttrRule[T]) FromChild[C any](selector func(T) C) AttrRuleValue[T] {
@@ -108,10 +107,6 @@ func (r AttrRuleEnd) EndRule() *AttrSpec {
 	r.pass.rules = append(r.pass.rules, &r.rule)
 	return r.pass
 }
-
-type childInput struct{ selector any }
-
-func ChildAttribute[T, C any](selector func(T) C) childInput { return childInput{selector} }
 
 func attrSelector(node reflect.Type, selector any) (string, reflect.Type, error) {
 	v := reflect.ValueOf(selector)
@@ -174,14 +169,4 @@ func (r ValidationRuleChecks) Check(helper any) ValidationRuleChecks {
 func (r ValidationRuleChecks) EndRule() *ValidationSpec {
 	r.rule.pass.checks = append(r.rule.pass.checks, r.checks...)
 	return r.rule.pass
-}
-
-type referenceInput struct {
-	table    TableInput
-	selector any
-}
-
-// ReferenceKey resolves a name at the current occurrence for a compute helper.
-func ReferenceKey[T any](table TableInput, selector func(T) string) referenceInput {
-	return referenceInput{table: table, selector: selector}
 }

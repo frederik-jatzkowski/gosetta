@@ -6,8 +6,8 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/types"
 )
 
-func parseDeclaredType(name string) lean.Result[types.Type, syntax.CompileError] {
-	if name == "int" {
+func inferDeclaredType(node LetStmt) lean.Result[types.Type, syntax.CompileError] {
+	if node.TypeName == "int" {
 		return lean.Ok[types.Type, syntax.CompileError](types.Int)
 	}
 	return lean.Err[types.Type](syntax.CompileError{Stage: "declared", Message: "unknown declared type"})

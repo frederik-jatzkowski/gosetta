@@ -70,7 +70,7 @@ func (e *lowerEmitter) unwrap(expr string, shape lowerShape, zero string) string
 	return e.local(result + ".Value().UnwrapOr(" + zero + ")")
 }
 func (e *lowerEmitter) inputArgs() string {
-	args := ""
+	args := ",context"
 	for _, name := range e.orderedInputs() {
 		args += "," + name
 	}
@@ -115,6 +115,12 @@ func (e *lowerEmitter) expression(arg LowerArg) (string, error) {
 			return "", err
 		}
 		inputs := []string{}
+		switch arg.kind {
+		case "call":
+			inputs = append(inputs, "context")
+		case "ruleHelper":
+			inputs = append(inputs, "context", "node")
+		}
 		for _, input := range arg.args {
 			expr, err := e.expression(input)
 			if err != nil {
@@ -161,6 +167,9 @@ func (a *lowerAnalysis) reverse(shape lowerShape, value string) string {
 func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	var out strings.Builder
 	fmt.Fprintf(&out, "package %s\n", a.ctx.Package)
+	if a.emptyContext() {
+		out.WriteString("\ntype EmptyContext struct{}\n")
+	}
 	emitted := map[lowerShape]bool{}
 	for _, sort := range a.sorts {
 		for _, variant := range sort.variants {
@@ -177,7 +186,7 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	for typ, name := range a.inputs {
 		inputTypes[name] = typ
 	}
-	params, args := "", ""
+	params, args := "", ",context"
 	for _, name := range a.orderedInputs() {
 		params += "," + name + " " + inputTypes[name]
 		args += "," + name
@@ -218,7 +227,7 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 						if err != nil {
 							return nil, err
 						}
-						usesNode = usesNode || strings.Contains(expr, "node.") || strings.Contains(cases.String()[start:], "node.")
+						usesNode = usesNode || strings.Contains(expr, "node.") || strings.Contains(cases.String()[start:], "node.") || strings.Contains(cases.String()[start:], ",node)")
 						value = e.local("lean.Cons(" + expr + "," + value + ")")
 					}
 				}
@@ -244,7 +253,7 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 				if err != nil {
 					return nil, err
 				}
-				usesNode = usesNode || strings.Contains(value, "node.") || strings.Contains(cases.String()[start:], "node.")
+				usesNode = usesNode || strings.Contains(value, "node.") || strings.Contains(cases.String()[start:], "node.") || strings.Contains(cases.String()[start:], ",node)")
 				if result.item != "" {
 					value = "lean.FoldList(" + value + ",seed," + a.listStep(result) + ")"
 				}
@@ -259,9 +268,14 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 			binder = "node:="
 		}
 		fmt.Fprintf(&out, "func lower%s(input ast.%s%s%s) lean.Result[%s,%s]{switch %sinput.Case().(type){\n%s}\nreturn lean.Err[%s](%s{Stage:%q,Message:%q})\n}\n",
-			sort.name, sort.name, acc, params, result.value, a.failure, binder, cases.String(), result.value, a.failure, a.ctx.Package, "unknown AST variant")
+			sort.name, sort.name, acc, ", context "+a.contextName()+params, result.value, a.failure, binder, cases.String(), result.value, a.failure, a.ctx.Package, "unknown AST variant")
 	}
 	result := a.shapes[a.root]
+	if a.emptyContext() {
+		args = strings.Replace(args, ",context", ",EmptyContext{}", 1)
+	} else {
+		params = ", context " + a.contextName() + params
+	}
 	fmt.Fprintf(&out, "//golean:export\nfunc Run(program ast.%s%s) lean.Result[%s,%s]{return lower%s(program%s)}\n", a.root, params, result.value, a.failure, a.root, args)
 	files := a.file(out.String())
 	files[0].Filename = "lower_gen.go"

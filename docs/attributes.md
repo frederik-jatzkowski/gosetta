@@ -29,22 +29,19 @@ the name and applies the [Definition Pass's scope and visibility rules](definiti
 return gosetta.NewAttrPass(resolved.Spec()).
     Attribute[types.Type]("DeclaredType").
     Rule[resolved.LetStmt]().
-        Compute(parseDeclaredType, resolved.LetStmt.UseTypeName).
+        Compute(inferDeclaredType).
         IndexBy(resolved.LetStmt.UseDefKey).
     EndRule()
 ```
 
-`Compute` calls a named Go function with the selected inputs. `IndexBy`
+`Compute` calls a named Go function with the rebuilt output variant. Its children already have their attributes, and its own new attribute has the zero value until the helper returns. `IndexBy`
 uses the value computed by the same rule, and `EndRule` registers it. An indexed
 pass returns the annotated program and an index for downstream passes.
 `FromIndex` reads that index using a generated key accessor. The original
 definition table remains read-only.
 
-Use `Use` for constant attribute values, `FromChild` to copy a child
-attribute, and `ChildAttribute` to pass one as a helper argument.
-Use `ReferenceKey(table, nameSelector)` as a helper argument to resolve
-a reference against a specific table. A helper can take keys from several
-tables, each with its own Go key type.
+Use `Use` for constant attribute values and `FromChild` to copy a child attribute. Resolve keys needed by a helper in an upstream pass.
+
 Children are visited left to right before the current node's attribute is
 computed. A helper can return a value or a `lean.Result` with a
 `CompileError`. The pass returns the first failure.
@@ -58,10 +55,9 @@ tree once the required attributes are available.
 | --- | --- |
 | `NewAttrPass(upstream).Attribute[T](field)` | Define the name and type of the new field. |
 | `Rule[Variant]()`, `EndRule()` | Open and register a rule for a concrete input variant. |
-| `Use(value)`, `Compute(fn, args...)` | Attach a constant or call a named helper. Helper arguments can include generated field selectors. |
-| `FromChild(selector)`, `ChildAttribute(selector)` | Copy the child’s resolved attribute or supply it to `Compute`. |
+| `Use(value)`, `Compute(fn)` | Attach a constant or call a named helper. The helper receives the rebuilt output variant. |
+| `FromChild(selector)` | Copy the child’s resolved attribute. |
 | `FromDeclaration(table)`, `FromReference(table, selector)` | Attach the current declaration’s key or resolve a selected name in the table. |
-| `ReferenceKey(table, selector)` | Supply a resolved reference key to `Compute`. |
 | `IndexBy(selector)` | Store the computed attribute under a key read from this node. |
 | `Index(stage)`, `FromIndex(index, selector)` | Refer to an upstream index and read an attribute by the selected key. |
 

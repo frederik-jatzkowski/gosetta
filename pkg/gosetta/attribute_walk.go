@@ -93,7 +93,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 				if len(v.fields) != 0 {
 					fmt.Fprintf(&cases, "if %s.Failure.IsSome() { return step%s{Node:zero,State:%s} }\n", state, s.name, state)
 				}
-				expr, optional, fallible, err := r.ruleExpression(&helpers, &cases, state, s.name, p, rules, v, rule)
+				expr, optional, fallible, err := r.ruleExpression(&helpers, p, rules, v, rule, fields)
 				if err != nil {
 					return nil, fmt.Errorf("%s: %w", v.name, err)
 				}
@@ -157,7 +157,7 @@ func (r *attrRender) stateInputs() (args, fields, init, reuse string) {
 	return
 }
 
-func (r *attrRender) ruleExpression(helpers, prelude *strings.Builder, state, sortName string, p *AttrSpec, rules map[string]*attrRule, v attrVariant, rule *attrRule) (expr string, optional, fallible bool, err error) {
+func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules map[string]*attrRule, v attrVariant, rule *attrRule, fields []string) (expr string, optional, fallible bool, err error) {
 	switch rule.op {
 	case "value":
 		value := reflect.ValueOf(rule.input)
@@ -186,8 +186,8 @@ func (r *attrRender) ruleExpression(helpers, prelude *strings.Builder, state, so
 		if err != nil {
 			break
 		}
-		if fn.IsVariadic() || fn.NumIn() != len(rule.args) || fn.NumOut() != 1 {
-			return "", false, false, fmt.Errorf("invalid signature for %s", name)
+		if fn.IsVariadic() || fn.NumIn() != 1 || fn.NumOut() != 1 || fn.In(0).PkgPath() != r.ctx.ImportPath || fn.In(0).Name() != v.name || fn.In(0).Kind() != reflect.Struct {
+			return "", false, false, fmt.Errorf("helper %s must take the output variant %s and return one result", name, v.name)
 		}
 		if fn.Out(0) != p.typ {
 			if !r.result(fn.Out(0), p.typ) {
@@ -195,46 +195,8 @@ func (r *attrRender) ruleExpression(helpers, prelude *strings.Builder, state, so
 			}
 			fallible = true
 		}
-		args := make([]string, 0, len(rule.args))
-		for i, arg := range rule.args {
-			if ref, ok := arg.(referenceInput); ok {
-				field, typ, err := attrSelector(rule.node, ref.selector)
-				if err != nil {
-					return "", false, false, err
-				}
-				dep := r.ctx.Dependencies[ref.table.stage]
-				key := fn.In(i)
-				if typ != reflect.TypeFor[string]() || key.PkgPath() != dep.ImportPath || key.Name() != "Key" {
-					return "", false, false, fmt.Errorf("reference helper input %d requires the selected table key", i)
-				}
-				input, err := r.dependency(ref.table.stage, "DefTable")
-				if err != nil {
-					return "", false, false, err
-				}
-				lookup := fmt.Sprintf("reference%d", i)
-				fmt.Fprintf(prelude, "%s:=entered.%s.ResolveAt(node.%s,entered.Clock)\nif !%s.IsSome() {return step%s{Node:zero,State:%s.fail(%q)}}\n", lookup, input, field, lookup, sortName, state, "missing reference")
-				args = append(args, lookup+".UnwrapOr("+r.zero(key)+")")
-			} else if child, ok := arg.(childInput); ok {
-				if fn.In(i) != p.typ {
-					return "", false, false, fmt.Errorf("child helper input must have type %s", p.typ)
-				}
-				read, err := r.child(helpers, p, rules, v, rule.node, child.selector, i)
-				if err != nil {
-					return "", false, false, err
-				}
-				args = append(args, read)
-			} else {
-				field, typ, err := attrSelector(rule.node, arg)
-				if err != nil {
-					return "", false, false, err
-				}
-				if fn.In(i) != typ {
-					return "", false, false, fmt.Errorf("helper input %d requires %s", i, fn.In(i))
-				}
-				args = append(args, "node."+field)
-			}
-		}
-		expr = name + "(" + strings.Join(args, ",") + ")"
+		prepared := strings.Join(append(append([]string(nil), fields...), p.attribute+":"+r.zero(p.typ)), ",")
+		expr = name + "(" + v.name + "{" + prepared + "})"
 	case "declaration", "reference":
 		dep := r.ctx.Dependencies[rule.table.stage]
 		if p.typ.PkgPath() != dep.ImportPath || p.typ.Name() != "Key" {

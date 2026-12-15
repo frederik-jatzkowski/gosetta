@@ -15,10 +15,6 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
-func combineKeys(primary symbols.Key, secondary secondary.Key) uint32 {
-	return primary.ID + secondary.ID
-}
-
 func attrContext() gosetta.StageContext {
 	return gosetta.StageContext{
 		StageLocation: gosetta.StageLocation{Package: "tooling", ImportPath: reflect.TypeFor[attributeFixture]().PkgPath()},
@@ -32,17 +28,12 @@ func attrContext() gosetta.StageContext {
 
 type attributeFixture struct{}
 
-func TestAttributeTwoTableInputs(t *testing.T) {
-	first := symbols.Spec().Table("first")
-	second := symbols.Spec().Table("second")
-	build := func(a, b gosetta.TableInput) *gosetta.AttrSpec {
-		return gosetta.NewAttrPass(syntax.Spec()).
-			Attribute[uint32]("Combined").
-			Rule[syntax.VarExpr]().Compute(combineKeys,
-			gosetta.ReferenceKey(a, syntax.VarExpr.UseName),
-			gosetta.ReferenceKey(b, syntax.VarExpr.UseName)).EndRule()
-	}
-	files, err := build(first, second).Generate(attrContext())
+func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
+	table := symbols.Spec().Table("first")
+	spec := gosetta.NewAttrPass(syntax.Spec()).
+		Attribute[symbols.Key]("DefKey").
+		Rule[syntax.VarExpr]().FromReference(table, syntax.VarExpr.UseName).EndRule()
+	files, err := spec.Generate(attrContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,13 +41,8 @@ func TestAttributeTwoTableInputs(t *testing.T) {
 	if _, err := parser.ParseFile(token.NewFileSet(), files[0].Filename, source, parser.AllErrors); err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"entered.Input0.ResolveAt(node.Name,entered.Clock)", "entered.Input1.ResolveAt(node.Name,entered.Clock)", "combineKeys(reference0.UnwrapOr(", "reference1.UnwrapOr("} {
-		if !strings.Contains(source, expected) {
-			t.Errorf("generated rule lacks %q", expected)
-		}
-	}
-	if _, err := build(second, first).Generate(attrContext()); err == nil || !strings.Contains(err.Error(), "selected table key") {
-		t.Fatalf("swapped key types: %v", err)
+	if !strings.Contains(source, "entered.Input0.ResolveAt(node.Name,entered.Clock)") {
+		t.Fatal(source)
 	}
 }
 

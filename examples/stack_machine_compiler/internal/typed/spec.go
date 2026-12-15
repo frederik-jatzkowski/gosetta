@@ -11,15 +11,15 @@ import (
 // Spec attaches a resolved type to each expression.
 func Spec() *gosetta.AttrSpec {
 	return gosetta.NewAttrPass(syntax.Spec()).Attribute[types.Type]("InferredType").
-		Rule[syntax.IntLit]().Compute(inferLiteral, syntax.IntLit.UseValue).EndRule().
+		Rule[syntax.IntLit]().Compute(inferIntLit).EndRule().
 		Rule[syntax.TrueLit]().Use(types.Bool).EndRule().
 		Rule[syntax.FalseLit]().Use(types.Bool).EndRule().
-		Rule[syntax.AddExpr]().Compute(inferArithmetic, gosetta.ChildAttribute(syntax.AddExpr.UseLeft), gosetta.ChildAttribute(syntax.AddExpr.UseRight)).EndRule().
-		Rule[syntax.SubExpr]().Compute(inferArithmetic, gosetta.ChildAttribute(syntax.SubExpr.UseLeft), gosetta.ChildAttribute(syntax.SubExpr.UseRight)).EndRule().
-		Rule[syntax.EqExpr]().Compute(inferComparison, gosetta.ChildAttribute(syntax.EqExpr.UseLeft), gosetta.ChildAttribute(syntax.EqExpr.UseRight)).EndRule().
-		Rule[syntax.LtExpr]().Compute(inferComparison, gosetta.ChildAttribute(syntax.LtExpr.UseLeft), gosetta.ChildAttribute(syntax.LtExpr.UseRight)).EndRule().
-		Rule[syntax.AndExpr]().Compute(inferAnd, gosetta.ChildAttribute(syntax.AndExpr.UseLeft), gosetta.ChildAttribute(syntax.AndExpr.UseRight)).EndRule().
-		Rule[syntax.NotExpr]().Compute(inferNot, gosetta.ChildAttribute(syntax.NotExpr.UseOperand)).EndRule()
+		Rule[syntax.AddExpr]().Compute(inferAddExpr).EndRule().
+		Rule[syntax.SubExpr]().Compute(inferSubExpr).EndRule().
+		Rule[syntax.EqExpr]().Compute(inferEqExpr).EndRule().
+		Rule[syntax.LtExpr]().Compute(inferLtExpr).EndRule().
+		Rule[syntax.AndExpr]().Compute(inferAndExpr).EndRule().
+		Rule[syntax.NotExpr]().Compute(inferNotExpr).EndRule()
 }
 
 func Stage() gosetta.Stage {

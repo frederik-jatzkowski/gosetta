@@ -28,11 +28,3 @@ func addBit(value literal, wide int64, bit uint8) literal {
 	}
 	return literal{Remaining: value.Remaining - wide, Byte: value.Byte + bit}
 }
-
-func pushTrue() ir.Op {
-	return ir.MakePushBool(true)
-}
-
-func pushFalse() ir.Op {
-	return ir.MakePushBool(false)
-}

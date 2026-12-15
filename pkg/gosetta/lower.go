@@ -9,6 +9,7 @@ import (
 
 // LowerSpec describes exhaustive translations from an upstream AST to an IR.
 type LowerSpec struct {
+	context  reflect.Type
 	upstream astSpec
 	ir       *IRSpec
 	rules    []*lowerRule
@@ -52,18 +53,58 @@ func Call(helper any, args ...LowerArg) LowerArg { return LowerArg{"call", helpe
 func TableValue(table TableInput) LowerArg       { return LowerArg{kind: "table", value: table} }
 func IndexValue(index IndexInput) LowerArg       { return LowerArg{kind: "index", value: index} }
 
-func NewLowerPass(upstream astSpec, ir *IRSpec) *LowerSpec {
-	return &LowerSpec{upstream: upstream, ir: ir}
+func NewLowerPass[C any](upstream astSpec, ir *IRSpec) *LowerSpec {
+	return &LowerSpec{context: reflect.TypeFor[C](), upstream: upstream, ir: ir}
 }
 func (p *LowerSpec) Rule[T any]() LowerRule {
 	rule := &lowerRule{node: reflect.TypeFor[T]()}
 	return LowerRule{p, rule}
 }
-func (r LowerRule) Build(constructor any, args ...LowerArg) LowerRuleEnd {
-	return r.Return(Construct(constructor, args...))
+
+type LowerBuild struct{ rule LowerRule }
+type LowerBuildSequenceStart struct{ sequence LowerSequenceStart }
+type LowerBuildSequence struct{ sequence LowerSequence }
+type LowerBuildEnd struct{ rule LowerRuleEnd }
+
+func (r LowerRule) Build(constructor any, args ...LowerArg) LowerBuild {
+	rule := *r.rule
+	rule.expr = Construct(constructor, args...)
+	return LowerBuild{LowerRule{r.pass, &rule}}
 }
-func (r LowerRule) Compute(helper any, args ...LowerArg) LowerRuleEnd {
-	return r.Return(Call(helper, args...))
+func (b LowerBuild) EndBuild() LowerRuleEnd { return b.rule.Return(b.rule.rule.expr) }
+func (b LowerBuild) Sequence() LowerBuildSequenceStart {
+	rule := *b.rule.rule
+	rule.wrapper = rule.expr.value
+	if len(rule.expr.args) == 0 {
+		rule.expr = LowerArg{}
+	}
+	return LowerBuildSequenceStart{(LowerRule{b.rule.pass, &rule}).Sequence()}
+}
+func (s LowerBuildSequenceStart) Item[T any]() LowerBuildSequence {
+	return LowerBuildSequence{s.sequence.Item[T]()}
+}
+func (s LowerBuildSequenceStart) Child(selector any) LowerBuildSequence {
+	return LowerBuildSequence{s.sequence.Child(selector)}
+}
+func (s LowerBuildSequenceStart) Emit(fn any) LowerBuildSequence {
+	return LowerBuildSequence{s.sequence.Emit(fn)}
+}
+func (s LowerBuildSequenceStart) EndSequence() LowerBuildEnd {
+	return LowerBuildSequence{s.sequence.sequence}.EndSequence()
+}
+func (s LowerBuildSequence) Child(selector any) LowerBuildSequence {
+	return LowerBuildSequence{s.sequence.Child(selector)}
+}
+func (s LowerBuildSequence) Emit(fn any) LowerBuildSequence {
+	return LowerBuildSequence{s.sequence.Emit(fn)}
+}
+func (s LowerBuildSequence) EndSequence() LowerBuildEnd {
+	r := s.sequence.EndSequence().parent
+	return LowerBuildEnd{LowerRuleEnd{r.pass, *r.rule}}
+}
+func (b LowerBuildEnd) EndBuild() LowerRuleEnd { return b.rule }
+func (r LowerRule) Compute(helper any) LowerRuleEnd {
+	return r.Return(LowerArg{kind: "ruleHelper", value: helper})
 }
 func (r LowerRule) Return(arg LowerArg) LowerRuleEnd {
 	rule := *r.rule
@@ -83,27 +124,22 @@ func (s LowerSequenceStart) Item[T any]() LowerSequence {
 	return s.sequence
 }
 func (s LowerSequenceStart) Child(selector any) LowerSequence { return s.sequence.Child(selector) }
-func (s LowerSequenceStart) Emit(fn any, args ...LowerArg) LowerSequence {
-	return s.sequence.Emit(fn, args...)
+func (s LowerSequenceStart) Emit(fn any) LowerSequence {
+	return s.sequence.Emit(fn)
 }
 func (s LowerSequenceStart) EndSequence() LowerSequenceEnd { return s.sequence.EndSequence() }
 func (s LowerSequence) Child(selector any) LowerSequence {
 	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{selector: selector})
 	return s
 }
-func (s LowerSequence) Emit(fn any, args ...LowerArg) LowerSequence {
-	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{emit: Call(fn, args...)})
+func (s LowerSequence) Emit(fn any) LowerSequence {
+	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{emit: LowerArg{kind: "ruleHelper", value: fn}})
 	return s
 }
 func (s LowerSequence) EndSequence() LowerSequenceEnd {
 	rule := *s.parent.rule
 	rule.sequence = slices.Clone(rule.sequence)
 	return LowerSequenceEnd{LowerRule{s.parent.pass, &rule}}
-}
-func (s LowerSequenceEnd) Build(constructor any) LowerRuleEnd {
-	rule := *s.parent.rule
-	rule.wrapper = constructor
-	return LowerRuleEnd{s.parent.pass, rule}
 }
 func (s LowerSequenceEnd) EndRule() *LowerSpec {
 	return (LowerRuleEnd{s.parent.pass, *s.parent.rule}).EndRule()
@@ -121,6 +157,7 @@ type lowerNode struct {
 	seq     lowerShape
 }
 type lowerAnalysis struct {
+	context reflect.Type
 	*attrRender
 	spec    *IRSpec
 	target  string
@@ -146,7 +183,7 @@ func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := lowerAnalysis{attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]reflect.Type{}, nodes: map[string]*lowerNode{}}
+	a := lowerAnalysis{context: p.context, attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]reflect.Type{}, nodes: map[string]*lowerNode{}}
 	a.failure = r.qualifier(r.syntax) + "CompileError"
 	rules := map[string]*lowerRule{}
 	for _, rule := range p.rules {
@@ -209,7 +246,7 @@ func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 }
 
 func (a *lowerAnalysis) findRootResult(arg LowerArg) {
-	if a.target != "" || (arg.kind != "call" && arg.kind != "constructor") {
+	if a.target != "" || (arg.kind != "call" && arg.kind != "constructor" && arg.kind != "ruleHelper") {
 		return
 	}
 	_, fn, err := attrFunction(arg.value)
@@ -345,16 +382,29 @@ func (a *lowerAnalysis) arg(n *lowerNode, arg LowerArg, expected lowerShape) (lo
 		} else {
 			actual = a.shape(typ)
 		}
-	case "constructor", "call":
+	case "constructor", "call", "ruleHelper":
 		_, fn, result, _, err := a.function(arg)
 		if err != nil {
 			return actual, err
 		}
-		if fn.NumIn() != len(arg.args) {
-			return actual, fmt.Errorf("lowering helper needs %d arguments, got %d", fn.NumIn(), len(arg.args))
+		offset := 0
+		switch arg.kind {
+		case "ruleHelper":
+			if fn.NumIn() != 2 || !a.matchesContext(fn.In(0)) || fn.In(1) != n.rule.node || !a.result(fn.Out(0), nil) {
+				return actual, fmt.Errorf("helper must have signature func(%s, %s) lean.Result[output, %s]", a.contextName(), n.rule.node, a.failure)
+			}
+			offset = 2
+		case "call":
+			if fn.NumIn() == 0 || !a.matchesContext(fn.In(0)) {
+				return actual, fmt.Errorf("lowering Call requires context %s as its first parameter", a.contextName())
+			}
+			offset = 1
+		}
+		if fn.NumIn() != len(arg.args)+offset {
+			return actual, fmt.Errorf("lowering helper needs %d arguments, got %d", fn.NumIn()-offset, len(arg.args))
 		}
 		for i, input := range arg.args {
-			if _, err := a.arg(n, input, a.shape(fn.In(i))); err != nil {
+			if _, err := a.arg(n, input, a.shape(fn.In(i+offset))); err != nil {
 				return actual, err
 			}
 		}
@@ -473,4 +523,23 @@ func (a *lowerAnalysis) check(n *lowerNode) error {
 		return a.constrain(n.sort, seq)
 	}
 	return nil
+}
+
+func (a *lowerAnalysis) emptyContext() bool {
+	return a.context == reflect.TypeFor[struct{}]()
+}
+
+func (a *lowerAnalysis) contextName() string {
+	if a.emptyContext() {
+		return "EmptyContext"
+	}
+	return a.typeName(a.context)
+}
+
+func (a *lowerAnalysis) matchesContext(typ reflect.Type) bool {
+	if a.emptyContext() {
+		return typ.PkgPath() == a.ctx.ImportPath && typ.Name() == "EmptyContext" &&
+			typ.Kind() == reflect.Struct && typ.NumField() == 0
+	}
+	return typ == a.context
 }

@@ -162,14 +162,14 @@ func Spec() *gosetta.AttrSpec {
 	return gosetta.NewAttrPass(resolved.Spec()).
 		Attribute[types.Type]("DeclaredType").
 		Rule[resolved.LetStmt]().
-		Compute(parseDeclaredType, resolved.LetStmt.UseTypeName).
+		Compute(inferDeclaredType).
 		IndexBy(resolved.LetStmt.UseDefKey).EndRule()
 }
 ~~~
 
 ~~~go
-func parseDeclaredType(name string) lean.Result[types.Type, syntax.CompileError] {
-	if name == "int" {
+func inferDeclaredType(node LetStmt) lean.Result[types.Type, syntax.CompileError] {
+	if node.TypeName == "int" {
 		return lean.Ok[types.Type, syntax.CompileError](types.Int)
 	}
 	return lean.Err[types.Type](syntax.CompileError{Stage: "declared", Message: "unknown declared type"})
@@ -191,19 +191,14 @@ func Spec() *gosetta.AttrSpec {
 		Rule[declared.IntLit]().Use(types.Int).EndRule().
 		Rule[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey).EndRule().
 		Rule[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner).EndRule().
-		Rule[declared.AddExpr]().Compute(inferArithmetic,
-		gosetta.ChildAttribute(declared.AddExpr.UseLeft),
-		gosetta.ChildAttribute(declared.AddExpr.UseRight)).EndRule().
-		Rule[declared.MulExpr]().Compute(inferArithmetic,
-		gosetta.ChildAttribute(declared.MulExpr.UseLeft),
-		gosetta.ChildAttribute(declared.MulExpr.UseRight)).EndRule()
+		Rule[declared.AddExpr]().Compute(inferAddExpr).EndRule().
+		Rule[declared.MulExpr]().Compute(inferMulExpr).EndRule()
 }
 ~~~
 
 Literals have type `int`. References use the declared-type index.
 The pass processes a group's inner expression first and copies its type.
-For arithmetic, it visits both operands left to right and calls
-`inferArithmetic` to check that both are integers.
+For arithmetic, it visits both operands left to right and calls the rule’s helper to check that both are integers.
 
 ## 7. Check initializer types
 
@@ -256,14 +251,12 @@ that representation.
 
 ~~~go
 func Spec() *gosetta.LowerSpec {
-	return gosetta.NewLowerPass(inferred.Spec(), ir.Spec()).
-		Rule[inferred.ProgramNode]().
-		Sequence().
+	return gosetta.NewLowerPass[struct{}](inferred.Spec(), ir.Spec()).
+		Rule[inferred.ProgramNode]().Build(ir.MakeProgram).Sequence().
 		Child(inferred.ProgramNode.UseStatements).
 		Child(inferred.ProgramNode.UseFinal).
-		Emit(ir.MakeHalt).
-		EndSequence().
-		Build(ir.MakeProgram).
+		Emit(emitHalt).
+		EndSequence().EndBuild().
 		EndRule().
 		Rule[inferred.EmptyStatements]().
 		Sequence().EndSequence().
@@ -277,31 +270,31 @@ func Spec() *gosetta.LowerSpec {
 		Rule[inferred.LetStmt]().
 		Sequence().
 		Child(inferred.LetStmt.UseInit).
-		Emit(storeSlot, gosetta.Field(inferred.LetStmt.UseDefKey)).
+		Emit(storeSlot).
 		EndSequence().
 		EndRule().
 		Rule[inferred.IntLit]().
 		Sequence().
-		Emit(ir.MakePush, gosetta.Field(inferred.IntLit.UseValue)).
+		Emit(emitPush).
 		EndSequence().
 		EndRule().
 		Rule[inferred.VarExpr]().
 		Sequence().
-		Emit(loadSlot, gosetta.Field(inferred.VarExpr.UseDefKey)).
+		Emit(loadSlot).
 		EndSequence().
 		EndRule().
 		Rule[inferred.AddExpr]().
 		Sequence().
 		Child(inferred.AddExpr.UseLeft).
 		Child(inferred.AddExpr.UseRight).
-		Emit(ir.MakeAdd).
+		Emit(emitAdd).
 		EndSequence().
 		EndRule().
 		Rule[inferred.MulExpr]().
 		Sequence().
 		Child(inferred.MulExpr.UseLeft).
 		Child(inferred.MulExpr.UseRight).
-		Emit(ir.MakeMul).
+		Emit(emitMul).
 		EndSequence().
 		EndRule().
 		Rule[inferred.GroupExpr]().

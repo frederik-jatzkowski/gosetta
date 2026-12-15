@@ -37,23 +37,24 @@ value, so it must have a finite default.
 
 Register exactly one `Rule[Variant]()…EndRule()` block per source variant. Gosetta infers
 one result type per source sort from the rules together. For example, a
-literal's `Emit(ir.MakePush, ...)` makes its sequence a `lean.List[ir.Op]`.
+literal's `Emit(emitPush)` produces a `lean.List[ir.Op]` because the helper's
+result carries an `ir.Op`.
 An empty sequence can get its item type from another variant of its sort
 or from a rule that uses it. Use `Sequence().Item[ir.Op]()` to give an otherwise
 ambiguous sequence an item type.
 
 ```go
 Rule[inferred.ProgramNode]().
+    Build(ir.MakeProgram).
     Sequence().
         Child(inferred.ProgramNode.UseStatements).
         Child(inferred.ProgramNode.UseFinal).
-        Emit(ir.MakeHalt).
+        Emit(emitHalt).
     EndSequence().
-    Build(ir.MakeProgram).
-EndRule()
+    EndBuild().EndRule()
 ```
 
-`Child` lowers and splices a child's sequence. `Emit` adds one operation.
+`Child` lowers and splices a child's sequence. `Emit` calls a helper that receives the context and original source variant and returns one operation in a `lean.Result`.
 The generated walk evaluates these steps left to right. At the root,
 `Build` wraps the completed operation list in an IR program.
 
@@ -69,14 +70,19 @@ Rule[surface.UnlessStmt]().
             gosetta.LoweredChild(surface.UnlessStmt.UseCondition)),
         gosetta.LoweredChild(surface.UnlessStmt.UseBody),
         gosetta.Construct(core.MakeEmptyBlock)).
-EndRule()
+EndBuild().EndRule()
 ```
 
-`Return` can return a lowered child directly. Use `Compute` for a rule
-implemented by a named Go helper, or `Call` to use a helper inside another
-expression. Helpers can take typed read-only inputs from `TableValue`
-and `IndexValue`. A fallible helper returns a `lean.Result` with the source
-syntax's `CompileError`. The first failure ends the walk.
+`Return` can return a lowered child directly. Use `Compute(helper)` when a helper produces the whole rule result. Like an
+`Emit` helper, it takes the context and the original source variant and returns
+a `lean.Result` with the source syntax package’s `CompileError`. `Call` takes the
+context followed by its explicit arguments, including read-only table and index
+inputs where needed. The first failure ends the walk.
+
+Declare the context using `NewLowerPass[C]`. A custom context is the second
+argument to `Run` and is forwarded to every child. Use `NewLowerPass[struct{}]`
+for a pass whose `Run` needs no context argument. Its helpers take the generated
+`EmptyContext` type, which go-lean can model as a named record.
 
 ## Generate and verify
 
@@ -105,11 +111,11 @@ Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewLowerPass(upstream, ir)`, `Rule[Variant]()`, `EndRule()` | Map each source variant to a target result. |
-| `Build(constructor, args...)`, `Compute(helper, args...)`, `Return(arg)` | Construct a target value, call a named helper, or return an argument. |
+| `NewLowerPass[C](upstream, ir)`, `Rule[Variant]()`, `EndRule()` | Map each source variant to a target result. |
+| `Build(constructor, args...).EndBuild()`, `Compute(helper)`, `Return(arg)` | Construct a target value, call a named helper, or return an argument. |
 | `Sequence()`, `Item[T]()` | Start a list-producing rule and optionally specify the item type before its steps. |
-| `Child(selector)`, `Emit(fn, args...)` | Splice a child’s lowered list or append one item. Steps run in declaration order. |
-| `EndSequence()` | Finish the sequence. Follow it with `EndRule()` or `Build(constructor).EndRule()` to wrap the list. |
+| `Child(selector)`, `Emit(fn)` | Splice a child’s lowered list or append one item. Steps run in declaration order. |
+| `EndSequence()` | Finish the sequence. Within `Build(constructor).Sequence()`, close with `EndBuild().EndRule()`. Standalone sequences close with `EndRule()`. |
 | `Field(selector)`, `LoweredChild(selector)` | Read a source field or get a child’s lowered result. |
 | `Construct(constructor, args...)`, `Call(helper, args...)` | Build a nested target value or invoke a helper as an argument. |
 | `TableValue(table)`, `IndexValue(index)` | Pass a typed definition table or attribute index to a helper. |

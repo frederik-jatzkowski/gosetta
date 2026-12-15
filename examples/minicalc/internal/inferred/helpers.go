@@ -31,3 +31,11 @@ func TypeOf(expr Expr) types.Type {
 	}
 	return 0
 }
+
+func inferAddExpr(node AddExpr) lean.Result[types.Type, syntax.CompileError] {
+	return inferArithmetic(TypeOf(node.Left), TypeOf(node.Right))
+}
+
+func inferMulExpr(node MulExpr) lean.Result[types.Type, syntax.CompileError] {
+	return inferArithmetic(TypeOf(node.Left), TypeOf(node.Right))
+}

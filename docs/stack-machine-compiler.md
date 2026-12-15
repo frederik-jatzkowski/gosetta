@@ -76,25 +76,28 @@ parser rejects incomplete expressions and trailing tokens.
 
 The [Attribute Pass](attributes.md) rebuilds the expression tree with an
 `InferredType` on each expression. Boolean literals use a constant type.
-The integer rule checks the literal's range. Operators use
-`ChildAttribute` to read the types resolved for their operands.
+The integer rule checks the literal's range. Operator helpers read the types from the rebuilt node’s annotated operands.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
 	return gosetta.NewAttrPass(syntax.Spec()).Attribute[types.Type]("InferredType").
-		Rule[syntax.IntLit]().Compute(inferLiteral, syntax.IntLit.UseValue).EndRule().
+		Rule[syntax.IntLit]().Compute(inferIntLit).EndRule().
 		Rule[syntax.TrueLit]().Use(types.Bool).EndRule().
 		Rule[syntax.FalseLit]().Use(types.Bool).EndRule().
-		Rule[syntax.AddExpr]().Compute(inferArithmetic, gosetta.ChildAttribute(syntax.AddExpr.UseLeft), gosetta.ChildAttribute(syntax.AddExpr.UseRight)).EndRule().
-		Rule[syntax.SubExpr]().Compute(inferArithmetic, gosetta.ChildAttribute(syntax.SubExpr.UseLeft), gosetta.ChildAttribute(syntax.SubExpr.UseRight)).EndRule().
-		Rule[syntax.EqExpr]().Compute(inferComparison, gosetta.ChildAttribute(syntax.EqExpr.UseLeft), gosetta.ChildAttribute(syntax.EqExpr.UseRight)).EndRule().
-		Rule[syntax.LtExpr]().Compute(inferComparison, gosetta.ChildAttribute(syntax.LtExpr.UseLeft), gosetta.ChildAttribute(syntax.LtExpr.UseRight)).EndRule().
-		Rule[syntax.AndExpr]().Compute(inferAnd, gosetta.ChildAttribute(syntax.AndExpr.UseLeft), gosetta.ChildAttribute(syntax.AndExpr.UseRight)).EndRule().
-		Rule[syntax.NotExpr]().Compute(inferNot, gosetta.ChildAttribute(syntax.NotExpr.UseOperand)).EndRule()
+		Rule[syntax.AddExpr]().Compute(inferAddExpr).EndRule().
+		Rule[syntax.SubExpr]().Compute(inferSubExpr).EndRule().
+		Rule[syntax.EqExpr]().Compute(inferEqExpr).EndRule().
+		Rule[syntax.LtExpr]().Compute(inferLtExpr).EndRule().
+		Rule[syntax.AndExpr]().Compute(inferAndExpr).EndRule().
+		Rule[syntax.NotExpr]().Compute(inferNotExpr).EndRule()
+}
+
+func Stage() gosetta.Stage {
+	return gosetta.Stage{Name: "typed", Package: "typed", Builder: Spec(), DependsOn: []string{"syntax"}, LeanEnums: true}
 }
 ~~~
 
-`inferComparison` requires two `U8` operands and returns `Bool`.
+Comparison helpers require two `U8` operands and returns `Bool`.
 In the sample, `add 255 1` gets `U8`, `eq add 255 1 0` gets
 `Bool`, and `not false` gives the outer `and` its second `Bool`
 operand. [MiniCalc](minicalc.md) resolves variable names to declarations
@@ -134,17 +137,21 @@ program carries a list of these typed instructions.
 
 ~~~go
 func Spec() *gosetta.LowerSpec {
-	return gosetta.NewLowerPass(typed.Spec(), ir.Spec()).
-		Rule[typed.ProgramNode]().Sequence().Child(typed.ProgramNode.UseExpression).Emit(ir.MakeHalt).EndSequence().Build(ir.MakeProgram).EndRule().
-		Rule[typed.IntLit]().Sequence().Emit(pushU8, gosetta.Field(typed.IntLit.UseValue)).EndSequence().EndRule().
-		Rule[typed.TrueLit]().Sequence().Emit(pushTrue).EndSequence().EndRule().
-		Rule[typed.FalseLit]().Sequence().Emit(pushFalse).EndSequence().EndRule().
-		Rule[typed.AddExpr]().Sequence().Child(typed.AddExpr.UseRight).Child(typed.AddExpr.UseLeft).Emit(ir.MakeAdd).EndSequence().EndRule().
-		Rule[typed.SubExpr]().Sequence().Child(typed.SubExpr.UseRight).Child(typed.SubExpr.UseLeft).Emit(ir.MakeSub).EndSequence().EndRule().
-		Rule[typed.EqExpr]().Sequence().Child(typed.EqExpr.UseRight).Child(typed.EqExpr.UseLeft).Emit(ir.MakeEq).EndSequence().EndRule().
-		Rule[typed.LtExpr]().Sequence().Child(typed.LtExpr.UseRight).Child(typed.LtExpr.UseLeft).Emit(ir.MakeLt).EndSequence().EndRule().
-		Rule[typed.AndExpr]().Sequence().Child(typed.AndExpr.UseRight).Child(typed.AndExpr.UseLeft).Emit(ir.MakeAnd).EndSequence().EndRule().
-		Rule[typed.NotExpr]().Sequence().Child(typed.NotExpr.UseOperand).Emit(ir.MakeNot).EndSequence().EndRule()
+	return gosetta.NewLowerPass[struct{}](typed.Spec(), ir.Spec()).
+		Rule[typed.ProgramNode]().Build(ir.MakeProgram).Sequence().Child(typed.ProgramNode.UseExpression).Emit(emitHalt).EndSequence().EndBuild().EndRule().
+		Rule[typed.IntLit]().Sequence().Emit(emitU8).EndSequence().EndRule().
+		Rule[typed.TrueLit]().Sequence().Emit(emitTrue).EndSequence().EndRule().
+		Rule[typed.FalseLit]().Sequence().Emit(emitFalse).EndSequence().EndRule().
+		Rule[typed.AddExpr]().Sequence().Child(typed.AddExpr.UseRight).Child(typed.AddExpr.UseLeft).Emit(emitAdd).EndSequence().EndRule().
+		Rule[typed.SubExpr]().Sequence().Child(typed.SubExpr.UseRight).Child(typed.SubExpr.UseLeft).Emit(emitSub).EndSequence().EndRule().
+		Rule[typed.EqExpr]().Sequence().Child(typed.EqExpr.UseRight).Child(typed.EqExpr.UseLeft).Emit(emitEq).EndSequence().EndRule().
+		Rule[typed.LtExpr]().Sequence().Child(typed.LtExpr.UseRight).Child(typed.LtExpr.UseLeft).Emit(emitLt).EndSequence().EndRule().
+		Rule[typed.AndExpr]().Sequence().Child(typed.AndExpr.UseRight).Child(typed.AndExpr.UseLeft).Emit(emitAnd).EndSequence().EndRule().
+		Rule[typed.NotExpr]().Sequence().Child(typed.NotExpr.UseOperand).Emit(emitNot).EndSequence().EndRule()
+}
+
+func Stage() gosetta.Stage {
+	return gosetta.Stage{Name: "lowered", Package: "lowered", Builder: Spec(), DependsOn: []string{"typed", "ir", "syntax"}}
 }
 ~~~
 

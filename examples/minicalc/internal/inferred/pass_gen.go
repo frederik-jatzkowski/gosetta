@@ -145,70 +145,6 @@ func (s passState) withFailure(failure lean.Option[dep3.CompileError]) passState
 	return passState{Clock: s.Clock, Failure: failure, Index: s.Index, Input0: s.Input0}
 }
 
-func readAddExpr0(child Expr) uint8 {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case VarExpr:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case MulExpr:
-		return value.InferredType
-	case GroupExpr:
-		return value.InferredType
-	}
-	return uint8(0)
-}
-
-func readAddExpr1(child Expr) uint8 {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case VarExpr:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case MulExpr:
-		return value.InferredType
-	case GroupExpr:
-		return value.InferredType
-	}
-	return uint8(0)
-}
-
-func readMulExpr0(child Expr) uint8 {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case VarExpr:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case MulExpr:
-		return value.InferredType
-	case GroupExpr:
-		return value.InferredType
-	}
-	return uint8(0)
-}
-
-func readMulExpr1(child Expr) uint8 {
-	switch value := child.Case().(type) {
-	case IntLit:
-		return value.InferredType
-	case VarExpr:
-		return value.InferredType
-	case AddExpr:
-		return value.InferredType
-	case MulExpr:
-		return value.InferredType
-	case GroupExpr:
-		return value.InferredType
-	}
-	return uint8(0)
-}
-
 func readGroupExpr0(child Expr) uint8 {
 	switch value := child.Case().(type) {
 	case IntLit:
@@ -325,7 +261,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if childRight.State.Failure.IsSome() {
 			return stepExpr{Node: zero, State: childRight.State}
 		}
-		value := inferArithmetic(readAddExpr0(childLeft.Node), readAddExpr1(childRight.Node))
+		value := inferAddExpr(AddExpr{Left: childLeft.Node, Right: childRight.Node, InferredType: uint8(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: childRight.State.withFailure(value.Error())}
 		}
@@ -338,7 +274,7 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		if childRight.State.Failure.IsSome() {
 			return stepExpr{Node: zero, State: childRight.State}
 		}
-		value := inferArithmetic(readMulExpr0(childLeft.Node), readMulExpr1(childRight.Node))
+		value := inferMulExpr(MulExpr{Left: childLeft.Node, Right: childRight.Node, InferredType: uint8(0)})
 		if !value.IsOk() {
 			return stepExpr{Node: zero, State: childRight.State.withFailure(value.Error())}
 		}

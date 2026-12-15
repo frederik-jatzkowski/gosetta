@@ -17,10 +17,6 @@ func Spec() *gosetta.AttrSpec {
 		Rule[declared.IntLit]().Use(types.Int).EndRule().
 		Rule[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey).EndRule().
 		Rule[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner).EndRule().
-		Rule[declared.AddExpr]().Compute(inferArithmetic,
-		gosetta.ChildAttribute(declared.AddExpr.UseLeft),
-		gosetta.ChildAttribute(declared.AddExpr.UseRight)).EndRule().
-		Rule[declared.MulExpr]().Compute(inferArithmetic,
-		gosetta.ChildAttribute(declared.MulExpr.UseLeft),
-		gosetta.ChildAttribute(declared.MulExpr.UseRight)).EndRule()
+		Rule[declared.AddExpr]().Compute(inferAddExpr).EndRule().
+		Rule[declared.MulExpr]().Compute(inferMulExpr).EndRule()
 }
