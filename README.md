@@ -18,5 +18,7 @@ go run ./examples/minicalc/cmd/minicalc ./examples/minicalc/testdata/reference.m
 ```
 
 Follow the [compiler walkthrough](docs/minicalc.md) for the actual specs.
+The [stack-machine compiler walkthrough](docs/stack-machine-compiler.md)
+shows how to resolve `U8` and `Bool` types and lower to a typed stack IR.
 See the [roadmap](docs/roadmap.md) and [current limitations](docs/limitations.md)
 before choosing Gosetta for a larger language.

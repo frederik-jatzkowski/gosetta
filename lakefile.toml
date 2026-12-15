@@ -10,6 +10,8 @@ roots = [
   'examples.minicalc.internal.declared.Termination',
   'examples.minicalc.internal.inferred.Termination',
   'examples.minicalc.internal.validation.Termination',
+  'examples.stack_machine_compiler.internal.syntax.Termination',
+  'examples.stack_machine_compiler.internal.typed.Termination',
   # BEGIN go-lean managed roots
   'examples.minicalc.internal.declared.declared',
   'examples.minicalc.internal.inferred.inferred',
@@ -25,5 +27,11 @@ roots = [
   'examples.minicalc.internal.symbols.symbols_verify',
   'examples.minicalc.internal.syntax.syntax',
   'examples.minicalc.internal.validation.validation',
+  'examples.stack_machine_compiler.internal.ir.ir',
+  'examples.stack_machine_compiler.internal.lowered.lowered',
+  'examples.stack_machine_compiler.internal.model.model',
+  'examples.stack_machine_compiler.internal.syntax.syntax',
+  'examples.stack_machine_compiler.internal.typed.typed',
+  'examples.stack_machine_compiler.internal.vm.vm',
   # END go-lean managed roots
 ]

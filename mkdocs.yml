@@ -27,6 +27,7 @@ nav:
       - Lower an AST to an IR: lowering.md
   - Examples:
       - MiniCalc: minicalc.md
+      - Stack-machine compiler: stack-machine-compiler.md
   - Roadmap: roadmap.md
   - Limitations: limitations.md
 validation:
