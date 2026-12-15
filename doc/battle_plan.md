@@ -61,7 +61,7 @@ and [MiniCalc walkthrough](../docs/minicalc.md) in the same pass.
 | **4 · Declared types** | An Attribute Pass attaches `DeclaredType` to declarations and indexes the attribute by `DefKey` for inference. Test duplicate and missing keys. |
 | **5A · Inference** | An Attribute Pass attaches `InferredType` to each expression after left-to-right child traversal. Verify every expression variant and prove the integer-literal inference lemma. |
 | **5B · Validation** | `NewValidationPass` checks each initializer against its declared type. Lowering receives the inferred tree after validation succeeds. Verify mismatches on a constructed AST and first-error ordering. |
-| **6 · Lowering** | `NewLowerPass` reads the table and exhaustively lowers the input variants to stack bytecode. Reject missing lowering rules during generation. Check the full reference instruction sequence and VM result of `60`. Prove the literal-lowering lemma. |
+| **6 · Lowering** | Generate a target IR from a schema, then use `NewLowerPass` to map every input variant into it. Infer each sort's result from its rules. Verify structural desugaring and MiniCalc's stack operation sequence, VM result of `60`, and literal-lowering lemma. |
 
 Definition Passes create or extend one persistent table. Attribute Passes
 read those tables and attach one attribute to fresh AST payloads. An Attribute

@@ -1,106 +1,408 @@
-# MiniCalc
+# Build the MiniCalc compiler
 
-The first compiler stage is the [lexer](lexer.md) in
-`examples/minicalc/internal/tokens`. The tagged `tools/tokensgen` executable
-registers its spec with Gosetta. It emits `tokens_gen.go` with typed token
-values and a scanner that builds with the default tags.
+MiniCalc is a small language with integer literals, `let` declarations,
+variable references, addition, multiplication, and parentheses. The
+compiler follows the same program from lexer rules through stack IR.
 
-~~~console
-go run -tags=gosetta ./examples/minicalc/tools/tokensgen
-go build ./examples/minicalc/...
-go test ./examples/minicalc/internal/tokens
+~~~text
+let x: int = 10;
+let y: int = x + 20;
+y * 2
 ~~~
 
-For `let x: int = 10; x + 2`, the scanner returns `LetToken`,
-`IdentToken{Name: "x"}`, `ColonToken`, `TypeIntToken{Name: "int"}`, `AssignToken`,
-`IntToken{Val: 10}`, `SemicolonToken`, `IdentToken{Name: "x"}`,
-`PlusToken`, and `IntToken{Val: 2}`. Whitespace is ignored.
-`let` is a keyword while `letter` remains a single identifier because it
-matches more input.
-
-
-## Parse a program
-
-Run the tagged syntax tool to regenerate the lexer and both
-[syntax stages](parser.md).
+With the Go version from the [quickstart](quickstart.md), run the
+checked-in compiler from the repository root:
 
 ~~~console
-go run -tags=gosetta ./examples/minicalc/tools/syntaxgen
-go test ./examples/minicalc/internal/syntax/...
-go run github.com/frederik-jatzkowski/go-lean/cmd/go-lean verify ./examples/minicalc/internal/syntax
+go run ./examples/minicalc/cmd/minicalc ./examples/minicalc/testdata/reference.mc
+60
 ~~~
 
-With input `let x: int = 10; x + 2 * 3`, `parser.Parse` returns a program
-with one declaration and a final `AddExpr`. The addition has `VarExpr{x}`
-as its left operand and `MulExpr` as its right operand. Parentheses, as in
-`(x + 2) * 3`, produce a `GroupExpr` around the inner expression. The recursive
-`Statements` sort stores declarations in source order through
-`MoreStatements{Head, Tail}` and ends in `EmptyStatements`.
+The CLI accepts one source file and prints the final integer. File,
+compiler, and VM errors go to standard error. Each snippet below comes
+from the working MiniCalc source.
 
-The Go parser package builds with default tags. Only the AST package is
-transpiled to Lean. The parser returns a typed lexical or syntax failure as
-soon as its active stage detects one.
+## 1. Describe the tokens
 
-## Collect definitions
+~~~go
+func Spec() *gosetta.TokenSpec {
+	return gosetta.NewTokenSpec().
+		Symbol("Let", "let").
+		Pattern("TypeInt", "int").String("Name").
+		Pattern("Ident", "[a-zA-Z_][a-zA-Z_0-9]*").String("Name").
+		Pattern("Int", "[0-9]+").Int64("Val").
+		Symbol("Colon", ":").
+		Symbol("Assign", "=").
+		Symbol("Semicolon", ";").
+		Symbol("Plus", "+").
+		Symbol("Star", "*").
+		Symbol("LParen", "(").
+		Symbol("RParen", ")").
+		Skip("Whitespace", `[ \t\r\n]+`)
+}
+~~~
 
-Run the tagged symbols tool to generate the persistent definition table.
-The [Definition Pass guide](definitions.md) covers nested scopes,
-visibility anchors, and table lookups.
+The [lexer](lexer.md) picks the longest match. The order of the rules
+breaks ties, so `int` is a keyword while `integer` is an identifier.
+The type keyword keeps its spelling for Declared Types. The integer
+rule converts the matched digits into an `int64` payload.
+
+## 2. Define the grammar and AST
+
+~~~go
+var (
+	program    = gosetta.NonTerminal("Program")
+	statements = gosetta.NonTerminal("Statements")
+	stmt       = gosetta.NonTerminal("Stmt")
+	expr       = gosetta.NonTerminal("Expr")
+)
+
+// Spec declares MiniCalc's grammar and flat AST variants.
+func Spec() *gosetta.SyntaxSpec {
+	return gosetta.NewSyntaxSpec().
+		Start(program).
+		Grammar(
+			gosetta.From(program).Produce().
+				Child(statements, "Statements").
+				Child(expr, "Final").
+				As("ProgramNode"),
+
+			gosetta.From(statements).Produce().
+				As("EmptyStatements"),
+
+			gosetta.From(statements).Produce().
+				Child(stmt, "Head").
+				Child(statements, "Tail").
+				As("MoreStatements"),
+
+			gosetta.From(stmt).Produce().
+				Term[tokens.LetToken]().
+				Payload[tokens.IdentToken]("Name").
+				Term[tokens.ColonToken]().
+				Payload[tokens.TypeIntToken]("TypeName").
+				Term[tokens.AssignToken]().
+				Child(expr, "Init").
+				Term[tokens.SemicolonToken]().
+				As("LetStmt"),
+
+			gosetta.From(expr).Produce().
+				Payload[tokens.IntToken]("Value").
+				As("IntLit"),
+
+			gosetta.From(expr).Produce().
+				Payload[tokens.IdentToken]("Name").
+				As("VarExpr"),
+
+			gosetta.From(expr).Produce().
+				Child(expr, "Left").
+				Term[tokens.PlusToken]().
+				Child(expr, "Right").
+				As("AddExpr"),
+
+			gosetta.From(expr).Produce().
+				Child(expr, "Left").
+				Term[tokens.StarToken]().
+				Child(expr, "Right").
+				As("MulExpr"),
+
+			gosetta.From(expr).Produce().
+				Term[tokens.LParenToken]().
+				Child(expr, "Inner").
+				Term[tokens.RParenToken]().
+				As("GroupExpr"),
+		).
+		Left[tokens.PlusToken]().
+		Left[tokens.StarToken]()
+}
+~~~
+
+The [syntax spec](parser.md) generates both the AST and a table-driven
+LALR(1) parser. Each production names an AST variant. `Payload` binds a
+token field, and `Child` binds a parsed subtree. The final two declarations
+make addition and multiplication left-associative and give multiplication
+higher precedence. Parentheses produce a `GroupExpr` for later passes.
+
+## 3. Collect definitions
+
+~~~go
+func Spec() *gosetta.DefSpec {
+	return gosetta.NewDefPass(syntax.Spec()).
+		IndependentScope[syntax.ProgramNode]().
+		Declare[syntax.LetStmt](syntax.LetStmt.UseName).
+		VisibleAfter[syntax.LetStmt]()
+}
+~~~
+
+The [Definition Pass](definitions.md) opens a program scope and assigns
+keys to the declarations in source order. The sample gives `x` key 0 and
+`y` key 1. A binding becomes visible when its `LetStmt` exits, so an
+initializer can use an earlier declaration but cannot see its own binding.
+
+## 4. Resolve names
+
+~~~go
+func Spec() *gosetta.AttrSpec {
+	bindings := symbols.Spec().Table("symbols")
+
+	return gosetta.NewAttrPass(syntax.Spec()).
+		Attribute[symbols.Key]("DefKey").
+		On[syntax.LetStmt]().FromDeclaration(bindings).
+		On[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName)
+}
+~~~
+
+Resolve is an [Attribute Pass](attributes.md). It rebuilds the tree with
+a `DefKey` on each declaration and reference. The use of `x` in
+`x + 20` gets key 0. The use of `y` in the final expression gets key 1.
+The binding table supplies scope and visibility at each occurrence.
+
+## 5. Attach declared types
+
+~~~go
+func Spec() *gosetta.AttrSpec {
+	return gosetta.NewAttrPass(resolved.Spec()).
+		Attribute[types.Type]("DeclaredType").
+		On[resolved.LetStmt]().
+		Compute(parseDeclaredType, resolved.LetStmt.UseTypeName).
+		IndexBy(resolved.LetStmt.UseDefKey)
+}
+~~~
+
+~~~go
+func parseDeclaredType(name string) lean.Result[types.Type, syntax.CompileError] {
+	if name == "int" {
+		return lean.Ok[types.Type, syntax.CompileError](types.Int)
+	}
+	return lean.Err[types.Type](syntax.CompileError{Stage: "declared", Message: "unknown declared type"})
+}
+~~~
+
+This pass adds `DeclaredType` to each `LetStmt` and indexes the value by
+`DefKey`. Inference can look up a type through a reference's key. The
+definition table continues to supply name bindings.
+
+## 6. Infer expression types
+
+~~~go
+func Spec() *gosetta.AttrSpec {
+	declaredTypes := declared.Spec().Index("declared")
+
+	return gosetta.NewAttrPass(declared.Spec()).
+		Attribute[types.Type]("InferredType").
+		On[declared.IntLit]().Use(types.Int).
+		On[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey).
+		On[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner).
+		On[declared.AddExpr]().Compute(inferArithmetic,
+		gosetta.ChildAttribute(declared.AddExpr.UseLeft),
+		gosetta.ChildAttribute(declared.AddExpr.UseRight)).
+		On[declared.MulExpr]().Compute(inferArithmetic,
+		gosetta.ChildAttribute(declared.MulExpr.UseLeft),
+		gosetta.ChildAttribute(declared.MulExpr.UseRight))
+}
+~~~
+
+Literals have type `int`. References use the declared-type index.
+The pass processes a group's inner expression first and copies its type.
+For arithmetic, it visits both operands left to right and calls
+`inferArithmetic` to check that both are integers.
+
+## 7. Check initializer types
+
+~~~go
+func Spec() *gosetta.ValidationSpec {
+	return gosetta.NewValidationPass(inferred.Spec()).
+		On[inferred.LetStmt]().Check(checkInitializer)
+}
+~~~
+
+~~~go
+type valid struct{}
+
+func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, syntax.CompileError] {
+	if stmt.DeclaredType == inferred.TypeOf(stmt.Init) {
+		return lean.Ok[valid, syntax.CompileError](valid{})
+	}
+	return lean.Err[valid](syntax.CompileError{Stage: "validation", Message: "initializer type does not match declaration"})
+}
+~~~
+
+The [Validation Pass](validation.md) compares each declared type with
+the type inferred for the initializer. On success it returns the same
+inferred tree for lowering.
+
+## 8. Define the target and lower into it
+
+~~~go
+func Spec() *gosetta.IRSpec {
+	program := gosetta.IRSort("Program")
+	op := gosetta.IRSort("Op")
+	return gosetta.NewIRSpec().Root(program).
+		Record(program).
+		ListField("Ops", op).
+		EndRecord().
+		Enum(op).
+		Variant("Push").Field[int64]("Value").EndVariant().
+		Variant("Load").Field[uint32]("Slot").EndVariant().
+		Variant("Store").Field[uint32]("Slot").EndVariant().
+		Variant("Add").EndVariant().
+		Variant("Mul").EndVariant().
+		Variant("Halt").EndVariant().
+		EndEnum()
+}
+~~~
+
+The IR schema generates a `Program` record with a list of typed stack
+operations. The [Lowering Pass](lowering.md) maps each source variant into
+that representation.
+
+~~~go
+func Spec() *gosetta.LowerSpec {
+	return gosetta.NewLowerPass(inferred.Spec(), ir.Spec()).
+		On[inferred.ProgramNode]().
+		Sequence().
+		Child(inferred.ProgramNode.UseStatements).
+		Child(inferred.ProgramNode.UseFinal).
+		Emit(ir.MakeHalt).
+		EndSequence().
+		Build(ir.MakeProgram).
+		EndRule().
+		On[inferred.EmptyStatements]().
+		Sequence().EndSequence().
+		EndRule().
+		On[inferred.MoreStatements]().
+		Sequence().
+		Child(inferred.MoreStatements.UseHead).
+		Child(inferred.MoreStatements.UseTail).
+		EndSequence().
+		EndRule().
+		On[inferred.LetStmt]().
+		Sequence().
+		Child(inferred.LetStmt.UseInit).
+		Emit(storeSlot, gosetta.Field(inferred.LetStmt.UseDefKey)).
+		EndSequence().
+		EndRule().
+		On[inferred.IntLit]().
+		Sequence().
+		Emit(ir.MakePush, gosetta.Field(inferred.IntLit.UseValue)).
+		EndSequence().
+		EndRule().
+		On[inferred.VarExpr]().
+		Sequence().
+		Emit(loadSlot, gosetta.Field(inferred.VarExpr.UseDefKey)).
+		EndSequence().
+		EndRule().
+		On[inferred.AddExpr]().
+		Sequence().
+		Child(inferred.AddExpr.UseLeft).
+		Child(inferred.AddExpr.UseRight).
+		Emit(ir.MakeAdd).
+		EndSequence().
+		EndRule().
+		On[inferred.MulExpr]().
+		Sequence().
+		Child(inferred.MulExpr.UseLeft).
+		Child(inferred.MulExpr.UseRight).
+		Emit(ir.MakeMul).
+		EndSequence().
+		EndRule().
+		On[inferred.GroupExpr]().
+		Return(gosetta.LoweredChild(inferred.GroupExpr.UseInner)).
+		EndRule()
+}
+~~~
+
+The mapping lowers an initializer before storing it in a slot, and lowers
+both operands before emitting an arithmetic operation. The handwritten
+`loadSlot` and `storeSlot` helpers turn a definition key into an IR slot.
+Grouping passes through its lowered child.
+
+The sample emits:
+
+~~~text
+Push 10
+Store 0
+Load 0
+Push 20
+Add
+Store 1
+Load 1
+Push 2
+Mul
+Halt
+~~~
+
+## 9. Compile and execute
+
+~~~go
+// Compile translates source into executable stack IR.
+func Compile(source lean.ByteArray) lean.Result[ir.Program, syntax.CompileError] {
+	parsed := parser.Parse(source)
+	if err := parsed.Error(); err.IsSome() {
+		return fail(err)
+	}
+	program := parsed.Value().UnwrapOr(syntax.Program{})
+	collected := symbols.Run(program)
+	if err := collected.Error(); err.IsSome() {
+		return fail(err)
+	}
+	bindings := resolved.Run(program, collected.Value().UnwrapOr(symbols.DefTable{}))
+	if err := bindings.Error(); err.IsSome() {
+		return fail(err)
+	}
+	declarations := declared.Run(bindings.Value().UnwrapOr(resolved.Program{}))
+	if err := declarations.Error(); err.IsSome() {
+		return fail(err)
+	}
+	output := declarations.Value().UnwrapOr(declared.Output{})
+	annotations := inferred.Run(output.Program, output.Index)
+	if err := annotations.Error(); err.IsSome() {
+		return fail(err)
+	}
+	checked := validation.Run(annotations.Value().UnwrapOr(inferred.Program{}))
+	if err := checked.Error(); err.IsSome() {
+		return fail(err)
+	}
+	return lowered.Run(checked.Value().UnwrapOr(inferred.Program{}))
+}
+
+func fail(err lean.Option[syntax.CompileError]) lean.Result[ir.Program, syntax.CompileError] {
+	return lean.Err[ir.Program](err.UnwrapOr(syntax.CompileError{}))
+}
+~~~
+
+The handwritten driver passes each stage's successful result to its next
+consumer. The CLI passes the resulting `ir.Program` to the handwritten VM.
+`Store` pops a value into a local slot, `Load` pushes it back, and `Halt`
+returns the single value left on the stack.
+
+## Regenerate and verify
+
+The lowering tool registers the stages below and calls the shared
+[generator CLI](generation.md). The dependencies ensure validation and
+the target IR are generated before lowering.
+
+~~~go
+func Stages() []gosetta.Stage {
+    return append(validation.Stages(), ir.Stage(), gosetta.Stage{
+        Name: "lowered", Package: "lowered",
+        DependsOn: []string{"inferred", "validation", "ir", "syntax"},
+        Builder: Spec(),
+    })
+}
+~~~
+
+Run `irgen` after changing the target schema so the mapping can import the
+updated constructors. `lowergen` composes the whole pipeline. Earlier
+generators can rebuild through an individual stage, such as `syntaxgen`
+for tokens, AST, and parser.
 
 ~~~console
-go run -tags=gosetta ./examples/minicalc/tools/symbolsgen
-go test ./examples/minicalc/internal/symbols
-go run github.com/frederik-jatzkowski/go-lean/cmd/go-lean verify ./examples/minicalc/internal/symbols
+go run -tags=gosetta ./examples/minicalc/tools/irgen
+go run -tags=gosetta ./examples/minicalc/tools/lowergen
+go test ./examples/minicalc/...
+go tool go-lean verify ./examples/minicalc/internal/lowered
 ~~~
 
-The symbols spec derives its traversal from the upstream syntax spec:
-
-```go
-gosetta.NewDefPass(syntax.Spec()).
-    IndependentScope[syntax.ProgramNode]().
-    Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-    VisibleAfter[syntax.LetStmt]()
-```
-
-Each declaration rule supplies a generated string accessor and a visibility
-boundary. `VisibleAfter[Anchor]()` activates the name at the nearest matching
-ancestor's exit. `VisibleIn[Anchor]()` activates it at that node's entry.
-The anchor may be the declaration itself. All declaration variants share
-one table and one sequence of keys. Use `DefTable.Lookup` to obtain the
-activation timestamp, including when the timestamp depends on an exit.
-
-For `let x: int = 10; let y: int = x + 20; y * 2`, keys 0 and 1 hold
-bindings for `x` and `y`. MiniCalc's program opens an independent scope.
-A language with blocks can use `ShadowingScope[Block]()` to retain access
-to outer bindings. The current generator supports direct recursion and
-reports mutual recursion between AST sorts during generation. The Lean
-check verifies the traversal and lookup after insertion.
-
-## Resolve, infer, and validate types
-
-Each generator registers its own stage and its prerequisites. Use
-`validationgen` to regenerate the complete pipeline through validation.
-
-~~~console
-go run -tags=gosetta ./examples/minicalc/tools/resolvegen
-go run -tags=gosetta ./examples/minicalc/tools/declaredtypesgen
-go run -tags=gosetta ./examples/minicalc/tools/inferencegen
-go run -tags=gosetta ./examples/minicalc/tools/validationgen
-~~~
-
-For `let x: int = 10; let y: int = x + 20; y * 2`:
-
-1. Resolve attaches key 0 to the declaration and use of `x`, and key 1 to
-   the declaration and use of `y`. A self-reference in an initializer fails
-   because the declaration becomes visible only after its statement exits.
-2. Declared Types reads each declaration's type spelling, attaches the
-   corresponding type, and indexes it by definition key.
-3. Inference reads that index to type variable references. It visits both
-   operands before typing arithmetic expressions, and carries the inner
-   type through parentheses.
-4. Validation compares the declared and inferred types of each initializer.
-   The inferred tree is the result on success. A typed error from inference
-   takes precedence over any initializer mismatch.
-
-See [Annotate an AST](attributes.md) and [Validate an AST](validation.md)
-for the pass APIs.
+The Lean checks include three local laws for definition lookup, literal
+inference, and literal lowering. See the [limitations](limitations.md)
+for the proof boundary.

@@ -1,0 +1,450 @@
+package gosetta
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+)
+
+// LowerSpec describes exhaustive translations from an upstream AST to an IR.
+type LowerSpec struct {
+	upstream astSpec
+	ir       *IRSpec
+	rules    []*lowerRule
+}
+type lowerRule struct {
+	node       reflect.Type
+	expr       LowerArg
+	sequence   []lowerStep
+	isSequence bool
+	item       reflect.Type
+	wrapper    any
+}
+type lowerStep struct {
+	selector any
+	emit     LowerArg
+}
+type LowerRule struct {
+	pass *LowerSpec
+	rule *lowerRule
+}
+type LowerSequence struct{ parent LowerRule }
+type LowerSequenceEnd struct{ parent LowerRule }
+type LowerRuleEnd struct{ pass *LowerSpec }
+
+// LowerArg describes a typed literal operation in a lowering rule.
+type LowerArg struct {
+	kind  string
+	value any
+	args  []LowerArg
+}
+
+func Field(selector any) LowerArg        { return LowerArg{kind: "field", value: selector} }
+func LoweredChild(selector any) LowerArg { return LowerArg{kind: "child", value: selector} }
+func Construct(constructor any, args ...LowerArg) LowerArg {
+	return LowerArg{"constructor", constructor, args}
+}
+func Call(helper any, args ...LowerArg) LowerArg { return LowerArg{"call", helper, args} }
+func TableValue(table TableInput) LowerArg       { return LowerArg{kind: "table", value: table} }
+func IndexValue(index IndexInput) LowerArg       { return LowerArg{kind: "index", value: index} }
+
+func NewLowerPass(upstream astSpec, ir *IRSpec) *LowerSpec {
+	return &LowerSpec{upstream: upstream, ir: ir}
+}
+func (p *LowerSpec) On[T any]() LowerRule {
+	rule := &lowerRule{node: reflect.TypeFor[T]()}
+	p.rules = append(p.rules, rule)
+	return LowerRule{p, rule}
+}
+func (r LowerRule) Build(constructor any, args ...LowerArg) LowerRuleEnd {
+	return r.Return(Construct(constructor, args...))
+}
+func (r LowerRule) Compute(helper any, args ...LowerArg) LowerRuleEnd {
+	return r.Return(Call(helper, args...))
+}
+func (r LowerRule) Return(arg LowerArg) LowerRuleEnd {
+	r.rule.expr = arg
+	return LowerRuleEnd{r.pass}
+}
+func (r LowerRule) Sequence() LowerSequence { r.rule.isSequence = true; return LowerSequence{r} }
+func (r LowerRule) SequenceOf[T any]() LowerSequence {
+	r.rule.item = reflect.TypeFor[T]()
+	return r.Sequence()
+}
+func (s LowerSequence) Child(selector any) LowerSequence {
+	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{selector: selector})
+	return s
+}
+func (s LowerSequence) Emit(fn any, args ...LowerArg) LowerSequence {
+	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{emit: Call(fn, args...)})
+	return s
+}
+func (s LowerSequence) EndSequence() LowerSequenceEnd { return LowerSequenceEnd{s.parent} }
+func (s LowerSequenceEnd) Build(constructor any) LowerRuleEnd {
+	s.parent.rule.wrapper = constructor
+	return LowerRuleEnd{s.parent.pass}
+}
+func (s LowerSequenceEnd) EndRule() *LowerSpec { return s.parent.pass }
+func (r LowerRuleEnd) EndRule() *LowerSpec     { return r.pass }
+
+type lowerShape struct{ value, item string }
+type lowerNode struct {
+	rule    *lowerRule
+	variant attrVariant
+	sort    string
+	seq     lowerShape
+}
+type lowerAnalysis struct {
+	*attrRender
+	spec    *IRSpec
+	target  string
+	failure string
+	shapes  map[string]lowerShape
+	values  map[string]reflect.Type
+	nodes   map[string]*lowerNode
+	changed bool
+}
+
+func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+	if p.ir == nil {
+		return nil, fmt.Errorf("lowering requires an IR schema")
+	}
+	if err := p.ir.validate(); err != nil {
+		return nil, err
+	}
+	types := make([]reflect.Type, 0, len(p.rules))
+	for _, rule := range p.rules {
+		types = append(types, rule.node)
+	}
+	r, err := prepareAttr(ctx, p.upstream, types)
+	if err != nil {
+		return nil, err
+	}
+	a := lowerAnalysis{attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]reflect.Type{}, nodes: map[string]*lowerNode{}}
+	a.failure = r.qualifier(r.syntax) + "CompileError"
+	rules := map[string]*lowerRule{}
+	for _, rule := range p.rules {
+		if rules[rule.node.Name()] != nil {
+			return nil, fmt.Errorf("duplicate lowering rule for %s", rule.node)
+		}
+		rules[rule.node.Name()] = rule
+	}
+	// The target package is identified by its generated constructors, or by
+	// the stage package containing the schema's root when the root uses a helper.
+	for _, rule := range p.rules {
+		if rule.wrapper != nil {
+			a.findTarget(Construct(rule.wrapper))
+		}
+		a.findTarget(rule.expr)
+	}
+	if a.target == "" {
+		for _, rule := range p.rules {
+			a.findRootResult(rule.expr)
+		}
+	}
+	if a.target == "" {
+		return nil, fmt.Errorf("lowering requires a direct IR stage dependency")
+	}
+	a.shapes[r.root] = lowerShape{value: r.qualifier(a.target) + p.ir.root.name}
+	for _, sort := range r.sorts {
+		for _, variant := range sort.variants {
+			rule := rules[variant.name]
+			if rule == nil {
+				return nil, fmt.Errorf("missing lowering rule for %s", variant.name)
+			}
+			a.nodes[variant.name] = &lowerNode{rule: rule, variant: variant, sort: sort.name}
+		}
+	}
+	for {
+		a.changed = false
+		for _, sort := range r.sorts {
+			for _, variant := range sort.variants {
+				if err := a.check(a.nodes[variant.name]); err != nil {
+					return nil, fmt.Errorf("%s: %w", variant.name, err)
+				}
+			}
+		}
+		if !a.changed {
+			break
+		}
+	}
+	for _, sort := range r.sorts {
+		for _, variant := range sort.variants {
+			n := a.nodes[variant.name]
+			if n.rule.isSequence && n.seq.item == "" {
+				return nil, fmt.Errorf("%s: unresolved sequence item type; use SequenceOf[T]()", variant.name)
+			}
+			if a.shapes[sort.name].value == "" {
+				return nil, fmt.Errorf("%s: unresolved lowering result type", variant.name)
+			}
+		}
+	}
+	return a.render()
+}
+
+func (a *lowerAnalysis) findRootResult(arg LowerArg) {
+	if a.target != "" || (arg.kind != "call" && arg.kind != "constructor") {
+		return
+	}
+	_, fn, err := attrFunction(arg.value)
+	if err != nil || fn.NumOut() != 1 {
+		return
+	}
+	out := fn.Out(0)
+	if a.result(out, nil) {
+		out = lowerResultPayload(out)
+	}
+	for _, dep := range a.ctx.Dependencies {
+		if dep.ImportPath == out.PkgPath() && out.Name() == a.spec.root.name {
+			a.target = dep.ImportPath
+			return
+		}
+	}
+}
+
+func (a *lowerAnalysis) findTarget(arg LowerArg) {
+	if arg.kind == "constructor" && a.target == "" {
+		if name, _, err := attrFunction(arg.value); err == nil {
+			for _, dep := range a.ctx.Dependencies {
+				if strings.HasPrefix(name, dep.ImportPath+".Make") {
+					a.target = dep.ImportPath
+					break
+				}
+			}
+		}
+	}
+	for _, child := range arg.args {
+		a.findTarget(child)
+	}
+}
+
+func (a *lowerAnalysis) shape(typ reflect.Type) lowerShape {
+	if typ.PkgPath() == leanImport && strings.HasPrefix(typ.Name(), "List[") {
+		return listShape(a.typeName(typ.Field(0).Type.Elem().Field(0).Type))
+	}
+	name := a.typeName(typ)
+	a.values[name] = typ
+	return lowerShape{value: name}
+}
+func listShape(item string) lowerShape {
+	if item == "" {
+		return lowerShape{}
+	}
+	return lowerShape{"lean.List[" + item + "]", item}
+}
+func (a *lowerAnalysis) join(left, right lowerShape) (lowerShape, error) {
+	if left.value != "" && right.value != "" && left.value != right.value {
+		return left, fmt.Errorf("conflicting lowering result types %s and %s", left.value, right.value)
+	}
+	if left.value == "" && right.value != "" {
+		a.changed = true
+		return right, nil
+	}
+	return left, nil
+}
+func (a *lowerAnalysis) constrain(sort string, typ lowerShape) error {
+	merged, err := a.join(a.shapes[sort], typ)
+	a.shapes[sort] = merged
+	return err
+}
+func (a *lowerAnalysis) selectField(n *lowerNode, selector any) (attrField, reflect.Type, error) {
+	field, typ, err := attrSelector(n.rule.node, selector)
+	if err != nil {
+		return attrField{}, nil, err
+	}
+	for _, f := range n.variant.fields {
+		if f.name == field {
+			return f, typ, nil
+		}
+	}
+	return attrField{}, nil, fmt.Errorf("unknown upstream field %s", field)
+}
+func (a *lowerAnalysis) function(arg LowerArg) (string, reflect.Type, lowerShape, bool, error) {
+	name, typ, err := a.helper(arg.value)
+	if err != nil {
+		return "", nil, lowerShape{}, false, err
+	}
+	if typ.IsVariadic() || typ.NumOut() != 1 {
+		return "", nil, lowerShape{}, false, fmt.Errorf("invalid lowering helper signature %s", name)
+	}
+	out := typ.Out(0)
+	fallible := a.result(out, nil)
+	if fallible {
+		value, _ := out.MethodByName("Value")
+		unwrap, _ := value.Type.Out(0).MethodByName("UnwrapOr")
+		out = unwrap.Type.Out(0)
+	} else if out.PkgPath() == leanImport && strings.HasPrefix(out.Name(), "Result[") {
+		return "", nil, lowerShape{}, false, fmt.Errorf("helper %s uses an incompatible error type", name)
+	}
+	if arg.kind == "constructor" {
+		valid := false
+		for _, def := range a.spec.defs {
+			for _, payload := range def.variants {
+				if name == a.qualifier(a.target)+"Make"+payload.name && out.PkgPath() == a.target && out.Name() == def.name && typ.NumIn() == len(payload.fields) {
+					valid = true
+					for i, field := range payload.fields {
+						expected := a.qualifier(a.target) + field.sort.name
+						if field.typ != nil {
+							expected = a.shape(field.typ).value
+						} else if field.list {
+							expected = listShape(expected).value
+						}
+						valid = valid && a.shape(typ.In(i)).value == expected
+					}
+				}
+			}
+		}
+		if !valid || fallible {
+			return "", nil, lowerShape{}, false, fmt.Errorf("%s is not a constructor of the selected IR schema", name)
+		}
+	}
+	return name, typ, a.shape(out), fallible, nil
+}
+func (a *lowerAnalysis) arg(n *lowerNode, arg LowerArg, expected lowerShape) (lowerShape, error) {
+	var actual lowerShape
+	switch arg.kind {
+	case "field", "child":
+		field, typ, err := a.selectField(n, arg.value)
+		if err != nil {
+			return actual, err
+		}
+		if arg.kind == "child" {
+			if field.sort == "" {
+				return actual, fmt.Errorf("%s is not a child", field.name)
+			}
+			if err := a.constrain(field.sort, expected); err != nil {
+				return actual, err
+			}
+			actual = a.shapes[field.sort]
+		} else {
+			actual = a.shape(typ)
+		}
+	case "constructor", "call":
+		_, fn, result, _, err := a.function(arg)
+		if err != nil {
+			return actual, err
+		}
+		if fn.NumIn() != len(arg.args) {
+			return actual, fmt.Errorf("lowering helper needs %d arguments, got %d", fn.NumIn(), len(arg.args))
+		}
+		for i, input := range arg.args {
+			if _, err := a.arg(n, input, a.shape(fn.In(i))); err != nil {
+				return actual, err
+			}
+		}
+		actual = result
+	case "table", "index":
+		_, typ, err := a.lowerInput(arg)
+		if err != nil {
+			return actual, err
+		}
+		actual.value = typ
+	default:
+		return actual, fmt.Errorf("incomplete lowering rule")
+	}
+	if actual.value != "" && expected.value != "" && actual.value != expected.value {
+		return actual, fmt.Errorf("expected %s, got %s", expected.value, actual.value)
+	}
+	return actual, nil
+}
+func (a *lowerAnalysis) lowerInput(arg LowerArg) (string, string, error) {
+	var stage, typ string
+	if arg.kind == "table" {
+		stage = arg.value.(TableInput).stage
+		typ = "DefTable"
+	} else {
+		handle := arg.value.(IndexInput)
+		if handle.spec == nil {
+			return "", "", fmt.Errorf("invalid index dependency")
+		}
+		info, err := attrIndexOf(handle.spec)
+		if err != nil {
+			return "", "", err
+		}
+		if info.key == nil {
+			return "", "", fmt.Errorf("dependency has no attribute index")
+		}
+		stage = handle.stage
+		typ = "AttributeIndex"
+	}
+	input, err := a.dependency(stage, typ)
+	if err != nil {
+		return "", "", err
+	}
+	return input, a.qualifier(a.ctx.Dependencies[stage].ImportPath) + typ, nil
+}
+func (a *lowerAnalysis) check(n *lowerNode) error {
+	rule := n.rule
+	expected := a.shapes[n.sort]
+	if !rule.isSequence {
+		result, err := a.arg(n, rule.expr, expected)
+		if err != nil {
+			return err
+		}
+		return a.constrain(n.sort, result)
+	}
+	if rule.expr.kind != "" || len(rule.expr.args) != 0 {
+		return fmt.Errorf("sequence can only be followed by Build with no additional arguments")
+	}
+	seq := expected
+	if rule.wrapper != nil {
+		_, fn, result, _, err := a.function(Construct(rule.wrapper))
+		if err != nil {
+			return err
+		}
+		if fn.NumIn() != 1 {
+			return fmt.Errorf("sequence wrapper must take one list argument")
+		}
+		seq = a.shape(fn.In(0))
+		if seq.item == "" {
+			return fmt.Errorf("sequence wrapper must take a list")
+		}
+		if err := a.constrain(n.sort, result); err != nil {
+			return err
+		}
+	}
+	if seq.value != "" && seq.item == "" {
+		return fmt.Errorf("sequence needs a list result, got %s", seq.value)
+	}
+	if rule.item != nil {
+		var err error
+		seq, err = a.join(seq, listShape(a.typeName(rule.item)))
+		if err != nil {
+			return err
+		}
+	}
+	for _, step := range rule.sequence {
+		if step.selector != nil {
+			child, err := a.arg(n, LoweredChild(step.selector), seq)
+			if err != nil {
+				return err
+			}
+			if child.value != "" && child.item == "" {
+				return fmt.Errorf("sequence child must return a list")
+			}
+			seq, err = a.join(seq, child)
+			if err != nil {
+				return err
+			}
+		} else {
+			result, err := a.arg(n, step.emit, lowerShape{value: seq.item})
+			if err != nil {
+				return err
+			}
+			if seq.value == "" {
+				seq = listShape(result.value)
+			}
+		}
+	}
+	// Only changes to persistent constraints should trigger another pass.
+	if n.seq.value == "" && seq.value != "" {
+		n.seq = seq
+		a.changed = true
+	} else if n.seq.value != seq.value && seq.value != "" {
+		return fmt.Errorf("conflicting sequence types %s and %s", n.seq.value, seq.value)
+	}
+	if rule.wrapper == nil {
+		return a.constrain(n.sort, seq)
+	}
+	return nil
+}

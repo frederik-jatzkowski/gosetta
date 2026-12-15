@@ -1,0 +1,54 @@
+package compiler_test
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/compiler"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/vm"
+)
+
+func TestMiniCalcPipeline(t *testing.T) {
+	source := []byte("let x: int = 10; let y: int = x + 20; y * 2")
+	compiled := compiler.Compile(lean.ByteArrayFromBytes(source))
+	if compiled.IsErr() {
+		t.Fatal(compiled.Error().UnwrapOr(syntax.CompileError{}))
+	}
+	program := compiled.Value().UnwrapOr(ir.Program{})
+	actual := lean.FoldList(program.Ops, []ir.Op(nil), func(op ir.Op, ops []ir.Op) []ir.Op {
+		return append(ops, op)
+	})
+	want := []ir.Op{
+		ir.MakePush(10), ir.MakeStore(0),
+		ir.MakeLoad(0), ir.MakePush(20), ir.MakeAdd(), ir.MakeStore(1),
+		ir.MakeLoad(1), ir.MakePush(2), ir.MakeMul(), ir.MakeHalt(),
+	}
+	if !reflect.DeepEqual(actual, want) {
+		t.Fatalf("operations = %v, want %v", actual, want)
+	}
+	result := vm.Run(program)
+	if result.IsErr() || result.Value().UnwrapOr(0) != 60 {
+		t.Fatalf("execution = %v, want 60", result)
+	}
+}
+
+func TestCompilePreservesResolveError(t *testing.T) {
+	result := compiler.Compile(lean.ByteArrayFromBytes([]byte("let x: int = x; x")))
+	if err := result.Error().UnwrapOr(syntax.CompileError{}); err.Stage != "resolved" {
+		t.Fatalf("got %v, want a resolve error", err)
+	}
+}
+
+func TestGroupingWithEmptyStatements(t *testing.T) {
+	result := compiler.Compile(lean.ByteArrayFromBytes([]byte("(1 + 2) * 3")))
+	if result.IsErr() {
+		t.Fatal(result.Error().UnwrapOr(syntax.CompileError{}))
+	}
+	executed := vm.Run(result.Value().UnwrapOr(ir.Program{}))
+	if executed.IsErr() || executed.Value().UnwrapOr(0) != 9 {
+		t.Fatalf("execution = %v, want 9", executed)
+	}
+}

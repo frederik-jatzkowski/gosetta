@@ -67,7 +67,7 @@ share occurrence numbering, so the spec only needs to select the name.
 ## Generate and verify
 
 From the module root, the symbols tool regenerates the
-[MiniCalc pipeline](minicalc.md#collect-definitions) through definition
+[MiniCalc pipeline](minicalc.md#3-collect-definitions) through definition
 collection.
 
 ~~~console

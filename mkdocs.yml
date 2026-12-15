@@ -24,8 +24,11 @@ nav:
       - Collect definitions: definitions.md
       - Annotate an AST: attributes.md
       - Validate an AST: validation.md
+      - Lower an AST to an IR: lowering.md
   - Examples:
       - MiniCalc: minicalc.md
+  - Roadmap: roadmap.md
+  - Limitations: limitations.md
 validation:
   links:
     anchors: warn

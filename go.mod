@@ -2,9 +2,10 @@ module github.com/frederik-jatzkowski/gosetta
 
 go 1.27.1
 
+require github.com/frederik-jatzkowski/go-lean v0.0.0-20261215142531-bfb74edc9340
+
 require (
 	github.com/frederik-jatzkowski/go-harness v0.0.0-20261209161843-e93fe613b90a // indirect
-	github.com/frederik-jatzkowski/go-lean v0.0.0-20261212101030-10afd75bbf22 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
