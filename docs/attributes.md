@@ -17,7 +17,7 @@ return gosetta.NewAttrPass(syntax.Spec()).
 
 The table handle names a composer dependency. A declaration lookup finds
 the binding assigned at that AST occurrence. A reference lookup also receives
-the name and applies the Definition Pass's scope and visibility rules.
+the name and applies the [Definition Pass's scope and visibility rules](definitions.md).
 
 ## Compute and index attributes
 

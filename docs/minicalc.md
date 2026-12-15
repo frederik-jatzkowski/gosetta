@@ -44,6 +44,8 @@ soon as its active stage detects one.
 ## Collect definitions
 
 Run the tagged symbols tool to generate the persistent definition table.
+The [Definition Pass guide](definitions.md) covers nested scopes,
+visibility anchors, and table lookups.
 
 ~~~console
 go run -tags=gosetta ./examples/minicalc/tools/symbolsgen
