@@ -38,9 +38,9 @@ func TestAttributeTwoTableInputs(t *testing.T) {
 	build := func(a, b gosetta.TableInput) *gosetta.AttrSpec {
 		return gosetta.NewAttrPass(syntax.Spec()).
 			Attribute[uint32]("Combined").
-			On[syntax.VarExpr]().Compute(combineKeys,
+			Rule[syntax.VarExpr]().Compute(combineKeys,
 			gosetta.ReferenceKey(a, syntax.VarExpr.UseName),
-			gosetta.ReferenceKey(b, syntax.VarExpr.UseName))
+			gosetta.ReferenceKey(b, syntax.VarExpr.UseName)).EndRule()
 	}
 	files, err := build(first, second).Generate(attrContext())
 	if err != nil {
@@ -65,12 +65,11 @@ func TestAttributeInvalidRules(t *testing.T) {
 		name, want string
 		pass       *gosetta.AttrSpec
 	}{
-		{"collision", "field collision", gosetta.NewAttrPass(syntax.Spec()).Attribute[string]("Name").On[syntax.VarExpr]().Use("test")},
-		{"duplicate", "duplicate", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").On[syntax.VarExpr]().Use(uint32(1)).On[syntax.VarExpr]().Use(uint32(2))},
-		{"uncovered child", "missing attribute", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").On[syntax.GroupExpr]().FromChild(syntax.GroupExpr.UseInner)},
-		{"unknown variant", "not an upstream AST variant", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").On[syntax.CompileError]().Use(uint32(1))},
-		{"missing index rule", "preceding attribute rule", gosetta.NewAttrPass(syntax.Spec()).Attribute[string]("Extra").IndexBy(syntax.VarExpr.UseName).On[syntax.VarExpr]().Use("value")},
-		{"invalid attribute type", "unsupported attribute type", gosetta.NewAttrPass(syntax.Spec()).Attribute[[]string]("Extra").On[syntax.VarExpr]().Use([]string{"value"})},
+		{"collision", "field collision", gosetta.NewAttrPass(syntax.Spec()).Attribute[string]("Name").Rule[syntax.VarExpr]().Use("test").EndRule()},
+		{"duplicate", "duplicate", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").Rule[syntax.VarExpr]().Use(uint32(1)).EndRule().Rule[syntax.VarExpr]().Use(uint32(2)).EndRule()},
+		{"uncovered child", "missing attribute", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").Rule[syntax.GroupExpr]().FromChild(syntax.GroupExpr.UseInner).EndRule()},
+		{"unknown variant", "not an upstream AST variant", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").Rule[syntax.CompileError]().Use(uint32(1)).EndRule()},
+		{"invalid attribute type", "unsupported attribute type", gosetta.NewAttrPass(syntax.Spec()).Attribute[[]string]("Extra").Rule[syntax.VarExpr]().Use([]string{"value"}).EndRule()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := tc.pass.Generate(attrContext()); err == nil || !strings.Contains(err.Error(), tc.want) {

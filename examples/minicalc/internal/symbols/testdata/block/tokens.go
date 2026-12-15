@@ -8,9 +8,9 @@ import "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 func Spec() *gosetta.TokenSpec {
 	return gosetta.NewTokenSpec().
 		Symbol("Let", "let").
-		Pattern("TypeInt", "int").String("Name").
-		Pattern("Ident", "[a-zA-Z_][a-zA-Z_0-9]*").String("Name").
-		Pattern("Int", "[0-9]+").Int64("Val").
+		Pattern("TypeInt", "int").String("Name").EndPattern().
+		Pattern("Ident", "[a-zA-Z_][a-zA-Z_0-9]*").String("Name").EndPattern().
+		Pattern("Int", "[0-9]+").Int64("Val").EndPattern().
 		Symbol("Colon", ":").
 		Symbol("Assign", "=").
 		Symbol("Semicolon", ";").

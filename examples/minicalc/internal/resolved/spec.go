@@ -14,6 +14,6 @@ func Spec() *gosetta.AttrSpec {
 
 	return gosetta.NewAttrPass(syntax.Spec()).
 		Attribute[symbols.Key]("DefKey").
-		On[syntax.LetStmt]().FromDeclaration(bindings).
-		On[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName)
+		Rule[syntax.LetStmt]().FromDeclaration(bindings).EndRule().
+		Rule[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName).EndRule()
 }

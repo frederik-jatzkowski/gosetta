@@ -17,16 +17,16 @@ variant of each sort is its zero value, so put a finite case first.
 expr := gosetta.NonTerminal("Expr")
 spec := gosetta.NewSyntaxSpec().
     Start(expr).
-    Grammar(
-        gosetta.From(expr).Produce().
-            Payload[tokens.IntToken]("Value").
-            As("IntLit"),
-        gosetta.From(expr).Produce().
-            Child(expr, "Left").
-            Term[tokens.PlusToken]().
-            Child(expr, "Right").
-            As("AddExpr"),
-    ).
+    Production(expr).
+        Payload[tokens.IntToken]("Value").
+        As("IntLit").
+    EndProduction().
+    Production(expr).
+        Child(expr, "Left").
+        Term[tokens.PlusToken]().
+        Child(expr, "Right").
+        As("AddExpr").
+    EndProduction().
     Left[tokens.PlusToken]()
 ~~~
 
@@ -34,7 +34,8 @@ spec := gosetta.NewSyntaxSpec().
 `Child` also binds the matched AST value to a field. `Payload[TokenType](field)` binds a token's
 sole exported payload field, which the generator resolves before emitting
 the parser. `As` names the AST variant constructed by the production.
-An empty `Produce().As(...)` matches empty input.
+`EndProduction` registers the rule. A production with no symbols between
+`Production` and `As` matches empty input.
 
 Precedence levels increase in declaration order. `Left[TokenType]()` and
 `Right[TokenType]()` each start a new level with the specified associativity.

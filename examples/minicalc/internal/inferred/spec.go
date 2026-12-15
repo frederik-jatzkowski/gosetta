@@ -14,13 +14,13 @@ func Spec() *gosetta.AttrSpec {
 
 	return gosetta.NewAttrPass(declared.Spec()).
 		Attribute[types.Type]("InferredType").
-		On[declared.IntLit]().Use(types.Int).
-		On[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey).
-		On[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner).
-		On[declared.AddExpr]().Compute(inferArithmetic,
+		Rule[declared.IntLit]().Use(types.Int).EndRule().
+		Rule[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey).EndRule().
+		Rule[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner).EndRule().
+		Rule[declared.AddExpr]().Compute(inferArithmetic,
 		gosetta.ChildAttribute(declared.AddExpr.UseLeft),
-		gosetta.ChildAttribute(declared.AddExpr.UseRight)).
-		On[declared.MulExpr]().Compute(inferArithmetic,
+		gosetta.ChildAttribute(declared.AddExpr.UseRight)).EndRule().
+		Rule[declared.MulExpr]().Compute(inferArithmetic,
 		gosetta.ChildAttribute(declared.MulExpr.UseLeft),
-		gosetta.ChildAttribute(declared.MulExpr.UseRight))
+		gosetta.ChildAttribute(declared.MulExpr.UseRight)).EndRule()
 }

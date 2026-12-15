@@ -12,7 +12,7 @@ import (
 // SyntaxSpec declares an AST and grammar to be shared by AST and parser stages.
 type SyntaxSpec struct {
 	start  NonTerminalSymbol
-	rules  []ProductionRule
+	rules  []productionRule
 	levels []precedenceLevel
 	err    error
 }
@@ -49,17 +49,14 @@ func terminalOf[T interface{ Kind() K }, K ~int]() terminalSymbol {
 	}
 }
 
-// ProductionHead is the left-hand side of a production.
-type ProductionHead struct{ sort NonTerminalSymbol }
-
-// From starts a rule for the given AST sort.
-func From(sort NonTerminalSymbol) ProductionHead { return ProductionHead{sort: sort} }
-
-// Produce begins the right-hand side. With no symbols it matches empty input.
-func (h ProductionHead) Produce() *Production { return &Production{head: h.sort} }
+// Production opens a rule for the given AST sort.
+func (s *SyntaxSpec) Production(sort NonTerminalSymbol) *Production {
+	return &Production{spec: s, head: sort}
+}
 
 // Production builds a production from left to right.
 type Production struct {
+	spec    *SyntaxSpec
 	head    NonTerminalSymbol
 	symbols []occurrence
 }
@@ -97,27 +94,31 @@ func (p *Production) Payload[T interface{ Kind() K }, K ~int](field string) *Pro
 	return p
 }
 
-// ProductionRule is a completed production that constructs an AST variant.
-type ProductionRule struct {
+// productionRule is a completed production that constructs an AST variant.
+type productionRule struct {
 	head    NonTerminalSymbol
 	variant string
 	symbols []occurrence
 }
 
-// As constructs the named variant from the bound fields.
-func (p *Production) As(variant string) ProductionRule {
-	return ProductionRule{head: p.head, variant: variant, symbols: slices.Clone(p.symbols)}
+type ProductionEnd struct {
+	spec *SyntaxSpec
+	rule productionRule
+}
+
+// As selects the variant constructed from the bound fields.
+func (p *Production) As(variant string) ProductionEnd {
+	return ProductionEnd{p.spec, productionRule{head: p.head, variant: variant, symbols: slices.Clone(p.symbols)}}
+}
+
+func (p ProductionEnd) EndProduction() *SyntaxSpec {
+	p.spec.rules = append(p.spec.rules, p.rule)
+	return p.spec
 }
 
 // Start selects the parser entry sort.
 func (s *SyntaxSpec) Start(sort NonTerminalSymbol) *SyntaxSpec {
 	s.start = sort
-	return s
-}
-
-// Grammar adds completed productions in declaration order.
-func (s *SyntaxSpec) Grammar(rules ...ProductionRule) *SyntaxSpec {
-	s.rules = append(s.rules, rules...)
 	return s
 }
 

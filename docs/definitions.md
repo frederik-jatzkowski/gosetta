@@ -15,7 +15,8 @@ func Spec() *gosetta.DefSpec {
     return gosetta.NewDefPass(syntax.Spec()).
         IndependentScope[syntax.ProgramNode]().
         Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-        VisibleAfter[syntax.LetStmt]()
+            VisibleAfter[syntax.LetStmt]().
+        EndDeclare()
 }
 ```
 
@@ -44,12 +45,15 @@ gosetta.NewDefPass(syntax.Spec()).
     IndependentScope[syntax.ProgramNode]().
     ShadowingScope[syntax.Block]().
     Declare[syntax.FunctionDecl](syntax.FunctionDecl.UseName).
-    VisibleIn[syntax.Block]().
+        VisibleIn[syntax.Block]().
+    EndDeclare().
     Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-    VisibleAfter[syntax.LetStmt]()
+        VisibleAfter[syntax.LetStmt]().
+    EndDeclare()
 ```
 
-Each declaration gets a key in traversal order. Multiple declaration rules
+Use `EndDeclare()` to register each rule after selecting its visibility
+anchor. Each declaration gets a key in traversal order. Multiple declaration rules
 share the table and key sequence. Duplicate names in the same frame fail
 the pass. The generator rejects a visibility anchor if a declaration can
 be reached without it. Recursive blocks can nest through a directly

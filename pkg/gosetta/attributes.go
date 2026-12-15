@@ -17,7 +17,6 @@ type AttrSpec struct {
 	attribute string
 	typ       reflect.Type
 	rules     []*attrRule
-	err       error
 }
 
 type attrRule struct {
@@ -59,46 +58,55 @@ type AttrRule[T any] struct {
 	rule *attrRule
 }
 
-func (p *AttrSpec) On[T any]() AttrRule[T] {
+func (p *AttrSpec) Rule[T any]() AttrRule[T] {
 	rule := &attrRule{node: reflect.TypeFor[T]()}
-	p.rules = append(p.rules, rule)
 	return AttrRule[T]{p, rule}
 }
-func (r AttrRule[T]) Use(value any) *AttrSpec {
+func (r AttrRule[T]) Use(value any) AttrRuleValue[T] {
 	r.rule.op, r.rule.input = "value", value
-	return r.pass
+	return AttrRuleValue[T]{r.pass, *r.rule}
 }
-func (r AttrRule[T]) Compute(fn any, args ...any) *AttrSpec {
+func (r AttrRule[T]) Compute(fn any, args ...any) AttrRuleValue[T] {
 	r.rule.op, r.rule.input, r.rule.args = "compute", fn, args
-	return r.pass
+	return AttrRuleValue[T]{r.pass, *r.rule}
 }
-func (r AttrRule[T]) FromChild[C any](selector func(T) C) *AttrSpec {
+func (r AttrRule[T]) FromChild[C any](selector func(T) C) AttrRuleValue[T] {
 	r.rule.op, r.rule.input = "child", selector
-	return r.pass
+	return AttrRuleValue[T]{r.pass, *r.rule}
 }
-func (r AttrRule[T]) FromDeclaration(table TableInput) *AttrSpec {
+func (r AttrRule[T]) FromDeclaration(table TableInput) AttrRuleValue[T] {
 	r.rule.op, r.rule.table = "declaration", table
-	return r.pass
+	return AttrRuleValue[T]{r.pass, *r.rule}
 }
-func (r AttrRule[T]) FromReference(table TableInput, selector func(T) string) *AttrSpec {
+func (r AttrRule[T]) FromReference(table TableInput, selector func(T) string) AttrRuleValue[T] {
 	r.rule.op, r.rule.table, r.rule.input = "reference", table, selector
-	return r.pass
+	return AttrRuleValue[T]{r.pass, *r.rule}
 }
-func (r AttrRule[T]) FromIndex[K any](index IndexInput, selector func(T) K) *AttrSpec {
+func (r AttrRule[T]) FromIndex[K any](index IndexInput, selector func(T) K) AttrRuleValue[T] {
 	r.rule.op, r.rule.index, r.rule.input = "index", index, selector
-	return r.pass
+	return AttrRuleValue[T]{r.pass, *r.rule}
 }
-func (p *AttrSpec) IndexBy(selector any) *AttrSpec {
-	if len(p.rules) == 0 {
-		p.err = fmt.Errorf("IndexBy requires a preceding attribute rule")
-		return p
-	}
-	rule := p.rules[len(p.rules)-1]
-	if rule.indexed {
-		p.err = fmt.Errorf("duplicate IndexBy for %s", rule.node)
-	}
-	rule.key, rule.indexed = selector, true
-	return p
+
+type AttrRuleValue[T any] struct {
+	pass *AttrSpec
+	rule attrRule
+}
+
+type AttrRuleEnd struct {
+	pass *AttrSpec
+	rule attrRule
+}
+
+func (r AttrRuleValue[T]) IndexBy[K any](selector func(T) K) AttrRuleEnd {
+	r.rule.key, r.rule.indexed = selector, true
+	return AttrRuleEnd{r.pass, r.rule}
+}
+
+func (r AttrRuleValue[T]) EndRule() *AttrSpec { return (AttrRuleEnd{r.pass, r.rule}).EndRule() }
+
+func (r AttrRuleEnd) EndRule() *AttrSpec {
+	r.pass.rules = append(r.pass.rules, &r.rule)
+	return r.pass
 }
 
 type childInput struct{ selector any }
@@ -147,10 +155,25 @@ type ValidationRule struct {
 }
 
 func NewValidationPass(upstream astSpec) *ValidationSpec { return &ValidationSpec{upstream: upstream} }
-func (p *ValidationSpec) On[T any]() ValidationRule      { return ValidationRule{p, reflect.TypeFor[T]()} }
-func (r ValidationRule) Check(helper any) *ValidationSpec {
-	r.pass.checks = append(r.pass.checks, validationCheck{r.node, helper})
-	return r.pass
+func (p *ValidationSpec) Rule[T any]() ValidationRule    { return ValidationRule{p, reflect.TypeFor[T]()} }
+
+type ValidationRuleChecks struct {
+	rule   ValidationRule
+	checks []validationCheck
+}
+
+func (r ValidationRule) Check(helper any) ValidationRuleChecks {
+	return ValidationRuleChecks{rule: r}.Check(helper)
+}
+
+func (r ValidationRuleChecks) Check(helper any) ValidationRuleChecks {
+	r.checks = append(r.checks, validationCheck{r.rule.node, helper})
+	return r
+}
+
+func (r ValidationRuleChecks) EndRule() *ValidationSpec {
+	r.rule.pass.checks = append(r.rule.pass.checks, r.checks...)
+	return r.rule.pass
 }
 
 type referenceInput struct {

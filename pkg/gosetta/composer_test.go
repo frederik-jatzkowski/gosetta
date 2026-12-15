@@ -201,12 +201,10 @@ func TestComposerDerivesParserImport(t *testing.T) {
 	root := testModule(t)
 	composer := gosetta.NewComposer(root, "compiler/internal")
 	program := gosetta.NonTerminal("Program")
-	spec := gosetta.NewSyntaxSpec().Start(program).Grammar(
-		gosetta.From(program).Produce().
-			Term[MarkerToken]().
-			Payload[FixtureToken]("Value").
-			As("ProgramNode"),
-	)
+	spec := gosetta.NewSyntaxSpec().Start(program).Production(program).
+		Term[MarkerToken]().
+		Payload[FixtureToken]("Value").
+		As("ProgramNode").EndProduction()
 	for _, stage := range []gosetta.Stage{
 		{Name: "syntax", Package: "syntax", Builder: spec.AST()},
 		{Name: "syntax/parser", Package: "parser", Builder: spec.Parser("syntax"), DependsOn: []string{"syntax"}},
@@ -236,24 +234,20 @@ func TestComposerDerivesParserImport(t *testing.T) {
 func TestSyntaxSpecRejectsInvalidRules(t *testing.T) {
 	program := gosetta.NonTerminal("Program")
 	missing := gosetta.NonTerminal("Missing")
-	rule := gosetta.From(program).Produce().Term[MarkerToken]().As("ProgramNode")
+	rule := func(spec *gosetta.SyntaxSpec) *gosetta.SyntaxSpec {
+		return spec.Production(program).Term[MarkerToken]().As("ProgramNode").EndProduction()
+	}
 	ctx := gosetta.StageContext{StageLocation: gosetta.StageLocation{Package: "syntax", ImportPath: "example.test/syntax"}}
 	for _, test := range []struct {
 		name string
 		spec *gosetta.SyntaxSpec
 		want string
 	}{
-		{"missing start", gosetta.NewSyntaxSpec().Grammar(rule), "must be an AST sort"},
-		{"undefined nonterminal", gosetta.NewSyntaxSpec().Start(program).Grammar(
-			gosetta.From(program).Produce().Term[MarkerToken]().NonTerm(missing).As("ProgramNode"),
-		), "undefined nonterminal"},
-		{"payload-free token", gosetta.NewSyntaxSpec().Start(program).Grammar(
-			gosetta.From(program).Produce().Payload[MarkerToken]("Value").As("ProgramNode"),
-		), "exactly one exported"},
-		{"duplicate binding", gosetta.NewSyntaxSpec().Start(program).Grammar(
-			gosetta.From(program).Produce().Payload[FixtureToken]("Value").Payload[FixtureToken]("Value").As("ProgramNode"),
-		), "duplicate field"},
-		{"unused precedence", gosetta.NewSyntaxSpec().Start(program).Grammar(rule).Left[FixtureToken](), "absent from the grammar"},
+		{"missing start", rule(gosetta.NewSyntaxSpec()), "must be an AST sort"},
+		{"undefined nonterminal", gosetta.NewSyntaxSpec().Start(program).Production(program).Term[MarkerToken]().NonTerm(missing).As("ProgramNode").EndProduction(), "undefined nonterminal"},
+		{"payload-free token", gosetta.NewSyntaxSpec().Start(program).Production(program).Payload[MarkerToken]("Value").As("ProgramNode").EndProduction(), "exactly one exported"},
+		{"duplicate binding", gosetta.NewSyntaxSpec().Start(program).Production(program).Payload[FixtureToken]("Value").Payload[FixtureToken]("Value").As("ProgramNode").EndProduction(), "duplicate field"},
+		{"unused precedence", rule(gosetta.NewSyntaxSpec().Start(program)).Left[FixtureToken](), "absent from the grammar"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := test.spec.AST().Generate(ctx)

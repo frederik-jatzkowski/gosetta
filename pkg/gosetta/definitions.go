@@ -50,6 +50,7 @@ type DeclarationRule struct {
 	pass     *DefSpec
 	node     reflect.Type
 	accessor string
+	err      error
 }
 
 // Declare selects a generated string accessor on the declaration payload.
@@ -64,21 +65,36 @@ func (p *DefSpec) Declare[T any](name func(T) string) DeclarationRule {
 			return rule
 		}
 	}
-	p.fail(fmt.Errorf("declaration for %s requires a generated string field accessor", node))
+	rule.err = fmt.Errorf("declaration for %s requires a generated string field accessor", node)
 	return rule
 }
 
 // VisibleAfter activates the binding on exit from the nearest matching anchor.
-func (r DeclarationRule) VisibleAfter[T any]() *DefSpec { return r.finish(reflect.TypeFor[T](), true) }
+func (r DeclarationRule) VisibleAfter[T any]() DeclarationEnd {
+	return DeclarationEnd{r, reflect.TypeFor[T](), true}
+}
 
 // VisibleIn activates the binding on entry to the nearest matching anchor.
-func (r DeclarationRule) VisibleIn[T any]() *DefSpec { return r.finish(reflect.TypeFor[T](), false) }
+func (r DeclarationRule) VisibleIn[T any]() DeclarationEnd {
+	return DeclarationEnd{r, reflect.TypeFor[T](), false}
+}
 
-func (r DeclarationRule) finish(anchor reflect.Type, after bool) *DefSpec {
+type DeclarationEnd struct {
+	rule   DeclarationRule
+	anchor reflect.Type
+	after  bool
+}
+
+func (end DeclarationEnd) EndDeclare() *DefSpec {
+	r := end.rule
+	if r.err != nil {
+		r.pass.fail(r.err)
+	}
+
 	if _, exists := r.pass.rules[r.node]; exists {
 		r.pass.fail(fmt.Errorf("duplicate declaration rule for %s", r.node))
 	}
-	r.pass.rules[r.node] = declaration{accessor: r.accessor, anchor: anchor, after: after}
+	r.pass.rules[r.node] = declaration{accessor: r.accessor, anchor: end.anchor, after: end.after}
 	return r.pass
 }
 

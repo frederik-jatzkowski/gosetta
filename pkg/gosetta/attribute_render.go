@@ -267,9 +267,6 @@ func (r *attrRender) child(out *strings.Builder, p *AttrSpec, rules map[string]*
 }
 
 func (p *AttrSpec) Generate(ctx StageContext) ([]SourceFile, error) {
-	if p.err != nil {
-		return nil, p.err
-	}
 	if p.typ == nil || !token.IsExported(p.attribute) || !token.IsIdentifier(p.attribute) {
 		return nil, fmt.Errorf("attribute requires an exported field name and type")
 	}

@@ -12,5 +12,5 @@ func Spec() *gosetta.DefSpec {
 	return gosetta.NewDefPass(syntax.Spec()).
 		IndependentScope[syntax.ProgramNode]().
 		Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-		VisibleAfter[syntax.LetStmt]()
+		VisibleAfter[syntax.LetStmt]().EndDeclare()
 }

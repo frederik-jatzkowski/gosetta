@@ -35,15 +35,15 @@ value, so it must have a finite default.
 
 ## Map the input variants
 
-Register exactly one `On[Variant]()` rule per source variant. Gosetta infers
+Register exactly one `Rule[Variant]()…EndRule()` block per source variant. Gosetta infers
 one result type per source sort from the rules together. For example, a
 literal's `Emit(ir.MakePush, ...)` makes its sequence a `lean.List[ir.Op]`.
 An empty sequence can get its item type from another variant of its sort
-or from a rule that uses it. Use `SequenceOf[ir.Op]()` to give an otherwise
+or from a rule that uses it. Use `Sequence().Item[ir.Op]()` to give an otherwise
 ambiguous sequence an item type.
 
 ```go
-On[inferred.ProgramNode]().
+Rule[inferred.ProgramNode]().
     Sequence().
         Child(inferred.ProgramNode.UseStatements).
         Child(inferred.ProgramNode.UseFinal).
@@ -63,7 +63,7 @@ child rule, and `Construct` creates a nested target node. For example, a
 desugaring pass could lower an `unless` variant to a core `if`:
 
 ```go
-On[surface.UnlessStmt]().
+Rule[surface.UnlessStmt]().
     Build(core.MakeIf,
         gosetta.Construct(core.MakeNot,
             gosetta.LoweredChild(surface.UnlessStmt.UseCondition)),

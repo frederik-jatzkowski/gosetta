@@ -21,11 +21,9 @@ import (
 
 func desugarGrammar() *gosetta.SyntaxSpec {
 	expr := gosetta.NonTerminal("Expr")
-	return gosetta.NewSyntaxSpec().Start(expr).Grammar(
-		gosetta.From(expr).Produce().Payload[tokens.IntToken]("Value").As("Literal"),
-		gosetta.From(expr).Produce().Term[tokens.LParenToken]().Child(expr, "Inner").Term[tokens.RParenToken]().As("Group"),
-		gosetta.From(expr).Produce().Term[tokens.LetToken]().Child(expr, "Condition").Term[tokens.AssignToken]().Child(expr, "Body").Term[tokens.SemicolonToken]().As("Unless"),
-	)
+	return gosetta.NewSyntaxSpec().Start(expr).Production(expr).Payload[tokens.IntToken]("Value").As("Literal").EndProduction().
+		Production(expr).Term[tokens.LParenToken]().Child(expr, "Inner").Term[tokens.RParenToken]().As("Group").EndProduction().
+		Production(expr).Term[tokens.LetToken]().Child(expr, "Condition").Term[tokens.AssignToken]().Child(expr, "Body").Term[tokens.SemicolonToken]().As("Unless").EndProduction()
 }
 func desugarIR() *gosetta.IRSpec {
 	sort := gosetta.IRSort("Expr")
@@ -44,11 +42,11 @@ func desugarContext() gosetta.StageContext {
 }
 func TestLowerDesugaring(t *testing.T) {
 	spec := gosetta.NewLowerPass(desugarGrammar(), desugarIR()).
-		On[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule().
-		On[surface.Unless]().Build(core.MakeIf,
+		Rule[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule().
+		Rule[surface.Unless]().Build(core.MakeIf,
 		gosetta.Construct(core.MakeNot, gosetta.LoweredChild(surface.Unless.UseCondition)),
 		gosetta.LoweredChild(surface.Unless.UseBody), gosetta.Construct(core.MakeEmpty)).EndRule().
-		On[surface.Literal]().Compute(core.LowerValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
+		Rule[surface.Literal]().Compute(core.LowerValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
 	ctx := desugarContext()
 	ctx.Package = "mapping"
 	files, err := spec.Generate(ctx)
@@ -89,9 +87,9 @@ func TestLowerDesugaring(t *testing.T) {
 func returningScalar() int64 { return 1 }
 func TestLowerRejectsConflictingResult(t *testing.T) {
 	spec := gosetta.NewLowerPass(desugarGrammar(), desugarIR()).
-		On[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule().
-		On[surface.Group]().Compute(returningScalar).EndRule().
-		On[surface.Unless]().Return(gosetta.LoweredChild(surface.Unless.UseBody)).EndRule()
+		Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule().
+		Rule[surface.Group]().Compute(returningScalar).EndRule().
+		Rule[surface.Unless]().Return(gosetta.LoweredChild(surface.Unless.UseBody)).EndRule()
 	if _, err := spec.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), "expected") || !strings.Contains(err.Error(), "Group") {
 		t.Fatalf("expected conflicting result, got %v", err)
 	}
@@ -105,16 +103,16 @@ func TestLowerRejectsInvalidRules(t *testing.T) {
 	}{
 		{"missing", "missing lowering rule", func(*gosetta.LowerSpec) {}},
 		{"duplicate", "duplicate lowering rule", func(p *gosetta.LowerSpec) {
-			p.On[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
+			p.Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
 		}},
 		{"selector", "requires a generated field accessor", func(p *gosetta.LowerSpec) {
-			p.On[surface.Unless]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()
+			p.Rule[surface.Unless]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := gosetta.NewLowerPass(desugarGrammar(), desugarIR()).
-				On[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule().
-				On[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()
+				Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule().
+				Rule[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()
 			tt.add(p)
 			if _, err := p.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("want %q, got %v", tt.want, err)
@@ -126,30 +124,30 @@ func TestLowerRejectsInvalidRules(t *testing.T) {
 func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
 	unused := gosetta.NonTerminal("Unused")
 	newSpec := func() *gosetta.LowerSpec {
-		return gosetta.NewLowerPass(desugarGrammar().Grammar(gosetta.From(unused).Produce().As("UnusedNode")), desugarIR())
+		return gosetta.NewLowerPass(desugarGrammar().Production(unused).As("UnusedNode").EndProduction(), desugarIR())
 	}
 	addLiteral := func(p *gosetta.LowerSpec) {
-		p.On[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
+		p.Rule[surface.Literal]().Build(core.MakeValue, gosetta.Field(surface.Literal.UseValue)).EndRule()
 	}
 	addGroup := func(p *gosetta.LowerSpec) {
-		p.On[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()
+		p.Rule[surface.Group]().Return(gosetta.LoweredChild(surface.Group.UseInner)).EndRule()
 	}
 	addUnless := func(p *gosetta.LowerSpec) {
-		p.On[surface.Unless]().Return(gosetta.LoweredChild(surface.Unless.UseBody)).EndRule()
+		p.Rule[surface.Unless]().Return(gosetta.LoweredChild(surface.Unless.UseBody)).EndRule()
 	}
 	p := newSpec()
 	addLiteral(p)
 	addGroup(p)
 	addUnless(p)
-	p.On[surface.UnusedNode]().Sequence().EndSequence().EndRule()
-	if _, err := p.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), "SequenceOf") {
+	p.Rule[surface.UnusedNode]().Sequence().EndSequence().EndRule()
+	if _, err := p.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), "Item") {
 		t.Fatalf("expected ambiguous empty sequence, got %v", err)
 	}
 
 	var first string
 	for i, register := range [][]func(*gosetta.LowerSpec){{addLiteral, addGroup, addUnless}, {addUnless, addGroup, addLiteral}} {
 		p := newSpec()
-		p.On[surface.UnusedNode]().SequenceOf[core.Expr]().EndSequence().EndRule()
+		p.Rule[surface.UnusedNode]().Sequence().Item[core.Expr]().EndSequence().EndRule()
 		for _, add := range register {
 			add(p)
 		}

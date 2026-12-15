@@ -12,8 +12,9 @@ function.
 ```go
 func Spec() *gosetta.ValidationSpec {
     return gosetta.NewValidationPass(inferred.Spec()).
-        On[inferred.LetStmt]().
-        Check(checkInitializer)
+        Rule[inferred.LetStmt]().
+            Check(checkInitializer).
+        EndRule()
 }
 ```
 
@@ -40,8 +41,9 @@ func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, syntax.CompileEr
 
 The generator derives traversal from the upstream grammar. It visits
 children left to right and checks the current node after its children.
-To register several checks on one variant, repeat `On[Variant]().Check(...)`.
-Those checks run in registration order. The first failure ends traversal.
+To register several checks on one variant, chain `Check` calls between
+`Rule[Variant]()` and `EndRule()`. Those checks run in registration order.
+The first failure ends traversal.
 On success, the generated `Run` returns the input tree.
 
 MiniCalc runs inference before validation. An inference error later in a

@@ -7,8 +7,8 @@ in priority order. The composer supplies the Go package name.
 func Spec() *gosetta.TokenSpec {
 	return gosetta.NewTokenSpec().
 		Symbol("Let", "let").
-		Pattern("Ident", "[a-z][a-z0-9]*").String("Name").
-		Pattern("Int", "[0-9]+").Int64("Val").
+		Pattern("Ident", "[a-z][a-z0-9]*").String("Name").EndPattern().
+		Pattern("Int", "[0-9]+").Int64("Val").EndPattern().
 		Symbol("Plus", "+").
 		Skip("Whitespace", `[ \t\r\n]+`)
 }
@@ -17,9 +17,10 @@ func Spec() *gosetta.TokenSpec {
 Register the returned builder with the [composer](generation.md).
 
 - `Symbol` matches the bytes of a literal string exactly.
-- `Pattern` matches a byte pattern. Follow it with `String(field)` to retain the
-  matched text or `Int64(field)` to parse a base-ten signed integer. A rule has
-  at most one payload. Rule and payload field names use exported Go identifiers.
+- `Pattern` opens a byte-pattern rule. Use `String(field)` to retain the
+  matched text or `Int64(field)` to parse a base-ten signed integer. Finish
+  with `EndPattern()`, which also works directly for a rule with no payload.
+  Rule and payload field names use exported Go identifiers.
 - `Skip` matches a byte pattern and consumes its input without emitting a token.
 
 Patterns concatenate ASCII literals and character classes such as

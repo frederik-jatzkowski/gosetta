@@ -14,7 +14,7 @@ func Spec() *gosetta.DefSpec {
 		ShadowingScope[syntax.Block]().
 		IndependentScope[syntax.IsolatedBlock]().
 		Declare[syntax.HoistedStmt](syntax.HoistedStmt.UseName).
-		VisibleIn[syntax.Block]().
+		VisibleIn[syntax.Block]().EndDeclare().
 		Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-		VisibleAfter[syntax.MoreStatements]()
+		VisibleAfter[syntax.MoreStatements]().EndDeclare()
 }

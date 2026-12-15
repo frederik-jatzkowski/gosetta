@@ -11,8 +11,12 @@ rule is rebuilt with its transformed children.
 bindings := symbols.Spec().Table("symbols")
 return gosetta.NewAttrPass(syntax.Spec()).
     Attribute[symbols.Key]("DefKey").
-    On[syntax.LetStmt]().FromDeclaration(bindings).
-    On[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName)
+    Rule[syntax.LetStmt]().
+        FromDeclaration(bindings).
+    EndRule().
+    Rule[syntax.VarExpr]().
+        FromReference(bindings, syntax.VarExpr.UseName).
+    EndRule()
 ```
 
 The table handle names a composer dependency. A declaration lookup finds
@@ -24,12 +28,14 @@ the name and applies the [Definition Pass's scope and visibility rules](definiti
 ```go
 return gosetta.NewAttrPass(resolved.Spec()).
     Attribute[types.Type]("DeclaredType").
-    On[resolved.LetStmt]().
-    Compute(parseDeclaredType, resolved.LetStmt.UseTypeName).
-    IndexBy(resolved.LetStmt.UseDefKey)
+    Rule[resolved.LetStmt]().
+        Compute(parseDeclaredType, resolved.LetStmt.UseTypeName).
+        IndexBy(resolved.LetStmt.UseDefKey).
+    EndRule()
 ```
 
-`Compute` calls a named Go function with the selected inputs. An indexed
+`Compute` calls a named Go function with the selected inputs. `IndexBy`
+uses the value computed by the same rule, and `EndRule` registers it. An indexed
 pass returns the annotated program and an index for downstream passes.
 `FromIndex` reads that index using a generated key accessor. The original
 definition table remains read-only.

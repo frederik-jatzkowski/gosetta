@@ -3,6 +3,7 @@ package gosetta
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -30,7 +31,10 @@ type LowerRule struct {
 }
 type LowerSequence struct{ parent LowerRule }
 type LowerSequenceEnd struct{ parent LowerRule }
-type LowerRuleEnd struct{ pass *LowerSpec }
+type LowerRuleEnd struct {
+	pass *LowerSpec
+	rule lowerRule
+}
 
 // LowerArg describes a typed literal operation in a lowering rule.
 type LowerArg struct {
@@ -51,9 +55,8 @@ func IndexValue(index IndexInput) LowerArg       { return LowerArg{kind: "index"
 func NewLowerPass(upstream astSpec, ir *IRSpec) *LowerSpec {
 	return &LowerSpec{upstream: upstream, ir: ir}
 }
-func (p *LowerSpec) On[T any]() LowerRule {
+func (p *LowerSpec) Rule[T any]() LowerRule {
 	rule := &lowerRule{node: reflect.TypeFor[T]()}
-	p.rules = append(p.rules, rule)
 	return LowerRule{p, rule}
 }
 func (r LowerRule) Build(constructor any, args ...LowerArg) LowerRuleEnd {
@@ -63,14 +66,27 @@ func (r LowerRule) Compute(helper any, args ...LowerArg) LowerRuleEnd {
 	return r.Return(Call(helper, args...))
 }
 func (r LowerRule) Return(arg LowerArg) LowerRuleEnd {
-	r.rule.expr = arg
-	return LowerRuleEnd{r.pass}
+	rule := *r.rule
+	rule.expr = arg
+	return LowerRuleEnd{r.pass, rule}
 }
-func (r LowerRule) Sequence() LowerSequence { r.rule.isSequence = true; return LowerSequence{r} }
-func (r LowerRule) SequenceOf[T any]() LowerSequence {
-	r.rule.item = reflect.TypeFor[T]()
-	return r.Sequence()
+
+type LowerSequenceStart struct{ sequence LowerSequence }
+
+func (r LowerRule) Sequence() LowerSequenceStart {
+	rule := *r.rule
+	rule.isSequence = true
+	return LowerSequenceStart{LowerSequence{LowerRule{r.pass, &rule}}}
 }
+func (s LowerSequenceStart) Item[T any]() LowerSequence {
+	s.sequence.parent.rule.item = reflect.TypeFor[T]()
+	return s.sequence
+}
+func (s LowerSequenceStart) Child(selector any) LowerSequence { return s.sequence.Child(selector) }
+func (s LowerSequenceStart) Emit(fn any, args ...LowerArg) LowerSequence {
+	return s.sequence.Emit(fn, args...)
+}
+func (s LowerSequenceStart) EndSequence() LowerSequenceEnd { return s.sequence.EndSequence() }
 func (s LowerSequence) Child(selector any) LowerSequence {
 	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{selector: selector})
 	return s
@@ -79,13 +95,23 @@ func (s LowerSequence) Emit(fn any, args ...LowerArg) LowerSequence {
 	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{emit: Call(fn, args...)})
 	return s
 }
-func (s LowerSequence) EndSequence() LowerSequenceEnd { return LowerSequenceEnd{s.parent} }
-func (s LowerSequenceEnd) Build(constructor any) LowerRuleEnd {
-	s.parent.rule.wrapper = constructor
-	return LowerRuleEnd{s.parent.pass}
+func (s LowerSequence) EndSequence() LowerSequenceEnd {
+	rule := *s.parent.rule
+	rule.sequence = slices.Clone(rule.sequence)
+	return LowerSequenceEnd{LowerRule{s.parent.pass, &rule}}
 }
-func (s LowerSequenceEnd) EndRule() *LowerSpec { return s.parent.pass }
-func (r LowerRuleEnd) EndRule() *LowerSpec     { return r.pass }
+func (s LowerSequenceEnd) Build(constructor any) LowerRuleEnd {
+	rule := *s.parent.rule
+	rule.wrapper = constructor
+	return LowerRuleEnd{s.parent.pass, rule}
+}
+func (s LowerSequenceEnd) EndRule() *LowerSpec {
+	return (LowerRuleEnd{s.parent.pass, *s.parent.rule}).EndRule()
+}
+func (r LowerRuleEnd) EndRule() *LowerSpec {
+	r.pass.rules = append(r.pass.rules, &r.rule)
+	return r.pass
+}
 
 type lowerShape struct{ value, item string }
 type lowerNode struct {
@@ -172,7 +198,7 @@ func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 		for _, variant := range sort.variants {
 			n := a.nodes[variant.name]
 			if n.rule.isSequence && n.seq.item == "" {
-				return nil, fmt.Errorf("%s: unresolved sequence item type; use SequenceOf[T]()", variant.name)
+				return nil, fmt.Errorf("%s: unresolved sequence item type; use Sequence().Item[T]()", variant.name)
 			}
 			if a.shapes[sort.name].value == "" {
 				return nil, fmt.Errorf("%s: unresolved lowering result type", variant.name)

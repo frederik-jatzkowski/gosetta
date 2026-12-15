@@ -1,8 +1,6 @@
 package gosetta
 
 import (
-	"fmt"
-
 	"github.com/frederik-jatzkowski/gosetta/internal/application/emit"
 	"github.com/frederik-jatzkowski/gosetta/internal/domain/lexgen/value"
 )
@@ -10,7 +8,6 @@ import (
 // TokenSpec builds the lexer for a Go package.
 type TokenSpec struct {
 	rules []lexgenvalue.Rule
-	err   error
 }
 
 // NewTokenSpec starts a lexer specification.
@@ -18,11 +15,24 @@ func NewTokenSpec() *TokenSpec {
 	return &TokenSpec{}
 }
 
-// Pattern adds a named pattern with no payload by default.
-func (s *TokenSpec) Pattern(name, pattern string) *TokenSpec {
-	s.rules = append(s.rules, lexgenvalue.Rule{Name: name, Pattern: pattern})
-	return s
+type PatternRule struct {
+	spec *TokenSpec
+	rule lexgenvalue.Rule
 }
+
+type PatternEnd struct{ pattern PatternRule }
+
+// Pattern opens a named token pattern.
+func (s *TokenSpec) Pattern(name, pattern string) PatternRule {
+	return PatternRule{s, lexgenvalue.Rule{Name: name, Pattern: pattern}}
+}
+
+func (p PatternRule) EndPattern() *TokenSpec {
+	p.spec.rules = append(p.spec.rules, p.rule)
+	return p.spec
+}
+
+func (p PatternEnd) EndPattern() *TokenSpec { return p.pattern.EndPattern() }
 
 // Symbol adds a token that matches an exact string.
 func (s *TokenSpec) Symbol(name, literal string) *TokenSpec {
@@ -36,38 +46,20 @@ func (s *TokenSpec) Skip(name, pattern string) *TokenSpec {
 	return s
 }
 
-// String gives the preceding Pattern a string field containing the matched text.
-func (s *TokenSpec) String(field string) *TokenSpec {
-	return s.payload(field, "string")
+// String binds the matched text.
+func (p PatternRule) String(field string) PatternEnd {
+	p.rule.Field, p.rule.FieldType = field, "string"
+	return PatternEnd{p}
 }
 
-// Int64 gives the preceding Pattern an int64 field parsed in base ten.
-func (s *TokenSpec) Int64(field string) *TokenSpec {
-	return s.payload(field, "int64")
-}
-
-func (s *TokenSpec) payload(field, fieldType string) *TokenSpec {
-	if s.err != nil {
-		return s
-	}
-	if len(s.rules) == 0 {
-		s.err = fmt.Errorf("a payload must follow Pattern")
-		return s
-	}
-	last := &s.rules[len(s.rules)-1]
-	if last.Literal || last.Skip || last.FieldType != "" {
-		s.err = fmt.Errorf("rule %s: a payload must follow Pattern and may only be set once", last.Name)
-		return s
-	}
-	last.Field, last.FieldType = field, fieldType
-	return s
+// Int64 binds the matched base-ten integer.
+func (p PatternRule) Int64(field string) PatternEnd {
+	p.rule.Field, p.rule.FieldType = field, "int64"
+	return PatternEnd{p}
 }
 
 // Generate renders tokens_gen.go for a composer stage.
 func (s *TokenSpec) Generate(ctx StageContext) ([]SourceFile, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
 	source, err := emit.NewApp().EmitTokens(ctx.Package, s.rules)
 	if err != nil {
 		return nil, err

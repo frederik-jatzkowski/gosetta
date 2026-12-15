@@ -37,6 +37,9 @@ and [MiniCalc walkthrough](../docs/minicalc.md) in the same pass.
 - Lexer specs use `Pattern`, `Symbol`, and `Skip`. Syntax specs use typed
   fluent productions and Go 1.27 generic methods such as
   `.Term[tokens.LetToken]()` and `.Payload[tokens.IntToken]("Value")`.
+  Nested builders register rules at their matching closing calls, such as
+  `Pattern`/`EndPattern`, `Production`/`EndProduction`, and
+  `Rule`/`EndRule`.
   Grammar symbols come from the rules. Declare the start and precedence
   explicitly. `SamePrecedence` adds an operator to the preceding level.
 - MiniCalc's `internal/syntax` owns the modeled AST. Statement sequences use

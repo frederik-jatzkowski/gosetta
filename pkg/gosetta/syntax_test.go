@@ -16,11 +16,9 @@ func (TestThirdToken) Kind() int  { return 3 }
 
 func TestSamePrecedenceJoinsLatestLevel(t *testing.T) {
 	expr := NonTerminal("Expr")
-	spec := NewSyntaxSpec().Start(expr).Grammar(
-		From(expr).Produce().Term[TestFirstToken]().As("First"),
-		From(expr).Produce().Term[TestSecondToken]().As("Second"),
-		From(expr).Produce().Term[TestThirdToken]().As("Third"),
-	).Left[TestThirdToken]().Right[TestFirstToken]().SamePrecedence[TestSecondToken]()
+	spec := NewSyntaxSpec().Start(expr).Production(expr).Term[TestFirstToken]().As("First").EndProduction().
+		Production(expr).Term[TestSecondToken]().As("Second").EndProduction().
+		Production(expr).Term[TestThirdToken]().As("Third").EndProduction().Left[TestThirdToken]().Right[TestFirstToken]().SamePrecedence[TestSecondToken]()
 
 	grammar, err := spec.compileGrammar()
 	if err != nil {
