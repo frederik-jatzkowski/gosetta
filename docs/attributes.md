@@ -51,3 +51,18 @@ computed. A helper can return a value or a `lean.Result` with a
 
 Use a [Validation Pass](validation.md) to check rules against the annotated
 tree once the required attributes are available.
+
+## eDSL reference
+
+| eDSL | Purpose |
+| --- | --- |
+| `NewAttrPass(upstream).Attribute[T](field)` | Define the name and type of the new field. |
+| `Rule[Variant]()`, `EndRule()` | Open and register a rule for a concrete input variant. |
+| `Use(value)`, `Compute(fn, args...)` | Attach a constant or call a named helper. Helper arguments can include generated field selectors. |
+| `FromChild(selector)`, `ChildAttribute(selector)` | Copy the child’s resolved attribute or supply it to `Compute`. |
+| `FromDeclaration(table)`, `FromReference(table, selector)` | Attach the current declaration’s key or resolve a selected name in the table. |
+| `ReferenceKey(table, selector)` | Supply a resolved reference key to `Compute`. |
+| `IndexBy(selector)` | Store the computed attribute under a key read from this node. |
+| `Index(stage)`, `FromIndex(index, selector)` | Refer to an upstream index and read an attribute by the selected key. |
+
+The pass evaluates rules bottom-up, visiting children left to right.

@@ -62,3 +62,16 @@ The standalone token kind text codec retains its Go marshaling signatures.
 The typed parser dependency remains outside Lean proofs until go-lean
 supports non-scalar abstract function signatures. The AST itself can be
 modeled and checked today.
+
+## eDSL reference
+
+| eDSL | Purpose |
+| --- | --- |
+| `NonTerminal(name)`, `NewSyntaxSpec().Start(sort)` | Declare a grammar sort and select the entry sort. |
+| `Production(sort)` | Start a production for that sort. |
+| `Term[Token]()`, `NonTerm(sort)` | Match a token or a nonterminal without binding a field. |
+| `Payload[Token](field)`, `Child(sort, field)` | Bind a token payload or a parsed child to an AST field. |
+| `As(variant).EndProduction()` | Name the AST variant and register the production. |
+| `Left[Token]()`, `Right[Token]()` | Start a new, higher precedence level with the specified associativity. |
+| `SamePrecedence[Token]()` | Add a token to the previous level. |
+| `AST()`, `Parser(astStage)` | Build the AST and parser stages from the same syntax spec. |

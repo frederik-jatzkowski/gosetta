@@ -79,3 +79,14 @@ go run -tags=gosetta ./examples/minicalc/tools/symbolsgen
 go test ./examples/minicalc/internal/symbols
 go tool go-lean verify ./examples/minicalc/internal/symbols
 ~~~
+
+## eDSL reference
+
+| eDSL | Purpose |
+| --- | --- |
+| `NewDefPass(syntax)` | Derive the definition walk from a syntax spec. |
+| `IndependentScope[Variant]()`, `ShadowingScope[Variant]()` | Open a scope at the variant, with outer bindings hidden or accessible, respectively. |
+| `Declare[Variant](nameSelector)` | Select a declaration variant and its generated string accessor. |
+| `VisibleIn[Anchor]()`, `VisibleAfter[Anchor]()` | Make the declaration visible on entry to or exit from the nearest matching anchor. |
+| `EndDeclare()` | Register the declaration and its visibility rule. |
+| `Table(stage)` | Refer to this spec’s generated table by composer stage name. |

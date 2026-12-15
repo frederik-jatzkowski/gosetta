@@ -60,3 +60,12 @@ go run -tags=gosetta ./examples/minicalc/tools/validationgen
 go test ./examples/minicalc/internal/validation
 go tool go-lean verify ./examples/minicalc/internal/validation
 ~~~
+
+## eDSL reference
+
+| eDSL | Purpose |
+| --- | --- |
+| `NewValidationPass(upstream)` | Derive a validation walk from an upstream AST spec. |
+| `Rule[Variant]()` | Select the concrete variant to check. |
+| `Check(helper)` | Register a named function that takes the variant and returns `lean.Result[Payload, syntax.CompileError]`. Chain checks in execution order. |
+| `EndRule()` | Register the checks for that variant. |

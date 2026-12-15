@@ -88,3 +88,28 @@ go tool go-lean verify ./examples/minicalc/internal/lowered
 
 Use `irgen` to regenerate the target types after changing the schema.
 Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
+
+## eDSL reference
+
+### Target IR
+
+| eDSL | Purpose |
+| --- | --- |
+| `IRSort(name)`, `NewIRSpec().Root(sort)` | Declare a target sort and choose the root sort. |
+| `Record(sort).…EndRecord()` | Define a record. |
+| `Enum(sort).…EndEnum()`, `Variant(name).…EndVariant()` | Define an enum and its payload variants. |
+| `Field[T](name)`, `SortField(name, sort)` | Add a Go value field or a field of a target sort to a record or variant. |
+| `ListField(name, sort)` | Add a `lean.List` of the target sort to a record. |
+
+### Lowering rules
+
+| eDSL | Purpose |
+| --- | --- |
+| `NewLowerPass(upstream, ir)`, `Rule[Variant]()`, `EndRule()` | Map each source variant to a target result. |
+| `Build(constructor, args...)`, `Compute(helper, args...)`, `Return(arg)` | Construct a target value, call a named helper, or return an argument. |
+| `Sequence()`, `Item[T]()` | Start a list-producing rule and optionally specify the item type before its steps. |
+| `Child(selector)`, `Emit(fn, args...)` | Splice a child’s lowered list or append one item. Steps run in declaration order. |
+| `EndSequence()` | Finish the sequence. Follow it with `EndRule()` or `Build(constructor).EndRule()` to wrap the list. |
+| `Field(selector)`, `LoweredChild(selector)` | Read a source field or get a child’s lowered result. |
+| `Construct(constructor, args...)`, `Call(helper, args...)` | Build a nested target value or invoke a helper as an argument. |
+| `TableValue(table)`, `IndexValue(index)` | Pass a typed definition table or attribute index to a helper. |

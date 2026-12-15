@@ -37,3 +37,16 @@ method.
 At each position, the scanner chooses the rule that consumes the most
 bytes and uses declaration order to break ties. It stops at the first
 unmatched byte or failed integer conversion and returns a `LexError` with the byte offset and message.
+
+## eDSL reference
+
+| eDSL | Purpose |
+| --- | --- |
+| `NewTokenSpec()` | Start an ordered set of lexer rules. |
+| `Symbol(name, literal)` | Emit a token for an exact byte sequence. |
+| `Pattern(name, pattern)` | Start a token rule using the lexer’s byte-pattern syntax. |
+| `String(field)`, `Int64(field)` | Capture the matched text or parse it as a decimal integer. |
+| `EndPattern()` | Register a pattern with or without a payload. |
+| `Skip(name, pattern)` | Consume a match without emitting a token. |
+
+The longest match wins. Rule order breaks ties.
