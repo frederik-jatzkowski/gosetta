@@ -41,7 +41,7 @@ func Compile(source lean.ByteArray) lean.Result[ir.Program, syntax.CompileError]
 	if err := checked.Error(); err.IsSome() {
 		return fail(err)
 	}
-	result := lowered.Run(checked.Value().UnwrapOr(inferred.Program{}))
+	result := lowered.Run(checked.Value().UnwrapOr(inferred.Program{}), lowered.Context{})
 	if err := result.Error(); err.IsSome() {
 		return fail(err)
 	}

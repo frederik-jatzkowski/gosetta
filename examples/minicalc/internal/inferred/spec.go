@@ -4,19 +4,21 @@ package inferred
 
 import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/types"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 // Spec describes the inferred pass.
 func Spec() *gosetta.AttrSpec {
-	declaredTypes := declared.Spec().Index("declared")
+	declaredTypes := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType").Index(declared.Spec(), "declared")
 
-	return gosetta.NewAttrPass(declared.Spec()).
-		Attribute[types.Type]("InferredType").
-		Rule[declared.IntLit]().Use(types.Int).EndRule().
-		Rule[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey).EndRule().
-		Rule[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner).EndRule().
-		Rule[declared.AddExpr]().Compute(inferAddExpr).EndRule().
-		Rule[declared.MulExpr]().Compute(inferMulExpr).EndRule()
+	f := gosetta.NewAttrPassFactory[types.Type](declared.Spec(), "InferredType")
+	return f.Pass(
+		f.For[declared.IntLit]().Use(types.Int),
+		f.For[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey),
+		f.For[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner),
+		f.For[declared.AddExpr]().ComputeResult(inferAddExpr),
+		f.For[declared.MulExpr]().ComputeResult(inferMulExpr),
+	)
 }

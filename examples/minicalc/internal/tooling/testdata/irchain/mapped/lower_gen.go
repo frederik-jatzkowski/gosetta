@@ -13,6 +13,9 @@ type CompileError struct {
 	Message string
 }
 
+func prependLowered0(value dep3.Entry, acc lean.List[dep3.Entry]) lean.List[dep3.Entry] {
+	return lean.Cons(value, acc)
+}
 func lowerProgram(input ast.Program, context Context) lean.Result[dep3.Program, CompileError] {
 	node := input
 	step0 := enterEntries(context, node)

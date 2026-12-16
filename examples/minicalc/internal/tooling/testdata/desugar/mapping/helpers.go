@@ -2,7 +2,10 @@ package mapping
 
 import (
 	"fmt"
+
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/desugar/core"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/desugar/surface"
 )
@@ -54,4 +57,8 @@ func MakeUnless(condition core.Expr, body core.Expr) core.Expr {
 
 func WrongBuildSignature(condition string, body core.Expr) core.Expr {
 	return body
+}
+
+func LiteralWithDependencies(offset int64, _ symbols.DefTable, _ declared.AttributeIndex, value int64) lean.Result[int64, CompileError] {
+	return lean.Ok[int64, CompileError](value + offset)
 }

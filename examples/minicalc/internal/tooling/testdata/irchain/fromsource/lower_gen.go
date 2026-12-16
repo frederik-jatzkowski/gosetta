@@ -13,12 +13,10 @@ type CompileError struct {
 	Message string
 }
 
-type EmptyContext struct{}
-
-func prependProgramNode(value dep2.Entry, acc lean.List[dep2.Entry]) lean.List[dep2.Entry] {
+func prependLowered0(value dep2.Entry, acc lean.List[dep2.Entry]) lean.List[dep2.Entry] {
 	return lean.Cons(value, acc)
 }
-func lowerProgram(input ast.Program, context EmptyContext) lean.Result[dep2.Program, CompileError] {
+func lowerProgram(input ast.Program, context Context) lean.Result[dep2.Program, CompileError] {
 	switch node := input.Case().(type) {
 	case ast.ProgramNode:
 		step0 := lowerStatements(node.Statements, lean.List[dep2.Entry]{}, context)
@@ -31,13 +29,14 @@ func lowerProgram(input ast.Program, context EmptyContext) lean.Result[dep2.Prog
 			return lean.Err[dep2.Program](step2.Error().UnwrapOr(CompileError{Stage: "fromsource", Message: "missing lowering failure"}))
 		}
 		step3 := step2.Value().UnwrapOr(lean.List[dep2.Entry]{})
-		return lean.Ok[dep2.Program, CompileError](dep2.MakeProgram(lean.FoldList(step3, lean.List[dep2.Entry]{}, prependProgramNode)))
+		step4 := dep2.MakeProgram(lean.FoldList(step3, lean.List[dep2.Entry]{}, prependLowered0))
+		return lean.Ok[dep2.Program, CompileError](step4)
 	}
 	return lean.Err[dep2.Program](CompileError{Stage: "fromsource", Message: "unknown AST variant"})
 }
 
 //golean:termination:by sizeOf input
-func lowerStatements(input ast.Statements, seed lean.List[dep2.Entry], context EmptyContext) lean.Result[lean.List[dep2.Entry], CompileError] {
+func lowerStatements(input ast.Statements, seed lean.List[dep2.Entry], context Context) lean.Result[lean.List[dep2.Entry], CompileError] {
 	switch node := input.Case().(type) {
 	case ast.EmptyStatements:
 		return lean.Ok[lean.List[dep2.Entry], CompileError](seed)
@@ -56,7 +55,7 @@ func lowerStatements(input ast.Statements, seed lean.List[dep2.Entry], context E
 	}
 	return lean.Err[lean.List[dep2.Entry]](CompileError{Stage: "fromsource", Message: "unknown AST variant"})
 }
-func lowerStmt(input ast.Stmt, seed lean.List[dep2.Entry], context EmptyContext) lean.Result[lean.List[dep2.Entry], CompileError] {
+func lowerStmt(input ast.Stmt, seed lean.List[dep2.Entry], context Context) lean.Result[lean.List[dep2.Entry], CompileError] {
 	switch node := input.Case().(type) {
 	case ast.LetStmt:
 		step0 := emitDeclaration(context, node)
@@ -71,7 +70,7 @@ func lowerStmt(input ast.Stmt, seed lean.List[dep2.Entry], context EmptyContext)
 }
 
 //golean:termination:by sizeOf input
-func lowerExpr(input ast.Expr, seed lean.List[dep2.Entry], context EmptyContext) lean.Result[lean.List[dep2.Entry], CompileError] {
+func lowerExpr(input ast.Expr, seed lean.List[dep2.Entry], context Context) lean.Result[lean.List[dep2.Entry], CompileError] {
 	switch node := input.Case().(type) {
 	case ast.IntLit:
 		return lean.Ok[lean.List[dep2.Entry], CompileError](seed)
@@ -114,6 +113,6 @@ func lowerExpr(input ast.Expr, seed lean.List[dep2.Entry], context EmptyContext)
 }
 
 //golean:export
-func Run(program ast.Program) lean.Result[dep2.Program, CompileError] {
-	return lowerProgram(program, EmptyContext{})
+func Run(program ast.Program, context Context) lean.Result[dep2.Program, CompileError] {
+	return lowerProgram(program, context)
 }

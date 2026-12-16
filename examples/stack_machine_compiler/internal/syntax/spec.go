@@ -8,17 +8,51 @@ import (
 )
 
 func Spec() *gosetta.SyntaxSpec {
-	program := gosetta.NonTerminal("Program")
-	expr := gosetta.NonTerminal("Expr")
-	return gosetta.NewSyntaxSpec().Start(program).
-		Production(program).Child(expr, "Expression").As("ProgramNode").EndProduction().
-		Production(expr).Payload[tokens.IntToken]("Value").As("IntLit").EndProduction().
-		Production(expr).Term[tokens.TrueToken]().As("TrueLit").EndProduction().
-		Production(expr).Term[tokens.FalseToken]().As("FalseLit").EndProduction().
-		Production(expr).Term[tokens.AddToken]().Child(expr, "Left").Child(expr, "Right").As("AddExpr").EndProduction().
-		Production(expr).Term[tokens.SubToken]().Child(expr, "Left").Child(expr, "Right").As("SubExpr").EndProduction().
-		Production(expr).Term[tokens.EqToken]().Child(expr, "Left").Child(expr, "Right").As("EqExpr").EndProduction().
-		Production(expr).Term[tokens.LtToken]().Child(expr, "Left").Child(expr, "Right").As("LtExpr").EndProduction().
-		Production(expr).Term[tokens.AndToken]().Child(expr, "Left").Child(expr, "Right").As("AndExpr").EndProduction().
-		Production(expr).Term[tokens.NotToken]().Child(expr, "Operand").As("NotExpr").EndProduction()
+	f := gosetta.NewSyntaxFactory()
+	program := f.NonTerminal("Program")
+	expr := f.NonTerminal("Expr")
+	return f.Spec(program, f.Productions(
+		f.Production(program, "ProgramNode",
+			f.Child(expr, "Expression"),
+		),
+		f.Production(expr, "IntLit",
+			f.Payload[tokens.IntToken]("Value"),
+		),
+		f.Production(expr, "TrueLit",
+			f.Term[tokens.TrueToken](),
+		),
+		f.Production(expr, "FalseLit",
+			f.Term[tokens.FalseToken](),
+		),
+		f.Production(expr, "AddExpr",
+			f.Term[tokens.AddToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "SubExpr",
+			f.Term[tokens.SubToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "EqExpr",
+			f.Term[tokens.EqToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "LtExpr",
+			f.Term[tokens.LtToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "AndExpr",
+			f.Term[tokens.AndToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "NotExpr",
+			f.Term[tokens.NotToken](),
+			f.Child(expr, "Operand"),
+		),
+	),
+	)
 }

@@ -19,5 +19,5 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	os.Exit(gosetta.RunCLI(composer, os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(composer.RunCLI(os.Args[1:], os.Stdout, os.Stderr))
 }

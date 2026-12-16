@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 )
 
 type treeSpec interface {
@@ -38,74 +40,62 @@ type IndexInput struct {
 	spec  *AttrSpec
 }
 
-// Table references the definition table produced by the named composer stage.
-func (p *DefSpec) Table(stage string) TableInput { return TableInput{stage: stage} }
+type attrFactory[A any] struct {
+	upstream treeSpec
+	field    string
+}
+type attrVariantFactory[A, S any] struct{}
+type attributeRule interface{ attribute() attrRule }
+type attributeValue[S any] struct{ rule attrRule }
+type indexedAttribute[S any] struct{ rule attrRule }
 
-// Index references the index produced by the named composer stage.
-func (p *AttrSpec) Index(stage string) IndexInput { return IndexInput{stage: stage, spec: p} }
-
-// NewAttrPass derives the output tree from a syntax or attribute pass spec.
-func NewAttrPass(upstream treeSpec) *AttrSpec { return &AttrSpec{upstream: upstream} }
-func (p *AttrSpec) Attribute[T any](field string) *AttrSpec {
-	p.attribute, p.typ = field, reflect.TypeFor[T]()
-	return p
+// NewAttrPassFactory creates a factory for a pass that adds one attribute.
+func NewAttrPassFactory[A any](upstream treeSpec, field string) attrFactory[A] {
+	return attrFactory[A]{upstream, field}
 }
-
-type AttrRule[T any] struct {
-	pass *AttrSpec
-	rule *attrRule
+func (f attrFactory[A]) Pass(rules ...attributeRule) *AttrSpec {
+	spec := &AttrSpec{upstream: f.upstream, attribute: f.field, typ: reflect.TypeFor[A]()}
+	for _, rule := range rules {
+		value := rule.attribute()
+		spec.rules = append(spec.rules, &value)
+	}
+	return spec
 }
-
-func (p *AttrSpec) Rule[T any]() AttrRule[T] {
-	rule := &attrRule{node: reflect.TypeFor[T]()}
-	return AttrRule[T]{p, rule}
+func (attrFactory[A]) For[S any]() attrVariantFactory[A, S] { return attrVariantFactory[A, S]{} }
+func (attrFactory[A]) Index(spec *AttrSpec, stage string) IndexInput {
+	return IndexInput{stage: stage, spec: spec}
 }
-func (r AttrRule[T]) Use(value any) AttrRuleValue[T] {
-	r.rule.op, r.rule.input = "value", value
-	return AttrRuleValue[T]{r.pass, *r.rule}
+func (r attrVariantFactory[A, S]) value(rule attrRule) attributeValue[S] {
+	rule.node = reflect.TypeFor[S]()
+	return attributeValue[S]{rule}
 }
-func (r AttrRule[T]) Compute(fn any) AttrRuleValue[T] {
-	r.rule.op, r.rule.input = "compute", fn
-	return AttrRuleValue[T]{r.pass, *r.rule}
+func (r attrVariantFactory[A, S]) Use(value A) attributeValue[S] {
+	return r.value(attrRule{op: "value", input: value})
 }
-func (r AttrRule[T]) FromChild[C any](selector func(T) C) AttrRuleValue[T] {
-	r.rule.op, r.rule.input = "child", selector
-	return AttrRuleValue[T]{r.pass, *r.rule}
+func (r attrVariantFactory[A, S]) Compute[O any](fn func(O) A) attributeValue[S] {
+	return r.value(attrRule{op: "compute", input: fn})
 }
-func (r AttrRule[T]) FromDeclaration(table TableInput) AttrRuleValue[T] {
-	r.rule.op, r.rule.table = "declaration", table
-	return AttrRuleValue[T]{r.pass, *r.rule}
+func (r attrVariantFactory[A, S]) ComputeResult[O, E any](fn func(O) lean.Result[A, E]) attributeValue[S] {
+	return r.value(attrRule{op: "compute", input: fn})
 }
-func (r AttrRule[T]) FromReference(table TableInput, selector func(T) string) AttrRuleValue[T] {
-	r.rule.op, r.rule.table, r.rule.input = "reference", table, selector
-	return AttrRuleValue[T]{r.pass, *r.rule}
+func (r attrVariantFactory[A, S]) FromChild[C any](selector func(S) C) attributeValue[S] {
+	return r.value(attrRule{op: "child", input: selector})
 }
-func (r AttrRule[T]) FromIndex[K any](index IndexInput, selector func(T) K) AttrRuleValue[T] {
-	r.rule.op, r.rule.index, r.rule.input = "index", index, selector
-	return AttrRuleValue[T]{r.pass, *r.rule}
+func (r attrVariantFactory[A, S]) FromDeclaration(table TableInput) attributeValue[S] {
+	return r.value(attrRule{op: "declaration", table: table})
 }
-
-type AttrRuleValue[T any] struct {
-	pass *AttrSpec
-	rule attrRule
+func (r attrVariantFactory[A, S]) FromReference(table TableInput, selector func(S) string) attributeValue[S] {
+	return r.value(attrRule{op: "reference", table: table, input: selector})
 }
-
-type AttrRuleEnd struct {
-	pass *AttrSpec
-	rule attrRule
+func (r attrVariantFactory[A, S]) FromIndex[K any](index IndexInput, selector func(S) K) attributeValue[S] {
+	return r.value(attrRule{op: "index", index: index, input: selector})
 }
-
-func (r AttrRuleValue[T]) IndexBy[K any](selector func(T) K) AttrRuleEnd {
-	r.rule.key, r.rule.indexed = selector, true
-	return AttrRuleEnd{r.pass, r.rule}
+func (r attributeValue[S]) IndexBy[K any](selector func(S) K) indexedAttribute[S] {
+	r.rule.indexed, r.rule.key = true, selector
+	return indexedAttribute[S]{r.rule}
 }
-
-func (r AttrRuleValue[T]) EndRule() *AttrSpec { return (AttrRuleEnd{r.pass, r.rule}).EndRule() }
-
-func (r AttrRuleEnd) EndRule() *AttrSpec {
-	r.pass.rules = append(r.pass.rules, &r.rule)
-	return r.pass
-}
+func (r attributeValue[S]) attribute() attrRule   { return r.rule }
+func (r indexedAttribute[S]) attribute() attrRule { return r.rule }
 
 func attrSelector(node reflect.Type, selector any) (string, reflect.Type, error) {
 	v := reflect.ValueOf(selector)
@@ -143,29 +133,15 @@ type validationCheck struct {
 	node   reflect.Type
 	helper any
 }
-type ValidationRule struct {
-	pass *ValidationSpec
-	node reflect.Type
+type validationFactory[E any] struct{ upstream treeSpec }
+
+// NewValidationPassFactory creates a factory for checks over an upstream tree.
+func NewValidationPassFactory[E any](upstream treeSpec) validationFactory[E] {
+	return validationFactory[E]{upstream}
 }
-
-func NewValidationPass(upstream treeSpec) *ValidationSpec { return &ValidationSpec{upstream: upstream} }
-func (p *ValidationSpec) Rule[T any]() ValidationRule     { return ValidationRule{p, reflect.TypeFor[T]()} }
-
-type ValidationRuleChecks struct {
-	rule   ValidationRule
-	checks []validationCheck
+func (f validationFactory[E]) Pass(checks ...validationCheck) *ValidationSpec {
+	return &ValidationSpec{upstream: f.upstream, checks: checks}
 }
-
-func (r ValidationRule) Check(helper any) ValidationRuleChecks {
-	return ValidationRuleChecks{rule: r}.Check(helper)
-}
-
-func (r ValidationRuleChecks) Check(helper any) ValidationRuleChecks {
-	r.checks = append(r.checks, validationCheck{r.rule.node, helper})
-	return r
-}
-
-func (r ValidationRuleChecks) EndRule() *ValidationSpec {
-	r.rule.pass.checks = append(r.rule.pass.checks, r.checks...)
-	return r.rule.pass
+func (validationFactory[E]) Check[S, V any](helper func(S) lean.Result[V, E]) validationCheck {
+	return validationCheck{reflect.TypeFor[S](), helper}
 }

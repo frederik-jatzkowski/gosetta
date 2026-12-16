@@ -26,19 +26,21 @@ from the working MiniCalc source.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-	return gosetta.NewTokenSpec().
-		Symbol("Let", "let").
-		Pattern("TypeInt", "int").String("Name").EndPattern().
-		Pattern("Ident", "[a-zA-Z_][a-zA-Z_0-9]*").String("Name").EndPattern().
-		Pattern("Int", "[0-9]+").Int64("Val").EndPattern().
-		Symbol("Colon", ":").
-		Symbol("Assign", "=").
-		Symbol("Semicolon", ";").
-		Symbol("Plus", "+").
-		Symbol("Star", "*").
-		Symbol("LParen", "(").
-		Symbol("RParen", ")").
-		Skip("Whitespace", `[ \t\r\n]+`)
+	f := gosetta.NewTokenFactory()
+	return f.Spec(
+		f.Symbol("Let", "let"),
+		f.Pattern("TypeInt", "int", f.String("Name")),
+		f.Pattern("Ident", "[a-zA-Z_][a-zA-Z_0-9]*", f.String("Name")),
+		f.Pattern("Int", "[0-9]+", f.Int64("Val")),
+		f.Symbol("Colon", ":"),
+		f.Symbol("Assign", "="),
+		f.Symbol("Semicolon", ";"),
+		f.Symbol("Plus", "+"),
+		f.Symbol("Star", "*"),
+		f.Symbol("LParen", "("),
+		f.Symbol("RParen", ")"),
+		f.Skip("Whitespace", `[ \t\r\n]+`),
+	)
 }
 ~~~
 
@@ -50,68 +52,57 @@ rule converts the matched digits into an `int64` payload.
 ## 2. Define the grammar and AST
 
 ~~~go
-var (
-	program    = gosetta.NonTerminal("Program")
-	statements = gosetta.NonTerminal("Statements")
-	stmt       = gosetta.NonTerminal("Stmt")
-	expr       = gosetta.NonTerminal("Expr")
-)
-
-// Spec declares MiniCalc's grammar and flat AST variants.
 func Spec() *gosetta.SyntaxSpec {
-	return gosetta.NewSyntaxSpec().
-		Start(program).
-		Production(program).
-		Child(statements, "Statements").
-		Child(expr, "Final").
-		As("ProgramNode").
-		EndProduction().
-		Production(statements).
-		As("EmptyStatements").
-		EndProduction().
-		Production(statements).
-		Child(stmt, "Head").
-		Child(statements, "Tail").
-		As("MoreStatements").
-		EndProduction().
-		Production(stmt).
-		Term[tokens.LetToken]().
-		Payload[tokens.IdentToken]("Name").
-		Term[tokens.ColonToken]().
-		Payload[tokens.TypeIntToken]("TypeName").
-		Term[tokens.AssignToken]().
-		Child(expr, "Init").
-		Term[tokens.SemicolonToken]().
-		As("LetStmt").
-		EndProduction().
-		Production(expr).
-		Payload[tokens.IntToken]("Value").
-		As("IntLit").
-		EndProduction().
-		Production(expr).
-		Payload[tokens.IdentToken]("Name").
-		As("VarExpr").
-		EndProduction().
-		Production(expr).
-		Child(expr, "Left").
-		Term[tokens.PlusToken]().
-		Child(expr, "Right").
-		As("AddExpr").
-		EndProduction().
-		Production(expr).
-		Child(expr, "Left").
-		Term[tokens.StarToken]().
-		Child(expr, "Right").
-		As("MulExpr").
-		EndProduction().
-		Production(expr).
-		Term[tokens.LParenToken]().
-		Child(expr, "Inner").
-		Term[tokens.RParenToken]().
-		As("GroupExpr").
-		EndProduction().
-		Left[tokens.PlusToken]().
-		Left[tokens.StarToken]()
+	f := gosetta.NewSyntaxFactory()
+	program := f.NonTerminal("Program")
+	statements := f.NonTerminal("Statements")
+	stmt := f.NonTerminal("Stmt")
+	expr := f.NonTerminal("Expr")
+	return f.Spec(program, f.Productions(
+		f.Production(program, "ProgramNode",
+			f.Child(statements, "Statements"),
+			f.Child(expr, "Final"),
+		),
+		f.Production(statements, "EmptyStatements"),
+		f.Production(statements, "MoreStatements",
+			f.Child(stmt, "Head"),
+			f.Child(statements, "Tail"),
+		),
+		f.Production(stmt, "LetStmt",
+			f.Term[tokens.LetToken](),
+			f.Payload[tokens.IdentToken]("Name"),
+			f.Term[tokens.ColonToken](),
+			f.Payload[tokens.TypeIntToken]("TypeName"),
+			f.Term[tokens.AssignToken](),
+			f.Child(expr, "Init"),
+			f.Term[tokens.SemicolonToken](),
+		),
+		f.Production(expr, "IntLit",
+			f.Payload[tokens.IntToken]("Value"),
+		),
+		f.Production(expr, "VarExpr",
+			f.Payload[tokens.IdentToken]("Name"),
+		),
+		f.Production(expr, "AddExpr",
+			f.Child(expr, "Left"),
+			f.Term[tokens.PlusToken](),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "MulExpr",
+			f.Child(expr, "Left"),
+			f.Term[tokens.StarToken](),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "GroupExpr",
+			f.Term[tokens.LParenToken](),
+			f.Child(expr, "Inner"),
+			f.Term[tokens.RParenToken](),
+		),
+	), f.Precedence(
+		f.Left(f.Term[tokens.PlusToken]()),
+		f.Left(f.Term[tokens.StarToken]()),
+	),
+	)
 }
 ~~~
 
@@ -125,10 +116,13 @@ higher precedence. Parentheses produce a `GroupExpr` for later passes.
 
 ~~~go
 func Spec() *gosetta.DefSpec {
-	return gosetta.NewDefPass(syntax.Spec()).
-		IndependentScope[syntax.ProgramNode]().
-		Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-		VisibleAfter[syntax.LetStmt]().EndDeclare()
+	f := gosetta.NewDefPassFactory(syntax.Spec())
+	return f.Pass(f.Declarations(
+		f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
+	), f.Scopes(
+		f.IndependentScope[syntax.ProgramNode](),
+	),
+	)
 }
 ~~~
 
@@ -141,12 +135,13 @@ initializer can use an earlier declaration but cannot see its own binding.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	bindings := symbols.Spec().Table("symbols")
+	bindings := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "symbols")
 
-	return gosetta.NewAttrPass(syntax.Spec()).
-		Attribute[symbols.Key]("DefKey").
-		Rule[syntax.LetStmt]().FromDeclaration(bindings).EndRule().
-		Rule[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName).EndRule()
+	f := gosetta.NewAttrPassFactory[symbols.Key](syntax.Spec(), "DefKey")
+	return f.Pass(
+		f.For[syntax.LetStmt]().FromDeclaration(bindings),
+		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
+	)
 }
 ~~~
 
@@ -159,11 +154,10 @@ The binding table supplies scope and visibility at each occurrence.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	return gosetta.NewAttrPass(resolved.Spec()).
-		Attribute[types.Type]("DeclaredType").
-		Rule[resolved.LetStmt]().
-		Compute(inferDeclaredType).
-		IndexBy(resolved.LetStmt.UseDefKey).EndRule()
+	f := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType")
+	return f.Pass(
+		f.For[resolved.LetStmt]().ComputeResult(inferDeclaredType).IndexBy(resolved.LetStmt.UseDefKey),
+	)
 }
 ~~~
 
@@ -184,15 +178,16 @@ definition table continues to supply name bindings.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	declaredTypes := declared.Spec().Index("declared")
+	declaredTypes := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType").Index(declared.Spec(), "declared")
 
-	return gosetta.NewAttrPass(declared.Spec()).
-		Attribute[types.Type]("InferredType").
-		Rule[declared.IntLit]().Use(types.Int).EndRule().
-		Rule[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey).EndRule().
-		Rule[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner).EndRule().
-		Rule[declared.AddExpr]().Compute(inferAddExpr).EndRule().
-		Rule[declared.MulExpr]().Compute(inferMulExpr).EndRule()
+	f := gosetta.NewAttrPassFactory[types.Type](declared.Spec(), "InferredType")
+	return f.Pass(
+		f.For[declared.IntLit]().Use(types.Int),
+		f.For[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey),
+		f.For[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner),
+		f.For[declared.AddExpr]().ComputeResult(inferAddExpr),
+		f.For[declared.MulExpr]().ComputeResult(inferMulExpr),
+	)
 }
 ~~~
 
@@ -204,8 +199,10 @@ For arithmetic, it visits both operands left to right and calls the rule’s hel
 
 ~~~go
 func Spec() *gosetta.ValidationSpec {
-	return gosetta.NewValidationPass(inferred.Spec()).
-		Rule[inferred.LetStmt]().Check(checkInitializer).EndRule()
+	f := gosetta.NewValidationPassFactory[CompileError](inferred.Spec())
+	return f.Pass(
+		f.Check(checkInitializer),
+	)
 }
 ~~~
 
@@ -228,20 +225,20 @@ inferred tree for lowering.
 
 ~~~go
 func Spec() *gosetta.IRSpec {
-	program := gosetta.IRSort("Program")
-	op := gosetta.IRSort("Op")
-	return gosetta.NewIRSpec().Root(program).
-		Record(program).
-		ListField("Ops", op).
-		EndRecord().
-		Enum(op).
-		Variant("Push").Field[int64]("Value").EndVariant().
-		Variant("Load").Field[uint32]("Slot").EndVariant().
-		Variant("Store").Field[uint32]("Slot").EndVariant().
-		Variant("Add").EndVariant().
-		Variant("Mul").EndVariant().
-		Variant("Halt").EndVariant().
-		EndEnum()
+	f := gosetta.NewIRFactory()
+	program := f.Sort("Program")
+	op := f.Sort("Op")
+	return f.Spec(program,
+		f.Record(program, f.ListField("Ops", op)),
+		f.Enum(op,
+			f.Variant("Push", f.Field[int64]("Value")),
+			f.Variant("Load", f.Field[uint32]("Slot")),
+			f.Variant("Store", f.Field[uint32]("Slot")),
+			f.Variant("Add"),
+			f.Variant("Mul"),
+			f.Variant("Halt"),
+		),
+	)
 }
 ~~~
 
@@ -251,55 +248,42 @@ that representation.
 
 ~~~go
 func Spec() *gosetta.LowerSpec {
-	return gosetta.NewLowerPass[struct{}](inferred.Spec(), ir.Spec()).
-		Rule[inferred.ProgramNode]().Build(ir.MakeProgram).Sequence().
-		Child(inferred.ProgramNode.UseStatements).
-		Child(inferred.ProgramNode.UseFinal).
-		Emit(emitHalt).
-		EndSequence().EndBuild().
-		EndRule().
-		Rule[inferred.EmptyStatements]().
-		Sequence().EndSequence().
-		EndRule().
-		Rule[inferred.MoreStatements]().
-		Sequence().
-		Child(inferred.MoreStatements.UseHead).
-		Child(inferred.MoreStatements.UseTail).
-		EndSequence().
-		EndRule().
-		Rule[inferred.LetStmt]().
-		Sequence().
-		Child(inferred.LetStmt.UseInit).
-		Emit(storeSlot).
-		EndSequence().
-		EndRule().
-		Rule[inferred.IntLit]().
-		Sequence().
-		Emit(emitPush).
-		EndSequence().
-		EndRule().
-		Rule[inferred.VarExpr]().
-		Sequence().
-		Emit(loadSlot).
-		EndSequence().
-		EndRule().
-		Rule[inferred.AddExpr]().
-		Sequence().
-		Child(inferred.AddExpr.UseLeft).
-		Child(inferred.AddExpr.UseRight).
-		Emit(emitAdd).
-		EndSequence().
-		EndRule().
-		Rule[inferred.MulExpr]().
-		Sequence().
-		Child(inferred.MulExpr.UseLeft).
-		Child(inferred.MulExpr.UseRight).
-		Emit(emitMul).
-		EndSequence().
-		EndRule().
-		Rule[inferred.GroupExpr]().
-		Child(inferred.GroupExpr.UseInner).
-		EndRule()
+	f := gosetta.NewLowerPassFactory[Context, CompileError](inferred.Spec(), ir.Spec())
+	programNode := f.For[inferred.ProgramNode]()
+	emptyStatements := f.For[inferred.EmptyStatements]()
+	moreStatements := f.For[inferred.MoreStatements]()
+	letStmt := f.For[inferred.LetStmt]()
+	intLit := f.For[inferred.IntLit]()
+	varExpr := f.For[inferred.VarExpr]()
+	addExpr := f.For[inferred.AddExpr]()
+	mulExpr := f.For[inferred.MulExpr]()
+	groupExpr := f.For[inferred.GroupExpr]()
+	return f.Pass(
+		programNode.Build(ir.MakeProgram, programNode.Sequence(
+			programNode.Child[lean.List[ir.Op]](inferred.ProgramNode.UseStatements),
+			programNode.Child[lean.List[ir.Op]](inferred.ProgramNode.UseFinal),
+			programNode.Emit(emitHalt),
+		)),
+		emptyStatements.Sequence[ir.Op](),
+		moreStatements.Sequence(
+			moreStatements.Child[lean.List[ir.Op]](inferred.MoreStatements.UseHead),
+			moreStatements.Child[lean.List[ir.Op]](inferred.MoreStatements.UseTail),
+		),
+		letStmt.Sequence(letStmt.Child[lean.List[ir.Op]](inferred.LetStmt.UseInit), letStmt.Emit(storeSlot)),
+		intLit.Sequence(intLit.Emit(emitPush)),
+		varExpr.Sequence(varExpr.Emit(loadSlot)),
+		addExpr.Sequence(
+			addExpr.Child[lean.List[ir.Op]](inferred.AddExpr.UseLeft),
+			addExpr.Child[lean.List[ir.Op]](inferred.AddExpr.UseRight),
+			addExpr.Emit(emitAdd),
+		),
+		mulExpr.Sequence(
+			mulExpr.Child[lean.List[ir.Op]](inferred.MulExpr.UseLeft),
+			mulExpr.Child[lean.List[ir.Op]](inferred.MulExpr.UseRight),
+			mulExpr.Emit(emitMul),
+		),
+		groupExpr.Child[lean.List[ir.Op]](inferred.GroupExpr.UseInner),
+	)
 }
 ~~~
 
@@ -354,7 +338,7 @@ func Compile(source lean.ByteArray) lean.Result[ir.Program, syntax.CompileError]
 	if err := checked.Error(); err.IsSome() {
 		return fail(err)
 	}
-	result := lowered.Run(checked.Value().UnwrapOr(inferred.Program{}))
+	result := lowered.Run(checked.Value().UnwrapOr(inferred.Program{}), lowered.Context{})
 	if err := result.Error(); err.IsSome() {
 		return fail(err)
 	}

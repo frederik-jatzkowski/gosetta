@@ -3,7 +3,6 @@ package gosetta
 import (
 	"fmt"
 	"reflect"
-	"slices"
 
 	"github.com/frederik-jatzkowski/gosetta/internal/application/emit"
 	"github.com/frederik-jatzkowski/gosetta/internal/domain/syntaxgen/value"
@@ -22,14 +21,30 @@ type precedenceLevel struct {
 	terminals []terminalSymbol
 }
 
-// NewSyntaxSpec creates a grammar that can be shared by AST and parser stages.
-func NewSyntaxSpec() *SyntaxSpec { return &SyntaxSpec{} }
+type syntaxFactory struct{}
+type productionsBlock struct{ rules []productionRule }
+type precedenceBlock struct{ levels []precedenceLevel }
 
-// NonTerminalSymbol names a generated AST sort.
+// NewSyntaxFactory creates a factory for syntax specs and their AST and parser builders.
+func NewSyntaxFactory() syntaxFactory { return syntaxFactory{} }
+
+func (syntaxFactory) Spec(start NonTerminalSymbol, productions productionsBlock, precedence ...precedenceBlock) *SyntaxSpec {
+	spec := &SyntaxSpec{start: start, rules: productions.rules}
+	switch len(precedence) {
+	case 0:
+	case 1:
+		spec.levels = precedence[0].levels
+	default:
+		spec.err = fmt.Errorf("syntax accepts at most one precedence block")
+	}
+	return spec
+}
+
 type NonTerminalSymbol struct{ name string }
 
-// NonTerminal names an AST sort defined by its productions.
-func NonTerminal(name string) NonTerminalSymbol { return NonTerminalSymbol{name: name} }
+func (syntaxFactory) NonTerminal(name string) NonTerminalSymbol {
+	return NonTerminalSymbol{name: name}
+}
 
 type terminalSymbol struct {
 	terminal syntaxgenvalue.Terminal
@@ -49,18 +64,6 @@ func terminalOf[T interface{ Kind() K }, K ~int]() terminalSymbol {
 	}
 }
 
-// Production opens a rule for the given AST sort.
-func (s *SyntaxSpec) Production(sort NonTerminalSymbol) *Production {
-	return &Production{spec: s, head: sort}
-}
-
-// Production builds a production from left to right.
-type Production struct {
-	spec    *SyntaxSpec
-	head    NonTerminalSymbol
-	symbols []occurrence
-}
-
 type occurrence struct {
 	nonterminal NonTerminalSymbol
 	terminal    *terminalSymbol
@@ -68,81 +71,60 @@ type occurrence struct {
 	bound       bool
 }
 
-// Term matches a token without binding an AST field.
-func (p *Production) Term[T interface{ Kind() K }, K ~int]() *Production {
-	term := terminalOf[T]()
-	p.symbols = append(p.symbols, occurrence{terminal: &term})
-	return p
-}
-
-// NonTerm matches an AST sort without binding an AST field.
-func (p *Production) NonTerm(sort NonTerminalSymbol) *Production {
-	p.symbols = append(p.symbols, occurrence{nonterminal: sort})
-	return p
-}
-
-// Child matches a sort and binds its value to a payload field.
-func (p *Production) Child(sort NonTerminalSymbol, field string) *Production {
-	p.symbols = append(p.symbols, occurrence{nonterminal: sort, field: field, bound: true})
-	return p
-}
-
-// Payload matches a token and binds its sole exported payload field.
-func (p *Production) Payload[T interface{ Kind() K }, K ~int](field string) *Production {
-	term := terminalOf[T]()
-	p.symbols = append(p.symbols, occurrence{terminal: &term, field: field, bound: true})
-	return p
-}
-
-// productionRule is a completed production that constructs an AST variant.
 type productionRule struct {
 	head    NonTerminalSymbol
 	variant string
 	symbols []occurrence
 }
 
-type ProductionEnd struct {
-	spec *SyntaxSpec
-	rule productionRule
+func (syntaxFactory) Productions(rules ...productionRule) productionsBlock {
+	return productionsBlock{rules: rules}
 }
 
-// As selects the variant constructed from the bound fields.
-func (p *Production) As(variant string) ProductionEnd {
-	return ProductionEnd{p.spec, productionRule{head: p.head, variant: variant, symbols: slices.Clone(p.symbols)}}
+func (syntaxFactory) Production(sort NonTerminalSymbol, variant string, symbols ...occurrence) productionRule {
+	return productionRule{head: sort, variant: variant, symbols: symbols}
 }
 
-func (p ProductionEnd) EndProduction() *SyntaxSpec {
-	p.spec.rules = append(p.spec.rules, p.rule)
-	return p.spec
+func (syntaxFactory) Term[T interface{ Kind() K }, K ~int]() occurrence {
+	term := terminalOf[T]()
+	return occurrence{terminal: &term}
 }
 
-// Start selects the parser entry sort.
-func (s *SyntaxSpec) Start(sort NonTerminalSymbol) *SyntaxSpec {
-	s.start = sort
-	return s
+func (syntaxFactory) NonTerm(sort NonTerminalSymbol) occurrence {
+	return occurrence{nonterminal: sort}
 }
 
-// Left declares a left-associative precedence level above earlier levels.
-func (s *SyntaxSpec) Left[T interface{ Kind() K }, K ~int]() *SyntaxSpec {
-	s.levels = append(s.levels, precedenceLevel{terminals: []terminalSymbol{terminalOf[T]()}})
-	return s
+func (syntaxFactory) Child(sort NonTerminalSymbol, field string) occurrence {
+	return occurrence{nonterminal: sort, field: field, bound: true}
 }
 
-// Right declares a right-associative precedence level above earlier levels.
-func (s *SyntaxSpec) Right[T interface{ Kind() K }, K ~int]() *SyntaxSpec {
-	s.levels = append(s.levels, precedenceLevel{right: true, terminals: []terminalSymbol{terminalOf[T]()}})
-	return s
+func (syntaxFactory) Payload[T interface{ Kind() K }, K ~int](field string) occurrence {
+	term := terminalOf[T]()
+	return occurrence{terminal: &term, field: field, bound: true}
 }
 
-// SamePrecedence adds a token to the preceding precedence level.
-func (s *SyntaxSpec) SamePrecedence[T interface{ Kind() K }, K ~int]() *SyntaxSpec {
-	if len(s.levels) == 0 {
-		s.err = fmt.Errorf("SamePrecedence requires a preceding Left or Right level")
-		return s
+func (syntaxFactory) Precedence(levels ...precedenceLevel) precedenceBlock {
+	return precedenceBlock{levels: levels}
+}
+
+func (syntaxFactory) Left(term occurrence, sameLevel ...occurrence) precedenceLevel {
+	return makePrecedence(false, term, sameLevel)
+}
+
+func (syntaxFactory) Right(term occurrence, sameLevel ...occurrence) precedenceLevel {
+	return makePrecedence(true, term, sameLevel)
+}
+
+func makePrecedence(right bool, term occurrence, sameLevel []occurrence) precedenceLevel {
+	level := precedenceLevel{right: right}
+	for _, symbol := range append([]occurrence{term}, sameLevel...) {
+		if symbol.terminal == nil || symbol.bound {
+			level.terminals = append(level.terminals, terminalSymbol{err: fmt.Errorf("precedence requires an unbound token")})
+			continue
+		}
+		level.terminals = append(level.terminals, *symbol.terminal)
 	}
-	level := &s.levels[len(s.levels)-1]
-	level.terminals = append(level.terminals, terminalOf[T]())
-	return s
+	return level
 }
 
 func (s *SyntaxSpec) compileGrammar() (syntaxgenvalue.Grammar, error) {
@@ -244,10 +226,10 @@ func (t terminalSymbol) payload(field syntaxgenvalue.Field) (syntaxgenvalue.Fiel
 }
 
 // AST returns the builder for the modeled AST package.
-func (s *SyntaxSpec) AST() Builder { return syntaxBuilder{spec: s} }
+func (syntaxFactory) AST(s *SyntaxSpec) Builder { return syntaxBuilder{spec: s} }
 
 // Parser returns the ordinary Go parser builder. astStage must be a direct dependency.
-func (s *SyntaxSpec) Parser(astStage string) Builder {
+func (syntaxFactory) Parser(s *SyntaxSpec, astStage string) Builder {
 	return syntaxBuilder{spec: s, astStage: astStage, parser: true}
 }
 

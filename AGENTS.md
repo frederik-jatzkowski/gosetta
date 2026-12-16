@@ -11,3 +11,7 @@
 - Keep specs readable and the public surface small. Prefer established Go conventions and a consistent calling convention across related builders.
 - Give each spec eDSL feature or method one rule a reader needs to learn. Apply it consistently to every supported form. Avoid special cases based on which function is passed or how it was declared.
 - Prefer concrete types, typed selectors, and generic constraints. Use `any` only where a stricter signature cannot express the supported use cases. Keep that use narrow and validate it at the boundary with a clear diagnostic.
+
+- Expose spec construction through package-level `New…Factory` functions. Put symbolic references, dependency handles, and rule constructors on factory receivers. Use typed receivers and inferable method parameters where they make the spec easier to read.
+- Express hierarchical structure through nested arguments. Group separate parts of a spec into named blocks such as `Productions` and `Precedence`. Use a fluent modifier such as `IndexBy` for an option on a single rule.
+- In public eDSL proposals, show representative calls with both inferred and explicit type arguments where applicable.

@@ -9,9 +9,13 @@ import (
 )
 
 func Spec() *gosetta.LowerSpec {
-	return gosetta.NewLowerPass[struct{}](annotated.Spec(), second.Spec()).
-		Rule[annotated.Program]().Build(makeProgram).Sequence().
-		Child(annotated.Program.UseEntries).EndSequence().EndBuild().EndRule().
-		Rule[annotated.Declare]().Sequence().Emit(emitDeclaration).EndSequence().EndRule().
-		Rule[annotated.Reference]().Sequence().Emit(emitReference).Emit(emitReference).EndSequence().EndRule()
+	f := gosetta.NewLowerPassFactory[Context, CompileError](annotated.Spec(), second.Spec())
+	program := f.For[annotated.Program]()
+	declare := f.For[annotated.Declare]()
+	reference := f.For[annotated.Reference]()
+	return f.Pass(
+		program.Build(makeProgram, program.Sequence(program.Splice[second.Entry](annotated.Program.UseEntries))),
+		declare.Sequence(declare.Emit(emitDeclaration)),
+		reference.Sequence(reference.Emit(emitReference), reference.Emit(emitReference)),
+	)
 }

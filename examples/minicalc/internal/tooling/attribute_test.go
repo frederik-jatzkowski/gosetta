@@ -29,10 +29,9 @@ func attrContext() gosetta.StageContext {
 type attributeFixture struct{}
 
 func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
-	table := symbols.Spec().Table("first")
-	spec := gosetta.NewAttrPass(syntax.Spec()).
-		Attribute[symbols.Key]("DefKey").
-		Rule[syntax.VarExpr]().FromReference(table, syntax.VarExpr.UseName).EndRule()
+	table := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "first")
+	f := gosetta.NewAttrPassFactory[symbols.Key](syntax.Spec(), "DefKey")
+	spec := f.Pass(f.For[syntax.VarExpr]().FromReference(table, syntax.VarExpr.UseName))
 	files, err := spec.Generate(attrContext())
 	if err != nil {
 		t.Fatal(err)
@@ -47,15 +46,19 @@ func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
 }
 
 func TestAttributeInvalidRules(t *testing.T) {
+	name := gosetta.NewAttrPassFactory[string](syntax.Spec(), "Name")
+	extra := gosetta.NewAttrPassFactory[uint32](syntax.Spec(), "Extra")
+	unsupported := gosetta.NewAttrPassFactory[[]string](syntax.Spec(), "Extra")
+	variable := extra.For[syntax.VarExpr]()
 	for _, tc := range []struct {
 		name, want string
 		pass       *gosetta.AttrSpec
 	}{
-		{"collision", "field collision", gosetta.NewAttrPass(syntax.Spec()).Attribute[string]("Name").Rule[syntax.VarExpr]().Use("test").EndRule()},
-		{"duplicate", "duplicate", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").Rule[syntax.VarExpr]().Use(uint32(1)).EndRule().Rule[syntax.VarExpr]().Use(uint32(2)).EndRule()},
-		{"uncovered child", "missing attribute", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").Rule[syntax.GroupExpr]().FromChild(syntax.GroupExpr.UseInner).EndRule()},
-		{"unknown variant", "not an upstream AST variant", gosetta.NewAttrPass(syntax.Spec()).Attribute[uint32]("Extra").Rule[syntax.CompileError]().Use(uint32(1)).EndRule()},
-		{"invalid attribute type", "unsupported attribute type", gosetta.NewAttrPass(syntax.Spec()).Attribute[[]string]("Extra").Rule[syntax.VarExpr]().Use([]string{"value"}).EndRule()},
+		{"collision", "field collision", name.Pass(name.For[syntax.VarExpr]().Use("test"))},
+		{"duplicate", "duplicate", extra.Pass(variable.Use(1), variable.Use(2))},
+		{"uncovered child", "missing attribute", extra.Pass(extra.For[syntax.GroupExpr]().FromChild(syntax.GroupExpr.UseInner))},
+		{"unknown variant", "not an upstream AST variant", extra.Pass(extra.For[syntax.CompileError]().Use(1))},
+		{"invalid attribute type", "unsupported attribute type", unsupported.Pass(unsupported.For[syntax.VarExpr]().Use([]string{"value"}))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := tc.pass.Generate(attrContext()); err == nil || !strings.Contains(err.Error(), tc.want) {

@@ -15,19 +15,19 @@ func Frontend() []gosetta.Stage {
 	spec := syntax.Spec()
 	return []gosetta.Stage{
 		{Name: "tokens", Package: "tokens", Builder: tokens.Spec()},
-		{Name: "syntax", Package: "syntax", Builder: spec.AST(), LeanEnums: true},
-		{Name: "syntax/parser", Package: "parser", Builder: spec.Parser("syntax"), DependsOn: []string{"tokens", "syntax"}},
+		{Name: "syntax", Package: "syntax", Builder: gosetta.NewSyntaxFactory().AST(spec), LeanEnums: true},
+		{Name: "syntax/parser", Package: "parser", Builder: gosetta.NewSyntaxFactory().Parser(spec, "syntax"), DependsOn: []string{"tokens", "syntax"}},
 		{Name: "ir", Package: "ir", Builder: ir.Spec(), LeanEnums: true},
 	}
 }
 
 func Run(stages []gosetta.Stage) {
-	composer := gosetta.NewComposer(".", "examples/stack_machine_compiler/internal")
+	composer := gosetta.NewComposerFactory().Composer(".", "examples/stack_machine_compiler/internal")
 	for _, stage := range stages {
 		if err := composer.Register(stage); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 	}
-	os.Exit(gosetta.RunCLI(composer, os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(composer.RunCLI(os.Args[1:], os.Stdout, os.Stderr))
 }

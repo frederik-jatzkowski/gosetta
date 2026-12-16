@@ -19,7 +19,7 @@ import (
 )
 
 func main() {
-	composer := gosetta.NewComposer(".", "examples/minicalc/internal")
+	composer := gosetta.NewComposerFactory().Composer(".", "examples/minicalc/internal")
 	const fixture = "tooling/testdata/irchain/"
 	stages := append([]gosetta.Stage{tokens.Stage()}, syntax.Stages()...)
 	stages = append(stages, []gosetta.Stage{
@@ -37,5 +37,5 @@ func main() {
 			panic(err)
 		}
 	}
-	os.Exit(gosetta.RunCLI(composer, os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(composer.RunCLI(os.Args[1:], os.Stdout, os.Stderr))
 }

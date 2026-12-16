@@ -9,9 +9,11 @@ import (
 )
 
 func Spec() *gosetta.AttrSpec {
-	table := bindings.Spec().Table("tooling/testdata/irchain/bindings")
-	return gosetta.NewAttrPass(first.Spec()).Attribute[bindings.Key]("Key").
-		Rule[first.Declare]().FromDeclaration(table).EndRule().
-		Rule[first.Reference]().FromReference(table, first.Reference.UseName).EndRule().
-		Rule[first.Program]().Compute(checkRebuilt).EndRule()
+	table := gosetta.NewDefPassFactory(first.Spec()).Table(bindings.Spec(), "tooling/testdata/irchain/bindings")
+	f := gosetta.NewAttrPassFactory[bindings.Key](first.Spec(), "Key")
+	return f.Pass(
+		f.For[first.Declare]().FromDeclaration(table),
+		f.For[first.Reference]().FromReference(table, first.Reference.UseName),
+		f.For[first.Program]().Compute(checkRebuilt),
+	)
 }

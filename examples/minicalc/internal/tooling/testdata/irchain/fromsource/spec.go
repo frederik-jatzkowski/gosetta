@@ -3,25 +3,44 @@
 package fromsource
 
 import (
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 func Spec() *gosetta.LowerSpec {
-	return gosetta.NewLowerPass[struct{}](syntax.Spec(), first.Spec()).
-		Rule[syntax.ProgramNode]().Build(first.MakeProgram).Sequence().
-		Child(syntax.ProgramNode.UseStatements).Child(syntax.ProgramNode.UseFinal).
-		EndSequence().EndBuild().EndRule().
-		Rule[syntax.EmptyStatements]().Sequence().EndSequence().EndRule().
-		Rule[syntax.MoreStatements]().Sequence().Child(syntax.MoreStatements.UseHead).
-		Child(syntax.MoreStatements.UseTail).EndSequence().EndRule().
-		Rule[syntax.LetStmt]().Sequence().Emit(emitDeclaration).EndSequence().EndRule().
-		Rule[syntax.IntLit]().Sequence().EndSequence().EndRule().
-		Rule[syntax.VarExpr]().Sequence().Emit(emitReference).EndSequence().EndRule().
-		Rule[syntax.AddExpr]().Sequence().Child(syntax.AddExpr.UseLeft).
-		Child(syntax.AddExpr.UseRight).EndSequence().EndRule().
-		Rule[syntax.MulExpr]().Sequence().Child(syntax.MulExpr.UseLeft).
-		Child(syntax.MulExpr.UseRight).EndSequence().EndRule().
-		Rule[syntax.GroupExpr]().Child(syntax.GroupExpr.UseInner).EndRule()
+	f := gosetta.NewLowerPassFactory[Context, CompileError](syntax.Spec(), first.Spec())
+	programNode := f.For[syntax.ProgramNode]()
+	emptyStatements := f.For[syntax.EmptyStatements]()
+	moreStatements := f.For[syntax.MoreStatements]()
+	letStmt := f.For[syntax.LetStmt]()
+	intLit := f.For[syntax.IntLit]()
+	varExpr := f.For[syntax.VarExpr]()
+	addExpr := f.For[syntax.AddExpr]()
+	mulExpr := f.For[syntax.MulExpr]()
+	groupExpr := f.For[syntax.GroupExpr]()
+	return f.Pass(
+		programNode.Build(first.MakeProgram, programNode.Sequence(
+			programNode.Child[lean.List[first.Entry]](syntax.ProgramNode.UseStatements),
+			programNode.Child[lean.List[first.Entry]](syntax.ProgramNode.UseFinal),
+		)),
+		emptyStatements.Sequence[first.Entry](),
+		moreStatements.Sequence(
+			moreStatements.Child[lean.List[first.Entry]](syntax.MoreStatements.UseHead),
+			moreStatements.Child[lean.List[first.Entry]](syntax.MoreStatements.UseTail),
+		),
+		letStmt.Sequence(letStmt.Emit(emitDeclaration)),
+		intLit.Sequence[first.Entry](),
+		varExpr.Sequence(varExpr.Emit(emitReference)),
+		addExpr.Sequence(
+			addExpr.Child[lean.List[first.Entry]](syntax.AddExpr.UseLeft),
+			addExpr.Child[lean.List[first.Entry]](syntax.AddExpr.UseRight),
+		),
+		mulExpr.Sequence(
+			mulExpr.Child[lean.List[first.Entry]](syntax.MulExpr.UseLeft),
+			mulExpr.Child[lean.List[first.Entry]](syntax.MulExpr.UseRight),
+		),
+		groupExpr.Child[lean.List[first.Entry]](syntax.GroupExpr.UseInner),
+	)
 }

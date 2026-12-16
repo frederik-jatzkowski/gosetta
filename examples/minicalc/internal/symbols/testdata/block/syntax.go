@@ -7,62 +7,79 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
-var (
-	program    = gosetta.NonTerminal("Program")
-	statements = gosetta.NonTerminal("Statements")
-	stmt       = gosetta.NonTerminal("Stmt")
-	hoisted    = gosetta.NonTerminal("Hoisted")
-	expr       = gosetta.NonTerminal("Expr")
-)
-
 // Spec declares MiniCalc's grammar and flat AST variants.
 func Spec() *gosetta.SyntaxSpec {
-	return gosetta.NewSyntaxSpec().
-		Start(program).
-		Production(program).
-		Child(statements, "Statements").
-		Child(expr, "Final").
-		As("ProgramNode").EndProduction().
-		Production(statements).
-		As("EmptyStatements").EndProduction().
-		Production(statements).
-		Child(stmt, "Head").
-		Child(statements, "Tail").
-		As("MoreStatements").EndProduction().
-		Production(statements).Term[tokens.SequenceToken]().Child(statements, "First").Term[tokens.BarToken]().Child(statements, "Second").As("SequenceStatements").EndProduction().
-		Production(statements).Term[tokens.OpenToken]().Child(hoisted, "Header").Child(statements, "Body").Term[tokens.CloseToken]().As("Block").EndProduction().
-		Production(statements).Term[tokens.IsolateOpenToken]().Child(statements, "Body").Term[tokens.IsolateCloseToken]().As("IsolatedBlock").EndProduction().
-		Production(stmt).
-		Term[tokens.LetToken]().
-		Payload[tokens.IdentToken]("Name").
-		Term[tokens.ColonToken]().
-		Payload[tokens.TypeIntToken]("TypeName").
-		Term[tokens.AssignToken]().
-		Child(expr, "Init").
-		Term[tokens.SemicolonToken]().
-		As("LetStmt").EndProduction().
-		Production(hoisted).Term[tokens.TypeIntToken]().Payload[tokens.IdentToken]("Name").Term[tokens.SemicolonToken]().As("HoistedStmt").EndProduction().
-		Production(expr).
-		Payload[tokens.IntToken]("Value").
-		As("IntLit").EndProduction().
-		Production(expr).
-		Payload[tokens.IdentToken]("Name").
-		As("VarExpr").EndProduction().
-		Production(expr).
-		Child(expr, "Left").
-		Term[tokens.PlusToken]().
-		Child(expr, "Right").
-		As("AddExpr").EndProduction().
-		Production(expr).
-		Child(expr, "Left").
-		Term[tokens.StarToken]().
-		Child(expr, "Right").
-		As("MulExpr").EndProduction().
-		Production(expr).
-		Term[tokens.LParenToken]().
-		Child(expr, "Inner").
-		Term[tokens.RParenToken]().
-		As("GroupExpr").EndProduction().
-		Left[tokens.PlusToken]().
-		Left[tokens.StarToken]()
+	f := gosetta.NewSyntaxFactory()
+	program := f.NonTerminal("Program")
+	statements := f.NonTerminal("Statements")
+	stmt := f.NonTerminal("Stmt")
+	hoisted := f.NonTerminal("Hoisted")
+	expr := f.NonTerminal("Expr")
+	return f.Spec(program, f.Productions(
+		f.Production(program, "ProgramNode",
+			f.Child(statements, "Statements"),
+			f.Child(expr, "Final"),
+		),
+		f.Production(statements, "EmptyStatements"),
+		f.Production(statements, "MoreStatements",
+			f.Child(stmt, "Head"),
+			f.Child(statements, "Tail"),
+		),
+		f.Production(statements, "SequenceStatements",
+			f.Term[tokens.SequenceToken](),
+			f.Child(statements, "First"),
+			f.Term[tokens.BarToken](),
+			f.Child(statements, "Second"),
+		),
+		f.Production(statements, "Block",
+			f.Term[tokens.OpenToken](),
+			f.Child(hoisted, "Header"),
+			f.Child(statements, "Body"),
+			f.Term[tokens.CloseToken](),
+		),
+		f.Production(statements, "IsolatedBlock",
+			f.Term[tokens.IsolateOpenToken](),
+			f.Child(statements, "Body"),
+			f.Term[tokens.IsolateCloseToken](),
+		),
+		f.Production(stmt, "LetStmt",
+			f.Term[tokens.LetToken](),
+			f.Payload[tokens.IdentToken]("Name"),
+			f.Term[tokens.ColonToken](),
+			f.Payload[tokens.TypeIntToken]("TypeName"),
+			f.Term[tokens.AssignToken](),
+			f.Child(expr, "Init"),
+			f.Term[tokens.SemicolonToken](),
+		),
+		f.Production(hoisted, "HoistedStmt",
+			f.Term[tokens.TypeIntToken](),
+			f.Payload[tokens.IdentToken]("Name"),
+			f.Term[tokens.SemicolonToken](),
+		),
+		f.Production(expr, "IntLit",
+			f.Payload[tokens.IntToken]("Value"),
+		),
+		f.Production(expr, "VarExpr",
+			f.Payload[tokens.IdentToken]("Name"),
+		),
+		f.Production(expr, "AddExpr",
+			f.Child(expr, "Left"),
+			f.Term[tokens.PlusToken](),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "MulExpr",
+			f.Child(expr, "Left"),
+			f.Term[tokens.StarToken](),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "GroupExpr",
+			f.Term[tokens.LParenToken](),
+			f.Child(expr, "Inner"),
+			f.Term[tokens.RParenToken](),
+		),
+	), f.Precedence(
+		f.Left(f.Term[tokens.PlusToken]()),
+		f.Left(f.Term[tokens.StarToken]()),
+	),
+	)
 }

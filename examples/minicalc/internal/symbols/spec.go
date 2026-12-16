@@ -9,8 +9,11 @@ import (
 
 // Spec defines program-scope declaration collection.
 func Spec() *gosetta.DefSpec {
-	return gosetta.NewDefPass(syntax.Spec()).
-		IndependentScope[syntax.ProgramNode]().
-		Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-		VisibleAfter[syntax.LetStmt]().EndDeclare()
+	f := gosetta.NewDefPassFactory(syntax.Spec())
+	return f.Pass(f.Declarations(
+		f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
+	), f.Scopes(
+		f.IndependentScope[syntax.ProgramNode](),
+	),
+	)
 }

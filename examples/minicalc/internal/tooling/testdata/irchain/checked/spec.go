@@ -8,6 +8,8 @@ import (
 )
 
 func Spec() *gosetta.ValidationSpec {
-	return gosetta.NewValidationPass(annotated.Spec()).
-		Rule[annotated.Reference]().Check(checkReference).EndRule()
+	f := gosetta.NewValidationPassFactory[CompileError](annotated.Spec())
+	return f.Pass(
+		f.Check(checkReference),
+	)
 }

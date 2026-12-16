@@ -10,16 +10,18 @@ import (
 
 // Spec attaches a resolved type to each expression.
 func Spec() *gosetta.AttrSpec {
-	return gosetta.NewAttrPass(syntax.Spec()).Attribute[types.Type]("InferredType").
-		Rule[syntax.IntLit]().Compute(inferIntLit).EndRule().
-		Rule[syntax.TrueLit]().Use(types.Bool).EndRule().
-		Rule[syntax.FalseLit]().Use(types.Bool).EndRule().
-		Rule[syntax.AddExpr]().Compute(inferAddExpr).EndRule().
-		Rule[syntax.SubExpr]().Compute(inferSubExpr).EndRule().
-		Rule[syntax.EqExpr]().Compute(inferEqExpr).EndRule().
-		Rule[syntax.LtExpr]().Compute(inferLtExpr).EndRule().
-		Rule[syntax.AndExpr]().Compute(inferAndExpr).EndRule().
-		Rule[syntax.NotExpr]().Compute(inferNotExpr).EndRule()
+	f := gosetta.NewAttrPassFactory[types.Type](syntax.Spec(), "InferredType")
+	return f.Pass(
+		f.For[syntax.IntLit]().ComputeResult(inferIntLit),
+		f.For[syntax.TrueLit]().Use(types.Bool),
+		f.For[syntax.FalseLit]().Use(types.Bool),
+		f.For[syntax.AddExpr]().ComputeResult(inferAddExpr),
+		f.For[syntax.SubExpr]().ComputeResult(inferSubExpr),
+		f.For[syntax.EqExpr]().ComputeResult(inferEqExpr),
+		f.For[syntax.LtExpr]().ComputeResult(inferLtExpr),
+		f.For[syntax.AndExpr]().ComputeResult(inferAndExpr),
+		f.For[syntax.NotExpr]().ComputeResult(inferNotExpr),
+	)
 }
 
 func Stage() gosetta.Stage {

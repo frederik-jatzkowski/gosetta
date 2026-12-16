@@ -11,10 +11,10 @@ import (
 )
 
 func main() {
-	composer := gosetta.NewComposer(".", "examples/stack_machine_compiler/internal")
+	composer := gosetta.NewComposerFactory().Composer(".", "examples/stack_machine_compiler/internal")
 	if err := composer.Register(gosetta.Stage{Name: "tokens", Package: "tokens", Builder: tokens.Spec()}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	os.Exit(gosetta.RunCLI(composer, os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(composer.RunCLI(os.Args[1:], os.Stdout, os.Stderr))
 }

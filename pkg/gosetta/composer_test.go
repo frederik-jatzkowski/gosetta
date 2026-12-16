@@ -20,7 +20,7 @@ func (build builderFunc) Generate(ctx gosetta.StageContext) ([]gosetta.SourceFil
 
 func TestComposerRunsThroughTarget(t *testing.T) {
 	root := testModule(t)
-	composer := gosetta.NewComposer(root, ".")
+	composer := gosetta.NewComposerFactory().Composer(root, ".")
 	var ran []string
 	for _, stage := range []struct {
 		name string
@@ -38,7 +38,7 @@ func TestComposerRunsThroughTarget(t *testing.T) {
 	}
 
 	var stderr bytes.Buffer
-	if code := gosetta.RunCLI(composer, []string{"-through", "parser"}, &bytes.Buffer{}, &stderr); code != 0 {
+	if code := composer.RunCLI([]string{"-through", "parser"}, &bytes.Buffer{}, &stderr); code != 0 {
 		t.Fatalf("run CLI: exit %d: %s", code, &stderr)
 	}
 	want := []string{"tokens", "syntax", "parser"}
@@ -70,7 +70,7 @@ func TestComposerRejectsInvalidGraphBeforeGeneration(t *testing.T) {
 		{name: "unknown target", through: "missing", want: `unknown stage "missing"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			composer := gosetta.NewComposer(testModule(t), ".")
+			composer := gosetta.NewComposerFactory().Composer(testModule(t), ".")
 			build := builderFunc(func(gosetta.StageContext) ([]gosetta.SourceFile, error) {
 				t.Fatal("builder ran before graph validation")
 				return nil, nil
@@ -88,7 +88,7 @@ func TestComposerRejectsInvalidGraphBeforeGeneration(t *testing.T) {
 
 func TestComposerKeepsEarlierOutputsAfterFailure(t *testing.T) {
 	root := testModule(t)
-	composer := gosetta.NewComposer(root, ".")
+	composer := gosetta.NewComposerFactory().Composer(root, ".")
 	register(t, composer, "upstream", nil, builderFunc(func(gosetta.StageContext) ([]gosetta.SourceFile, error) {
 		return valueFiles(), nil
 	}))
@@ -128,8 +128,9 @@ func TestComposerKeepsEarlierOutputsAfterFailure(t *testing.T) {
 
 func TestComposerReplacesCompleteOutputSet(t *testing.T) {
 	root := testModule(t)
-	composer := gosetta.NewComposer(root, ".")
-	spec := gosetta.NewTokenSpec().Symbol("Plus", "+")
+	composer := gosetta.NewComposerFactory().Composer(root, ".")
+	lex := gosetta.NewTokenFactory()
+	spec := lex.Spec(lex.Symbol("Plus", "+"))
 	register(t, composer, "tokens", nil, spec)
 	tokens := filepath.Join(root, "tokens")
 	if err := os.Mkdir(tokens, 0755); err != nil {
@@ -159,7 +160,7 @@ func TestComposerReplacesCompleteOutputSet(t *testing.T) {
 }
 
 func TestComposerReportsBuilderFailure(t *testing.T) {
-	composer := gosetta.NewComposer(testModule(t), ".")
+	composer := gosetta.NewComposerFactory().Composer(testModule(t), ".")
 	unavailable := errors.New("builder unavailable")
 	register(t, composer, "tokens", nil, builderFunc(func(gosetta.StageContext) ([]gosetta.SourceFile, error) {
 		return nil, unavailable
@@ -171,7 +172,7 @@ func TestComposerReportsBuilderFailure(t *testing.T) {
 
 func TestComposerValidatesRegistration(t *testing.T) {
 	build := builderFunc(func(gosetta.StageContext) ([]gosetta.SourceFile, error) { return valueFiles(), nil })
-	composer := gosetta.NewComposer(testModule(t), ".")
+	composer := gosetta.NewComposerFactory().Composer(testModule(t), ".")
 	register(t, composer, "tokens", nil, build)
 	for _, stage := range []gosetta.Stage{
 		{Name: "tokens", Package: "sample", Builder: build},
@@ -199,15 +200,15 @@ func (MarkerToken) Kind() int { return 8 }
 
 func TestComposerDerivesParserImport(t *testing.T) {
 	root := testModule(t)
-	composer := gosetta.NewComposer(root, "compiler/internal")
-	program := gosetta.NonTerminal("Program")
-	spec := gosetta.NewSyntaxSpec().Start(program).Production(program).
-		Term[MarkerToken]().
-		Payload[FixtureToken]("Value").
-		As("ProgramNode").EndProduction()
+	composer := gosetta.NewComposerFactory().Composer(root, "compiler/internal")
+	syntax := gosetta.NewSyntaxFactory()
+	program := syntax.NonTerminal("Program")
+	spec := syntax.Spec(program, syntax.Productions(
+		syntax.Production(program, "ProgramNode", syntax.Term[MarkerToken](), syntax.Payload[FixtureToken]("Value")),
+	))
 	for _, stage := range []gosetta.Stage{
-		{Name: "syntax", Package: "syntax", Builder: spec.AST()},
-		{Name: "syntax/parser", Package: "parser", Builder: spec.Parser("syntax"), DependsOn: []string{"syntax"}},
+		{Name: "syntax", Package: "syntax", Builder: syntax.AST(spec)},
+		{Name: "syntax/parser", Package: "parser", Builder: syntax.Parser(spec, "syntax"), DependsOn: []string{"syntax"}},
 	} {
 		if err := composer.Register(stage); err != nil {
 			t.Fatal(err)
@@ -232,25 +233,24 @@ func TestComposerDerivesParserImport(t *testing.T) {
 }
 
 func TestSyntaxSpecRejectsInvalidRules(t *testing.T) {
-	program := gosetta.NonTerminal("Program")
-	missing := gosetta.NonTerminal("Missing")
-	rule := func(spec *gosetta.SyntaxSpec) *gosetta.SyntaxSpec {
-		return spec.Production(program).Term[MarkerToken]().As("ProgramNode").EndProduction()
-	}
+	syntax := gosetta.NewSyntaxFactory()
+	program := syntax.NonTerminal("Program")
+	missing := syntax.NonTerminal("Missing")
+	rule := syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Term[MarkerToken]()))
 	ctx := gosetta.StageContext{StageLocation: gosetta.StageLocation{Package: "syntax", ImportPath: "example.test/syntax"}}
 	for _, test := range []struct {
 		name string
 		spec *gosetta.SyntaxSpec
 		want string
 	}{
-		{"missing start", rule(gosetta.NewSyntaxSpec()), "must be an AST sort"},
-		{"undefined nonterminal", gosetta.NewSyntaxSpec().Start(program).Production(program).Term[MarkerToken]().NonTerm(missing).As("ProgramNode").EndProduction(), "undefined nonterminal"},
-		{"payload-free token", gosetta.NewSyntaxSpec().Start(program).Production(program).Payload[MarkerToken]("Value").As("ProgramNode").EndProduction(), "exactly one exported"},
-		{"duplicate binding", gosetta.NewSyntaxSpec().Start(program).Production(program).Payload[FixtureToken]("Value").Payload[FixtureToken]("Value").As("ProgramNode").EndProduction(), "duplicate field"},
-		{"unused precedence", rule(gosetta.NewSyntaxSpec().Start(program)).Left[FixtureToken](), "absent from the grammar"},
+		{"missing start", syntax.Spec(gosetta.NonTerminalSymbol{}, rule), "must be an AST sort"},
+		{"undefined nonterminal", syntax.Spec(program, syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Term[MarkerToken](), syntax.NonTerm(missing)))), "undefined nonterminal"},
+		{"payload-free token", syntax.Spec(program, syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Payload[MarkerToken]("Value")))), "exactly one exported"},
+		{"duplicate binding", syntax.Spec(program, syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Payload[FixtureToken]("Value"), syntax.Payload[FixtureToken]("Value")))), "duplicate field"},
+		{"unused precedence", syntax.Spec(program, rule, syntax.Precedence(syntax.Left(syntax.Term[FixtureToken]()))), "absent from the grammar"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := test.spec.AST().Generate(ctx)
+			_, err := syntax.AST(test.spec).Generate(ctx)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}

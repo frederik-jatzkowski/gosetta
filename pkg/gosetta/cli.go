@@ -9,7 +9,7 @@ import (
 
 // RunCLI runs a generator's composed stages. Args exclude the executable name.
 // The exit code is 1 for generation errors and 2 for invalid arguments.
-func RunCLI(composer *Composer, args []string, stdout, stderr io.Writer) int {
+func (composer *Composer) RunCLI(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("generation", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	through := flags.String("through", "", "generate up to and including this stage")

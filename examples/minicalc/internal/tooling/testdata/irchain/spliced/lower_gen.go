@@ -13,20 +13,19 @@ type CompileError struct {
 	Message string
 }
 
-type EmptyContext struct{}
-
-func prependProgram(value dep3.Entry, acc lean.List[dep3.Entry]) lean.List[dep3.Entry] {
+func prependLowered0(value dep3.Entry, acc lean.List[dep3.Entry]) lean.List[dep3.Entry] {
 	return lean.Cons(value, acc)
 }
-func lowerProgram(input ast.Program, context EmptyContext) lean.Result[dep3.Program, CompileError] {
+func lowerProgram(input ast.Program, context Context) lean.Result[dep3.Program, CompileError] {
 	node := input
 	step1 := lean.FoldListUntil(node.Entries, lowerProgramList0State{Values: lean.List[dep3.Entry]{}, Context: context, Failure: lean.None[CompileError]()}, lowerProgramList0Step).State
 	if step1.Failure.IsSome() {
 		return lean.Err[dep3.Program](step1.Failure.UnwrapOr(CompileError{Stage: "spliced", Message: "missing lowering failure"}))
 	}
-	return lean.Ok[dep3.Program, CompileError](makeProgram(lean.FoldList(step1.Values, lean.List[dep3.Entry]{}, prependProgram)))
+	step2 := makeProgram(lean.FoldList(step1.Values, lean.List[dep3.Entry]{}, prependLowered0))
+	return lean.Ok[dep3.Program, CompileError](step2)
 }
-func lowerEntry(input ast.Entry, seed lean.List[dep3.Entry], context EmptyContext) lean.Result[lean.List[dep3.Entry], CompileError] {
+func lowerEntry(input ast.Entry, seed lean.List[dep3.Entry], context Context) lean.Result[lean.List[dep3.Entry], CompileError] {
 	switch node := input.Case().(type) {
 	case ast.Declare:
 		step0 := emitDeclaration(context, node)
@@ -56,7 +55,7 @@ func lowerEntry(input ast.Entry, seed lean.List[dep3.Entry], context EmptyContex
 
 type lowerProgramList0State struct {
 	Values  lean.List[dep3.Entry]
-	Context EmptyContext
+	Context Context
 	Failure lean.Option[CompileError]
 }
 
@@ -70,6 +69,6 @@ func lowerProgramList0Step(value ast.Entry, acc lowerProgramList0State) lean.Fol
 }
 
 //golean:export
-func Run(program ast.Program) lean.Result[dep3.Program, CompileError] {
-	return lowerProgram(program, EmptyContext{})
+func Run(program ast.Program, context Context) lean.Result[dep3.Program, CompileError] {
+	return lowerProgram(program, context)
 }

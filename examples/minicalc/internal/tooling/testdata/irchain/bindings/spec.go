@@ -8,7 +8,11 @@ import (
 )
 
 func Spec() *gosetta.DefSpec {
-	return gosetta.NewDefPass(first.Spec()).
-		IndependentScope[first.Program]().
-		Declare[first.Declare](first.Declare.UseName).VisibleAfter[first.Declare]().EndDeclare()
+	f := gosetta.NewDefPassFactory(first.Spec())
+	return f.Pass(f.Declarations(
+		f.Declare(first.Declare.UseName, f.VisibleAfter[first.Declare]()),
+	), f.Scopes(
+		f.IndependentScope[first.Program](),
+	),
+	)
 }

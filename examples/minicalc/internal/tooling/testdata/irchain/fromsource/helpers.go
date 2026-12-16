@@ -7,10 +7,12 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first"
 )
 
-func emitDeclaration(_ EmptyContext, node syntax.LetStmt) lean.Result[first.Entry, CompileError] {
+type Context struct{}
+
+func emitDeclaration(_ Context, node syntax.LetStmt) lean.Result[first.Entry, CompileError] {
 	return lean.Ok[first.Entry, CompileError](first.MakeDeclare(node.Name))
 }
 
-func emitReference(_ EmptyContext, node syntax.VarExpr) lean.Result[first.Entry, CompileError] {
+func emitReference(_ Context, node syntax.VarExpr) lean.Result[first.Entry, CompileError] {
 	return lean.Ok[first.Entry, CompileError](first.MakeReference(node.Name))
 }

@@ -10,9 +10,8 @@ import (
 
 // Spec describes the declared pass.
 func Spec() *gosetta.AttrSpec {
-	return gosetta.NewAttrPass(resolved.Spec()).
-		Attribute[types.Type]("DeclaredType").
-		Rule[resolved.LetStmt]().
-		Compute(inferDeclaredType).
-		IndexBy(resolved.LetStmt.UseDefKey).EndRule()
+	f := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType")
+	return f.Pass(
+		f.For[resolved.LetStmt]().ComputeResult(inferDeclaredType).IndexBy(resolved.LetStmt.UseDefKey),
+	)
 }

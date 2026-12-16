@@ -8,7 +8,6 @@ import (
 
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling"
-	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 func main() {
@@ -19,5 +18,5 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	os.Exit(gosetta.RunCLI(composer, os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(composer.RunCLI(os.Args[1:], os.Stdout, os.Stderr))
 }

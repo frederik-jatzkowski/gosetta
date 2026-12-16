@@ -15,19 +15,21 @@ Each spec below comes from the working example.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-	return gosetta.NewTokenSpec().
-		Symbol("Add", "add").
-		Symbol("Sub", "sub").
-		Symbol("Eq", "eq").
-		Symbol("Lt", "lt").
-		Symbol("And", "and").
-		Symbol("Not", "not").
-		Symbol("True", "true").
-		Symbol("False", "false").
-		Pattern("LeadingZero", "0[0-9]+").EndPattern().
-		Pattern("Int", "[0-9]+").Int64("Value").EndPattern().
-		Pattern("InvalidWord", "[!-~]+").EndPattern().
-		Skip("Whitespace", `[ \t\r\n]+`)
+	f := gosetta.NewTokenFactory()
+	return f.Spec(
+		f.Symbol("Add", "add"),
+		f.Symbol("Sub", "sub"),
+		f.Symbol("Eq", "eq"),
+		f.Symbol("Lt", "lt"),
+		f.Symbol("And", "and"),
+		f.Symbol("Not", "not"),
+		f.Symbol("True", "true"),
+		f.Symbol("False", "false"),
+		f.Pattern("LeadingZero", "0[0-9]+"),
+		f.Pattern("Int", "[0-9]+", f.Int64("Value")),
+		f.Pattern("InvalidWord", "[!-~]+"),
+		f.Skip("Whitespace", `[ \t\r\n]+`),
+	)
 }
 ~~~
 
@@ -41,19 +43,53 @@ the type pass to check.
 
 ~~~go
 func Spec() *gosetta.SyntaxSpec {
-	program := gosetta.NonTerminal("Program")
-	expr := gosetta.NonTerminal("Expr")
-	return gosetta.NewSyntaxSpec().Start(program).
-		Production(program).Child(expr, "Expression").As("ProgramNode").EndProduction().
-		Production(expr).Payload[tokens.IntToken]("Value").As("IntLit").EndProduction().
-		Production(expr).Term[tokens.TrueToken]().As("TrueLit").EndProduction().
-		Production(expr).Term[tokens.FalseToken]().As("FalseLit").EndProduction().
-		Production(expr).Term[tokens.AddToken]().Child(expr, "Left").Child(expr, "Right").As("AddExpr").EndProduction().
-		Production(expr).Term[tokens.SubToken]().Child(expr, "Left").Child(expr, "Right").As("SubExpr").EndProduction().
-		Production(expr).Term[tokens.EqToken]().Child(expr, "Left").Child(expr, "Right").As("EqExpr").EndProduction().
-		Production(expr).Term[tokens.LtToken]().Child(expr, "Left").Child(expr, "Right").As("LtExpr").EndProduction().
-		Production(expr).Term[tokens.AndToken]().Child(expr, "Left").Child(expr, "Right").As("AndExpr").EndProduction().
-		Production(expr).Term[tokens.NotToken]().Child(expr, "Operand").As("NotExpr").EndProduction()
+	f := gosetta.NewSyntaxFactory()
+	program := f.NonTerminal("Program")
+	expr := f.NonTerminal("Expr")
+	return f.Spec(program, f.Productions(
+		f.Production(program, "ProgramNode",
+			f.Child(expr, "Expression"),
+		),
+		f.Production(expr, "IntLit",
+			f.Payload[tokens.IntToken]("Value"),
+		),
+		f.Production(expr, "TrueLit",
+			f.Term[tokens.TrueToken](),
+		),
+		f.Production(expr, "FalseLit",
+			f.Term[tokens.FalseToken](),
+		),
+		f.Production(expr, "AddExpr",
+			f.Term[tokens.AddToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "SubExpr",
+			f.Term[tokens.SubToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "EqExpr",
+			f.Term[tokens.EqToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "LtExpr",
+			f.Term[tokens.LtToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "AndExpr",
+			f.Term[tokens.AndToken](),
+			f.Child(expr, "Left"),
+			f.Child(expr, "Right"),
+		),
+		f.Production(expr, "NotExpr",
+			f.Term[tokens.NotToken](),
+			f.Child(expr, "Operand"),
+		),
+	),
+	)
 }
 ~~~
 
@@ -80,16 +116,18 @@ The integer rule checks the literal's range. Operator helpers read the types fro
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	return gosetta.NewAttrPass(syntax.Spec()).Attribute[types.Type]("InferredType").
-		Rule[syntax.IntLit]().Compute(inferIntLit).EndRule().
-		Rule[syntax.TrueLit]().Use(types.Bool).EndRule().
-		Rule[syntax.FalseLit]().Use(types.Bool).EndRule().
-		Rule[syntax.AddExpr]().Compute(inferAddExpr).EndRule().
-		Rule[syntax.SubExpr]().Compute(inferSubExpr).EndRule().
-		Rule[syntax.EqExpr]().Compute(inferEqExpr).EndRule().
-		Rule[syntax.LtExpr]().Compute(inferLtExpr).EndRule().
-		Rule[syntax.AndExpr]().Compute(inferAndExpr).EndRule().
-		Rule[syntax.NotExpr]().Compute(inferNotExpr).EndRule()
+	f := gosetta.NewAttrPassFactory[types.Type](syntax.Spec(), "InferredType")
+	return f.Pass(
+		f.For[syntax.IntLit]().ComputeResult(inferIntLit),
+		f.For[syntax.TrueLit]().Use(types.Bool),
+		f.For[syntax.FalseLit]().Use(types.Bool),
+		f.For[syntax.AddExpr]().ComputeResult(inferAddExpr),
+		f.For[syntax.SubExpr]().ComputeResult(inferSubExpr),
+		f.For[syntax.EqExpr]().ComputeResult(inferEqExpr),
+		f.For[syntax.LtExpr]().ComputeResult(inferLtExpr),
+		f.For[syntax.AndExpr]().ComputeResult(inferAndExpr),
+		f.For[syntax.NotExpr]().ComputeResult(inferNotExpr),
+	)
 }
 
 func Stage() gosetta.Stage {
@@ -112,21 +150,23 @@ For `add true 1`, both children get types and the parent reports
 
 ~~~go
 func Spec() *gosetta.IRSpec {
-	program := gosetta.IRSort("Program")
-	op := gosetta.IRSort("Op")
-	return gosetta.NewIRSpec().Root(program).
-		Record(program).ListField("Ops", op).EndRecord().
-		Enum(op).
-		Variant("PushU8").Field[uint8]("Value").EndVariant().
-		Variant("PushBool").Field[bool]("Value").EndVariant().
-		Variant("Add").EndVariant().
-		Variant("Sub").EndVariant().
-		Variant("Eq").EndVariant().
-		Variant("Lt").EndVariant().
-		Variant("And").EndVariant().
-		Variant("Not").EndVariant().
-		Variant("Halt").EndVariant().
-		EndEnum()
+	f := gosetta.NewIRFactory()
+	program := f.Sort("Program")
+	op := f.Sort("Op")
+	return f.Spec(program,
+		f.Record(program, f.ListField("Ops", op)),
+		f.Enum(op,
+			f.Variant("PushU8", f.Field[uint8]("Value")),
+			f.Variant("PushBool", f.Field[bool]("Value")),
+			f.Variant("Add"),
+			f.Variant("Sub"),
+			f.Variant("Eq"),
+			f.Variant("Lt"),
+			f.Variant("And"),
+			f.Variant("Not"),
+			f.Variant("Halt"),
+		),
+	)
 }
 ~~~
 
@@ -137,17 +177,56 @@ program carries a list of these typed instructions.
 
 ~~~go
 func Spec() *gosetta.LowerSpec {
-	return gosetta.NewLowerPass[struct{}](typed.Spec(), ir.Spec()).
-		Rule[typed.ProgramNode]().Build(ir.MakeProgram).Sequence().Child(typed.ProgramNode.UseExpression).Emit(emitHalt).EndSequence().EndBuild().EndRule().
-		Rule[typed.IntLit]().Sequence().Emit(emitU8).EndSequence().EndRule().
-		Rule[typed.TrueLit]().Sequence().Emit(emitTrue).EndSequence().EndRule().
-		Rule[typed.FalseLit]().Sequence().Emit(emitFalse).EndSequence().EndRule().
-		Rule[typed.AddExpr]().Sequence().Child(typed.AddExpr.UseRight).Child(typed.AddExpr.UseLeft).Emit(emitAdd).EndSequence().EndRule().
-		Rule[typed.SubExpr]().Sequence().Child(typed.SubExpr.UseRight).Child(typed.SubExpr.UseLeft).Emit(emitSub).EndSequence().EndRule().
-		Rule[typed.EqExpr]().Sequence().Child(typed.EqExpr.UseRight).Child(typed.EqExpr.UseLeft).Emit(emitEq).EndSequence().EndRule().
-		Rule[typed.LtExpr]().Sequence().Child(typed.LtExpr.UseRight).Child(typed.LtExpr.UseLeft).Emit(emitLt).EndSequence().EndRule().
-		Rule[typed.AndExpr]().Sequence().Child(typed.AndExpr.UseRight).Child(typed.AndExpr.UseLeft).Emit(emitAnd).EndSequence().EndRule().
-		Rule[typed.NotExpr]().Sequence().Child(typed.NotExpr.UseOperand).Emit(emitNot).EndSequence().EndRule()
+	f := gosetta.NewLowerPassFactory[Context, CompileError](typed.Spec(), ir.Spec())
+	programNode := f.For[typed.ProgramNode]()
+	intLit := f.For[typed.IntLit]()
+	trueLit := f.For[typed.TrueLit]()
+	falseLit := f.For[typed.FalseLit]()
+	addExpr := f.For[typed.AddExpr]()
+	subExpr := f.For[typed.SubExpr]()
+	eqExpr := f.For[typed.EqExpr]()
+	ltExpr := f.For[typed.LtExpr]()
+	andExpr := f.For[typed.AndExpr]()
+	notExpr := f.For[typed.NotExpr]()
+	return f.Pass(
+		programNode.Build(ir.MakeProgram, programNode.Sequence(
+			programNode.Child[lean.List[ir.Op]](typed.ProgramNode.UseExpression),
+			programNode.Emit(emitHalt),
+		)),
+		intLit.Sequence(intLit.Emit(emitU8)),
+		trueLit.Sequence(trueLit.Emit(emitTrue)),
+		falseLit.Sequence(falseLit.Emit(emitFalse)),
+		addExpr.Sequence(
+			addExpr.Child[lean.List[ir.Op]](typed.AddExpr.UseRight),
+			addExpr.Child[lean.List[ir.Op]](typed.AddExpr.UseLeft),
+			addExpr.Emit(emitAdd),
+		),
+		subExpr.Sequence(
+			subExpr.Child[lean.List[ir.Op]](typed.SubExpr.UseRight),
+			subExpr.Child[lean.List[ir.Op]](typed.SubExpr.UseLeft),
+			subExpr.Emit(emitSub),
+		),
+		eqExpr.Sequence(
+			eqExpr.Child[lean.List[ir.Op]](typed.EqExpr.UseRight),
+			eqExpr.Child[lean.List[ir.Op]](typed.EqExpr.UseLeft),
+			eqExpr.Emit(emitEq),
+		),
+		ltExpr.Sequence(
+			ltExpr.Child[lean.List[ir.Op]](typed.LtExpr.UseRight),
+			ltExpr.Child[lean.List[ir.Op]](typed.LtExpr.UseLeft),
+			ltExpr.Emit(emitLt),
+		),
+		andExpr.Sequence(
+			andExpr.Child[lean.List[ir.Op]](typed.AndExpr.UseRight),
+			andExpr.Child[lean.List[ir.Op]](typed.AndExpr.UseLeft),
+			andExpr.Emit(emitAnd),
+		),
+		notExpr.Sequence(notExpr.Child[lean.List[ir.Op]](typed.NotExpr.UseOperand), notExpr.Emit(emitNot)),
+	)
+}
+
+func Stage() gosetta.Stage {
+	return gosetta.Stage{Name: "lowered", Package: "lowered", Builder: Spec(), DependsOn: []string{"typed", "ir", "syntax"}}
 }
 
 func Stage() gosetta.Stage {

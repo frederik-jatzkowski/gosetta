@@ -1,6 +1,7 @@
 package gosetta
 
 import (
+	"fmt"
 	"github.com/frederik-jatzkowski/gosetta/internal/application/emit"
 	"github.com/frederik-jatzkowski/gosetta/internal/domain/lexgen/value"
 )
@@ -8,58 +9,60 @@ import (
 // TokenSpec builds the lexer for a Go package.
 type TokenSpec struct {
 	rules []lexgenvalue.Rule
+	err   error
 }
 
-// NewTokenSpec starts a lexer specification.
-func NewTokenSpec() *TokenSpec {
-	return &TokenSpec{}
-}
+type tokenFactory struct{}
 
-type PatternRule struct {
-	spec *TokenSpec
+type tokenPayload struct{ field, kind string }
+
+type tokenRule struct {
 	rule lexgenvalue.Rule
+	err  error
 }
 
-type PatternEnd struct{ pattern PatternRule }
+// NewTokenFactory creates a factory for ordered lexer specifications.
+func NewTokenFactory() tokenFactory { return tokenFactory{} }
 
-// Pattern opens a named token pattern.
-func (s *TokenSpec) Pattern(name, pattern string) PatternRule {
-	return PatternRule{s, lexgenvalue.Rule{Name: name, Pattern: pattern}}
+func (tokenFactory) Spec(rules ...tokenRule) *TokenSpec {
+	spec := &TokenSpec{}
+	for _, rule := range rules {
+		if spec.err == nil {
+			spec.err = rule.err
+		}
+		spec.rules = append(spec.rules, rule.rule)
+	}
+	return spec
 }
 
-func (p PatternRule) EndPattern() *TokenSpec {
-	p.spec.rules = append(p.spec.rules, p.rule)
-	return p.spec
+func (tokenFactory) Pattern(name, pattern string, payload ...tokenPayload) tokenRule {
+	rule := tokenRule{rule: lexgenvalue.Rule{Name: name, Pattern: pattern}}
+	switch len(payload) {
+	case 0:
+	case 1:
+		rule.rule.Field, rule.rule.FieldType = payload[0].field, payload[0].kind
+	default:
+		rule.err = fmt.Errorf("token pattern %s accepts at most one payload", name)
+	}
+	return rule
 }
 
-func (p PatternEnd) EndPattern() *TokenSpec { return p.pattern.EndPattern() }
-
-// Symbol adds a token that matches an exact string.
-func (s *TokenSpec) Symbol(name, literal string) *TokenSpec {
-	s.rules = append(s.rules, lexgenvalue.Rule{Name: name, Pattern: literal, Literal: true})
-	return s
+func (tokenFactory) Symbol(name, literal string) tokenRule {
+	return tokenRule{rule: lexgenvalue.Rule{Name: name, Pattern: literal, Literal: true}}
 }
 
-// Skip adds a pattern that consumes input without emitting a token.
-func (s *TokenSpec) Skip(name, pattern string) *TokenSpec {
-	s.rules = append(s.rules, lexgenvalue.Rule{Name: name, Pattern: pattern, Skip: true})
-	return s
+func (tokenFactory) Skip(name, pattern string) tokenRule {
+	return tokenRule{rule: lexgenvalue.Rule{Name: name, Pattern: pattern, Skip: true}}
 }
 
-// String binds the matched text.
-func (p PatternRule) String(field string) PatternEnd {
-	p.rule.Field, p.rule.FieldType = field, "string"
-	return PatternEnd{p}
-}
-
-// Int64 binds the matched base-ten integer.
-func (p PatternRule) Int64(field string) PatternEnd {
-	p.rule.Field, p.rule.FieldType = field, "int64"
-	return PatternEnd{p}
-}
+func (tokenFactory) String(field string) tokenPayload { return tokenPayload{field, "string"} }
+func (tokenFactory) Int64(field string) tokenPayload  { return tokenPayload{field, "int64"} }
 
 // Generate renders tokens_gen.go for a composer stage.
 func (s *TokenSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
 	source, err := emit.NewApp().EmitTokens(ctx.Package, s.rules)
 	if err != nil {
 		return nil, err

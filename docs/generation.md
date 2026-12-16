@@ -17,17 +17,18 @@ import (
 )
 
 func main() {
-    composer := gosetta.NewComposer(".", "internal")
+    composer := gosetta.NewComposerFactory().Composer(".", "internal")
+    tokens := gosetta.NewTokenFactory()
     err := composer.Register(gosetta.Stage{
         Name:    "tokens",
         Package: "tokens",
-        Builder: gosetta.NewTokenSpec().Symbol("Plus", "+"),
+        Builder: tokens.Spec(tokens.Symbol("Plus", "+")),
     })
     if err != nil {
         fmt.Fprintln(os.Stderr, err)
         os.Exit(1)
     }
-    os.Exit(gosetta.RunCLI(composer, os.Args[1:], os.Stdout, os.Stderr))
+    os.Exit(composer.RunCLI(os.Args[1:], os.Stdout, os.Stderr))
 }
 ~~~
 
@@ -54,10 +55,11 @@ Definition, attribute, and validation stages can use that IR schema as their
 source too.
 
 ```go
+lower := gosetta.NewLowerPassFactory[Context, CompileError](clight.Spec(), cminor.Spec())
 gosetta.Stage{
     Name:      "clight2cminor",
     Package:   "clight2cminor",
-    Builder:   gosetta.NewLowerPass[Context](clight.Spec(), cminor.Spec()),
+    Builder:   lower.Pass(rules...),
     DependsOn: []string{"clight", "cminor"},
 }
 ```

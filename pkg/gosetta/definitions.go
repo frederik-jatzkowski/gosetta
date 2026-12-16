@@ -20,9 +20,47 @@ type declaration struct {
 	after    bool
 }
 
-// NewDefPass derives a definition traversal from an upstream grammar.
-func NewDefPass(upstream treeSpec) *DefSpec {
-	return &DefSpec{upstream: upstream, scopes: make(map[reflect.Type]bool), rules: make(map[reflect.Type]declaration)}
+type defFactory struct{ upstream treeSpec }
+type declarationsBlock struct{ rules []definitionRule }
+type scopesBlock struct{ rules []definitionScope }
+type definitionScope struct {
+	node        reflect.Type
+	independent bool
+}
+type visibilityBoundary struct {
+	anchor reflect.Type
+	after  bool
+}
+type definitionRule struct {
+	node  reflect.Type
+	value declaration
+	err   error
+}
+
+// NewDefPassFactory creates a factory for collecting definitions from a tree.
+func NewDefPassFactory(upstream treeSpec) defFactory { return defFactory{upstream} }
+
+func (f defFactory) Pass(declarations declarationsBlock, scopes ...scopesBlock) *DefSpec {
+	spec := &DefSpec{upstream: f.upstream, scopes: make(map[reflect.Type]bool), rules: make(map[reflect.Type]declaration)}
+	if len(scopes) > 1 {
+		spec.fail(fmt.Errorf("definitions accept at most one scopes block"))
+	}
+	if len(scopes) == 1 {
+		for _, scope := range scopes[0].rules {
+			if _, exists := spec.scopes[scope.node]; exists {
+				spec.fail(fmt.Errorf("duplicate scope rule for %s", scope.node))
+			}
+			spec.scopes[scope.node] = scope.independent
+		}
+	}
+	for _, rule := range declarations.rules {
+		spec.fail(rule.err)
+		if _, exists := spec.rules[rule.node]; exists {
+			spec.fail(fmt.Errorf("duplicate declaration rule for %s", rule.node))
+		}
+		spec.rules[rule.node] = rule.value
+	}
+	return spec
 }
 
 func (p *DefSpec) fail(err error) {
@@ -30,75 +68,35 @@ func (p *DefSpec) fail(err error) {
 		p.err = err
 	}
 }
-
-// IndependentScope starts a scope without a parent binding frame.
-func (p *DefSpec) IndependentScope[T any]() *DefSpec { return p.scope(reflect.TypeFor[T](), true) }
-
-// ShadowingScope starts a scope whose parent remains visible.
-func (p *DefSpec) ShadowingScope[T any]() *DefSpec { return p.scope(reflect.TypeFor[T](), false) }
-
-func (p *DefSpec) scope(typ reflect.Type, independent bool) *DefSpec {
-	if _, exists := p.scopes[typ]; exists {
-		p.fail(fmt.Errorf("duplicate scope rule for %s", typ))
-	}
-	p.scopes[typ] = independent
-	return p
+func (defFactory) Declarations(rules ...definitionRule) declarationsBlock {
+	return declarationsBlock{rules}
 }
-
-// DeclarationRule awaits a visibility boundary for one declaration variant.
-type DeclarationRule struct {
-	pass     *DefSpec
-	node     reflect.Type
-	accessor string
-	err      error
+func (defFactory) Scopes(rules ...definitionScope) scopesBlock { return scopesBlock{rules} }
+func (defFactory) IndependentScope[T any]() definitionScope {
+	return definitionScope{reflect.TypeFor[T](), true}
 }
-
-// Declare selects a generated string accessor on the declaration payload.
-func (p *DefSpec) Declare[T any](name func(T) string) DeclarationRule {
+func (defFactory) ShadowingScope[T any]() definitionScope {
+	return definitionScope{reflect.TypeFor[T](), false}
+}
+func (defFactory) Declare[T any](name func(T) string, visibility visibilityBoundary) definitionRule {
 	node := reflect.TypeFor[T]()
-	rule := DeclarationRule{pass: p, node: node}
 	pointer := reflect.ValueOf(name).Pointer()
 	for i := 0; i < node.NumMethod(); i++ {
 		method := node.Method(i)
 		if pointer != 0 && method.Func.Pointer() == pointer {
-			rule.accessor = method.Name
-			return rule
+			return definitionRule{node: node, value: declaration{accessor: method.Name, anchor: visibility.anchor, after: visibility.after}}
 		}
 	}
-	rule.err = fmt.Errorf("declaration for %s requires a generated string field accessor", node)
-	return rule
+	return definitionRule{node: node, err: fmt.Errorf("declaration for %s requires a generated string field accessor", node)}
 }
-
-// VisibleAfter activates the binding on exit from the nearest matching anchor.
-func (r DeclarationRule) VisibleAfter[T any]() DeclarationEnd {
-	return DeclarationEnd{r, reflect.TypeFor[T](), true}
+func (defFactory) VisibleAfter[T any]() visibilityBoundary {
+	return visibilityBoundary{reflect.TypeFor[T](), true}
 }
-
-// VisibleIn activates the binding on entry to the nearest matching anchor.
-func (r DeclarationRule) VisibleIn[T any]() DeclarationEnd {
-	return DeclarationEnd{r, reflect.TypeFor[T](), false}
+func (defFactory) VisibleIn[T any]() visibilityBoundary {
+	return visibilityBoundary{anchor: reflect.TypeFor[T]()}
 }
+func (defFactory) Table(_ *DefSpec, stage string) TableInput { return TableInput{stage: stage} }
 
-type DeclarationEnd struct {
-	rule   DeclarationRule
-	anchor reflect.Type
-	after  bool
-}
-
-func (end DeclarationEnd) EndDeclare() *DefSpec {
-	r := end.rule
-	if r.err != nil {
-		r.pass.fail(r.err)
-	}
-
-	if _, exists := r.pass.rules[r.node]; exists {
-		r.pass.fail(fmt.Errorf("duplicate declaration rule for %s", r.node))
-	}
-	r.pass.rules[r.node] = declaration{accessor: r.accessor, anchor: end.anchor, after: end.after}
-	return r.pass
-}
-
-// Generate renders the immutable definition table and traversal.
 func (p *DefSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	if p.err != nil {
 		return nil, p.err

@@ -8,38 +8,28 @@ the Lean model.
 
 ## Describe the grammar
 
-Use `NonTerminal` to name an AST sort and Go 1.27 generic methods to refer
-to concrete lexer tokens. Select the entry sort with `Start`.
-Productions define the grammar's symbols in declaration order. The first
-variant of each sort is its zero value, so put a finite case first.
+Use `NonTerminal` to name an AST sort and pass the entry sort as the first argument to `Spec`. Each production names its AST variant and lists the symbols in order. The first variant of each sort is its zero value, so put a finite case first.
 
 ~~~go
-expr := gosetta.NonTerminal("Expr")
-spec := gosetta.NewSyntaxSpec().
-    Start(expr).
-    Production(expr).
-        Payload[tokens.IntToken]("Value").
-        As("IntLit").
-    EndProduction().
-    Production(expr).
-        Child(expr, "Left").
-        Term[tokens.PlusToken]().
-        Child(expr, "Right").
-        As("AddExpr").
-    EndProduction().
-    Left[tokens.PlusToken]()
+f := gosetta.NewSyntaxFactory()
+expr := f.NonTerminal("Expr")
+spec := f.Spec(expr,
+    f.Productions(
+        f.Production(expr, "IntLit", f.Payload[tokens.IntToken]("Value")),
+        f.Production(expr, "AddExpr",
+            f.Child(expr, "Left"),
+            f.Term[tokens.PlusToken](),
+            f.Child(expr, "Right"),
+        ),
+    ),
+    f.Precedence(f.Left(f.Term[tokens.PlusToken]())),
+)
 ~~~
 
-`Term[TokenType]()` matches a terminal and `NonTerm` matches a nonterminal.
-`Child` also binds the matched AST value to a field. `Payload[TokenType](field)` binds a token's
-sole exported payload field, which the generator resolves before emitting
-the parser. `As` names the AST variant constructed by the production.
-`EndProduction` registers the rule. A production with no symbols between
-`Production` and `As` matches empty input.
+`Term[TokenType]()` matches a terminal and `NonTerm(sort)` matches a nonterminal. `Child` binds a matched AST value to a field. `Payload[TokenType](field)` binds a token's sole exported payload field. A production with no symbols matches empty input.
 
-Precedence levels increase in declaration order. `Left[TokenType]()` and
-`Right[TokenType]()` each start a new level with the specified associativity.
-`SamePrecedence[TokenType]()` adds an operator to the preceding level.
+Use the optional `Precedence` block for associativity and precedence. `Left(term, sameLevel...)` and `Right(term, sameLevel...)` each declare one level. Pass levels in increasing precedence.
+
 The generator reports unresolved
 shift/reduce conflicts and any reduce/reduce conflicts. A token can be
 valid in the lexer and still produce a syntax error if the grammar
@@ -47,8 +37,8 @@ never accepts it.
 
 ## Compose and call the parser
 
-Register `spec.AST()` as the `syntax` stage with `LeanEnums: true`, then
-register `spec.Parser("syntax")` as `syntax/parser` with the lexer and AST
+Register `f.AST(spec)` as the `syntax` stage with `LeanEnums: true`, then
+register `f.Parser(spec, "syntax")` as `syntax/parser` with the lexer and AST
 stages as dependencies. The parser builder obtains the AST import path from
 the composer using the supplied AST stage name.
 The AST transaction installs `ast_gen.go` and `lean.gen.go` together.
@@ -67,11 +57,10 @@ modeled and checked today.
 
 | eDSL | Purpose |
 | --- | --- |
-| `NonTerminal(name)`, `NewSyntaxSpec().Start(sort)` | Declare a grammar sort and select the entry sort. |
-| `Production(sort)` | Start a production for that sort. |
+| `NewSyntaxFactory()`, `Spec(start, productions, precedence...)` | Build a grammar with a required productions block and optional precedence block. |
+| `NonTerminal(name)`, `Production(sort, variant, symbols...)` | Name a sort and define an alternative that constructs a variant. |
 | `Term[Token]()`, `NonTerm(sort)` | Match a token or a nonterminal without binding a field. |
-| `Payload[Token](field)`, `Child(sort, field)` | Bind a token payload or a parsed child to an AST field. |
-| `As(variant).EndProduction()` | Name the AST variant and register the production. |
-| `Left[Token]()`, `Right[Token]()` | Start a new, higher precedence level with the specified associativity. |
-| `SamePrecedence[Token]()` | Add a token to the previous level. |
-| `AST()`, `Parser(astStage)` | Build the AST and parser stages from the same syntax spec. |
+| `Payload[Token](field)`, `Child(sort, field)` | Bind a token payload or a parsed child. |
+| `Productions(rules...)`, `Precedence(levels...)` | Group grammar alternatives and precedence levels. |
+| `Left(term, sameLevel...)`, `Right(term, sameLevel...)` | Declare one precedence level with its associativity. |
+| `AST(spec)`, `Parser(spec, astStage)` | Build the AST and parser stages. |

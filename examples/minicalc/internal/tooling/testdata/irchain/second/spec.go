@@ -5,8 +5,10 @@ package second
 import "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 
 func Spec() *gosetta.IRSpec {
-	program, entry := gosetta.IRSort("Program"), gosetta.IRSort("Entry")
-	return gosetta.NewIRSpec().Root(program).
-		Record(program).ListField("Entries", entry).EndRecord().
-		Record(entry).Field[string]("Name").Field[uint32]("Slot").EndRecord()
+	f := gosetta.NewIRFactory()
+	program, entry := f.Sort("Program"), f.Sort("Entry")
+	return f.Spec(program,
+		f.Record(program, f.ListField("Entries", entry)),
+		f.Record(entry, f.Field[string]("Name"), f.Field[uint32]("Slot")),
+	)
 }

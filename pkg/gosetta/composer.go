@@ -51,8 +51,13 @@ type Composer struct {
 	stages map[string]Stage
 }
 
-// NewComposer creates a pipeline under outputBase, relative to the Go module root.
-func NewComposer(root, outputBase string) *Composer {
+type composerFactory struct{}
+
+// NewComposerFactory creates a factory for stage composers.
+func NewComposerFactory() composerFactory { return composerFactory{} }
+
+// Composer creates a pipeline under outputBase, relative to the Go module root.
+func (composerFactory) Composer(root, outputBase string) *Composer {
 	return &Composer{root: root, base: outputBase, stages: make(map[string]Stage)}
 }
 

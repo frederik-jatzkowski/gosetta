@@ -11,103 +11,76 @@ MiniCalc's target is a program record containing a list of operations.
 The operations form an enum with a different payload for each instruction.
 
 ```go
-program := gosetta.IRSort("Program")
-op := gosetta.IRSort("Op")
-
-return gosetta.NewIRSpec().Root(program).
-    Record(program).
-        ListField("Ops", op).
-    EndRecord().
-    Enum(op).
-        Variant("Push").Field[int64]("Value").EndVariant().
-        Variant("Load").Field[uint32]("Slot").EndVariant().
-        Variant("Store").Field[uint32]("Slot").EndVariant().
-        Variant("Add").EndVariant().
-        Variant("Mul").EndVariant().
-        Variant("Halt").EndVariant().
-    EndEnum()
-```
-
-`Field[T]` adds a Go value field, `SortField` refers to another target sort,
-and `ListField` adds a `lean.List` of that sort. Sort descriptors can be
-used before their definitions. The first enum variant supplies the zero
-value, so it must have a finite default.
-
-## Map the input variants
-
-Register exactly one `Rule[Variant]()…EndRule()` block per source variant. Gosetta infers
-one result type per source sort from the rules together. For example, a
-literal's `Emit(emitPush)` produces a `lean.List[ir.Op]` because the helper's
-result carries an `ir.Op`.
-An empty sequence can get its item type from another variant of its sort
-or from a rule that uses it. Use `Sequence().Item[ir.Op]()` to give an otherwise
-ambiguous sequence an item type.
-
-```go
-Rule[inferred.ProgramNode]().
-    Build(ir.MakeProgram).
-    Sequence().
-        Child(inferred.ProgramNode.UseStatements).
-        Child(inferred.ProgramNode.UseFinal).
-        Emit(emitHalt).
-    EndSequence().
-    EndBuild().EndRule()
-```
-
-`Child` lowers and splices a child's sequence. `Emit` calls a helper that receives the context and original source variant and returns one operation in a `lean.Result`.
-The generated walk evaluates these steps left to right. At the root,
-`Build` wraps the completed operation list in an IR program.
-
-A standalone sequence returns the list directly. In the stack-machine
-example, `AddExpr` lowers the right operand before the left.
-
-```go
-Rule[typed.AddExpr]().Sequence().
-    Child(typed.AddExpr.UseRight).
-    Child(typed.AddExpr.UseLeft).
-    Emit(emitAdd).
-    EndSequence().EndRule()
-```
-
-A named function passed to `Build` takes exactly the values supplied by the
-builder, in order, and returns one value from the target IR schema. This
-convention applies to generated constructors and handwritten functions.
-A completed sequence supplies a single list. Each explicit argument or
-fluent `Child` supplies one value. `Field` reads a source field, and `Arg`
-appends an argument after a child.
-
-```go
-Rule[surface.UnlessStmt]().
-    Build(makeUnless).
-    Child(surface.UnlessStmt.UseCondition).
-    Child(surface.UnlessStmt.UseBody).
-    EndBuild().EndRule()
-
-func makeUnless(condition core.Expr, body core.Stmt) core.Stmt {
-    return core.MakeIf(core.MakeNot(condition), body, core.MakeEmptyBlock())
+func Spec() *gosetta.IRSpec {
+	f := gosetta.NewIRFactory()
+	program := f.Sort("Program")
+	op := f.Sort("Op")
+	return f.Spec(program,
+		f.Record(program, f.ListField("Ops", op)),
+		f.Enum(op,
+			f.Variant("Push", f.Field[int64]("Value")),
+			f.Variant("Load", f.Field[uint32]("Slot")),
+			f.Variant("Store", f.Field[uint32]("Slot")),
+			f.Variant("Add"),
+			f.Variant("Mul"),
+			f.Variant("Halt"),
+		),
+	)
 }
 ```
 
-A child or context failure stops the walk before the build function runs.
+`Field[T]` adds a Go value field, `SortField` refers to another target sort, and `ListField` adds a `lean.List` of that sort. Sort descriptors can be used before their definitions. The first enum variant supplies the zero value and must have a finite default.
 
-Use `Rule[Variant]().Child(selector).EndRule()` to return a lowered child directly.
-Use `Compute(helper)` when a helper produces the whole rule result. Like an
-`Emit` helper, it takes the context and the original source variant and returns
-a `lean.Result` with the lowering package’s generated `CompileError`. `Call` takes the
-context followed by its explicit arguments, including read-only table and index
-inputs where needed. The first failure ends the walk.
+## Map the input variants
 
-Declare the context using `NewLowerPass[C]`. A custom context is the second
-argument to `Run` and is forwarded to children by default. Use `NewLowerPass[struct{}]`
-for a pass whose `Run` needs no context argument. Its helpers take the generated
-`EmptyContext` type, which go-lean can model as a named record.
+Pass one expression for each concrete source variant to `Pass`. Use `For[Variant]()` to bind selectors and helpers to that source variant. Nest an expression inside another expression to supply a value.
 
-Use `Child(selector).WithContext(helper)` to derive a context for one child.
-The helper takes the current context and the original parent variant, and
-returns `lean.Result[C, CompileError]`. The generated walk calls it once
-before visiting the child. Descendants inherit the returned context and
-siblings inherit their parent's context. A helper failure stops the walk
-before visiting the child.
+```go
+f := gosetta.NewLowerPassFactory[Context, CompileError](inferred.Spec(), ir.Spec())
+program := f.For[inferred.ProgramNode]()
+empty := f.For[inferred.EmptyStatements]()
+literal := f.For[inferred.IntLit]()
+group := f.For[inferred.GroupExpr]()
+
+// Excerpt from f.Pass(...).
+rootRule := program.Build(ir.MakeProgram,
+    program.Sequence(
+        program.Child[lean.List[ir.Op]](inferred.ProgramNode.UseStatements),
+        program.Child[lean.List[ir.Op]](inferred.ProgramNode.UseFinal),
+        program.Emit(emitHalt),
+    ),
+)
+emptyRule := empty.Sequence[ir.Op]()
+literalRule := literal.Sequence(literal.Emit(emitPush))
+groupRule := group.Child[lean.List[ir.Op]](inferred.GroupExpr.UseInner)
+```
+
+`Sequence` concatenates its steps from left to right. `Emit` calls a helper that receives the context and original source variant and returns one item in a `lean.Result`. The item type is inferred from typed steps. An empty sequence supplies its item type explicitly. A standalone sequence supplies the rule's result, and a nested sequence supplies one list argument.
+
+`Child[Result](selector)` supplies the lowered result of a selected child. For a source list, it maps the list and supplies a list of results. Use `Splice[Item](selector)` for a source list whose elements each produce a list to concatenate in source order. The source selector's result type is inferred in both cases.
+
+Use `Build` with a named function that takes the supplied values in order and returns one value from the target IR schema. Generation checks its signature. Nest `Build` for intermediate values, use `Field` to read a source field, or use `Compute` for a helper that produces the whole rule result. `Call` takes the context followed by explicit arguments, including read-only table and index inputs from `TableValue` and `IndexValue`.
+
+```go
+unless := f.For[surface.UnlessStmt]()
+rule := unless.Build(makeUnless,
+    unless.Child[core.Expr](surface.UnlessStmt.UseCondition),
+    unless.Child[core.Stmt](surface.UnlessStmt.UseBody),
+)
+```
+
+## Pass context
+
+Declare the context and error type on `NewLowerPassFactory[C, E]`. The generated `Run` takes the context after the tree. Define a named empty record when a pass needs no state and pass its zero value at the call site.
+
+```go
+type Context struct{}
+
+// In the compiler driver.
+result := lowered.Run(program, lowered.Context{})
+```
+
+Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, E]`. It runs once before the child, including for an empty child list. Siblings inherit their parent�s context. The first failure stops the traversal.
 
 ## Chain IR passes
 
@@ -117,14 +90,9 @@ in the composer. Pass the successful result of the earlier lowering into the
 next stage’s `Run`.
 
 ```go
-toCminor := gosetta.NewLowerPass[Layout](clight.Spec(), cminor.Spec())
-toWasm := gosetta.NewLowerPass[WasmContext](cminor.Spec(), wasm.Spec())
+toCminor := gosetta.NewLowerPassFactory[Layout, CminorError](clight.Spec(), cminor.Spec())
+toWasm := gosetta.NewLowerPassFactory[WasmContext, WasmError](cminor.Spec(), wasm.Spec())
 ```
-
-For a source list, constructor `Child` lowers each element and passes the
-resulting list as one argument. In a sequence, `Child` splices the sequence
-produced by each element in order. A context helper runs once before the list,
-including for an empty list. It supplies the same context to each element.
 
 Definition, attribute, validation, and lowering stages each generate their own
 `CompileError`. The stage's fallible helpers return that package's error type.
@@ -155,26 +123,14 @@ Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
 
 ## eDSL reference
 
-### Target IR
-
 | eDSL | Purpose |
 | --- | --- |
-| `IRSort(name)`, `NewIRSpec().Root(sort)` | Declare a target sort and choose the root sort. |
-| `Record(sort).…EndRecord()` | Define a record. |
-| `Enum(sort).…EndEnum()`, `Variant(name).…EndVariant()` | Define an enum and its payload variants. |
-| `Field[T](name)`, `SortField(name, sort)` | Add a Go value field or a field of a target sort to a record or variant. |
-| `ListField(name, sort)` | Add a `lean.List` of the target sort to a record. |
-
-### Lowering rules
-
-| eDSL | Purpose |
-| --- | --- |
-| `NewLowerPass[C](upstream, ir)`, `Rule[Variant]()`, `EndRule()` | Map each source variant to a target result. |
-| `Build(fn, args...).EndBuild()`, `Compute(helper)`, `Return(arg)` | Assemble a target value from supplied arguments, call a whole-rule helper, or return an argument. |
-| `Sequence()`, `Item[T]()` | Start a list-producing rule and optionally specify the item type before its steps. |
-| `Child(selector)`, `Emit(fn)` | Use a lowered child or append one emitted item in a sequence. Each child in `Build` outside a sequence supplies one argument. Steps run in declaration order. |
-| `EndSequence()` | Finish the sequence. Within `Build(fn).Sequence()`, close with `EndBuild().EndRule()`. Standalone sequences close with `EndRule()`. |
-| `Field(selector)`, `Arg(arg)` | Read a source field or append an argument to a constructor. |
-| `Child(selector).WithContext(helper)` | Derive the context for the selected child and its descendants. |
-| `Construct(constructor, args...)`, `Call(helper, args...)` | Build a nested target value or invoke a helper as an argument. |
-| `TableValue(table)`, `IndexValue(index)` | Pass a typed definition table or attribute index to a helper. |
+| `NewIRFactory()`, `Sort(name)`, `Spec(root, declarations...)` | Name sorts and build the target schema. |
+| `Record(sort, fields...)`, `Enum(sort, variants...)`, `Variant(name, fields...)` | Define records and enum payloads. |
+| `Field[T](name)`, `SortField(name, sort)`, `ListField(name, sort)` | Declare value, sort, and list fields. |
+| `NewLowerPassFactory[C, E](upstream, ir)`, `Pass(rules...)`, `For[Variant]()` | Select the trees, context, error, and variant for lowering. |
+| `Build(fn, args...)`, `Compute(helper)`, `Call(helper, args...)` | Apply a constructor or invoke a helper. |
+| `Sequence[I](steps...)`, `Emit(fn)` | Concatenate steps or emit a singleton list. |
+| `Child[R](selector)`, `Splice[I](selector)`, `Field(selector)` | Lower a child, splice a list of child results, or read a field. |
+| `WithContext(child, helper)` | Derive context for a child and its descendants. |
+| `TableValue(table)`, `IndexValue(index)` | Supply a read-only dependency to a helper. |

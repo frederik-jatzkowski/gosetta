@@ -10,15 +10,15 @@ in their original order.
 ## Resolve names
 
 ```go
-bindings := symbols.Spec().Table("symbols")
-return gosetta.NewAttrPass(syntax.Spec()).
-    Attribute[symbols.Key]("DefKey").
-    Rule[syntax.LetStmt]().
-        FromDeclaration(bindings).
-    EndRule().
-    Rule[syntax.VarExpr]().
-        FromReference(bindings, syntax.VarExpr.UseName).
-    EndRule()
+func Spec() *gosetta.AttrSpec {
+	bindings := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "symbols")
+
+	f := gosetta.NewAttrPassFactory[symbols.Key](syntax.Spec(), "DefKey")
+	return f.Pass(
+		f.For[syntax.LetStmt]().FromDeclaration(bindings),
+		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
+	)
+}
 ```
 
 The table handle names a composer dependency. A declaration lookup finds
@@ -28,19 +28,17 @@ the name and applies the [Definition Pass's scope and visibility rules](definiti
 ## Compute and index attributes
 
 ```go
-return gosetta.NewAttrPass(resolved.Spec()).
-    Attribute[types.Type]("DeclaredType").
-    Rule[resolved.LetStmt]().
-        Compute(inferDeclaredType).
-        IndexBy(resolved.LetStmt.UseDefKey).
-    EndRule()
+func Spec() *gosetta.AttrSpec {
+	f := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType")
+	return f.Pass(
+		f.For[resolved.LetStmt]().ComputeResult(inferDeclaredType).IndexBy(resolved.LetStmt.UseDefKey),
+	)
+}
 ```
 
-`Compute` calls a named Go function with the rebuilt output variant. Its children already have their attributes, and its own new attribute has the zero value until the helper returns. `IndexBy`
-uses the value computed by the same rule, and `EndRule` registers it. An indexed
-pass returns the annotated program and an index for downstream passes.
-`FromIndex` reads that index using a generated key accessor. The original
-definition table remains read-only.
+`Compute` takes a helper returning the attribute value directly. `ComputeResult` takes a helper returning `lean.Result` with the pass’s generated `CompileError`. Both helpers receive the rebuilt output variant. Its children already have their attributes and its own new attribute has the zero value until the helper returns.
+
+Call `IndexBy` on a rule to store its value under a key read from the source variant. The index receives the entry after the rule succeeds. An indexed pass returns the annotated program and an index for downstream passes. `Index(spec, stage)` refers to that index, and `FromIndex` reads it through a generated key accessor.
 
 Use `Use` for constant attribute values and `FromChild` to copy a child attribute. Resolve keys needed by a helper in an upstream pass.
 
@@ -55,12 +53,12 @@ tree once the required attributes are available.
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewAttrPass(upstream).Attribute[T](field)` | Define the name and type of the new field. |
-| `Rule[Variant]()`, `EndRule()` | Open and register a rule for a concrete input variant. |
-| `Use(value)`, `Compute(fn)` | Attach a constant or call a named helper. The helper receives the rebuilt output variant. |
-| `FromChild(selector)` | Copy the childâ€™s resolved attribute. |
-| `FromDeclaration(table)`, `FromReference(table, selector)` | Attach the current declarationâ€™s key or resolve a selected name in the table. |
-| `IndexBy(selector)` | Store the computed attribute under a key read from this node. |
-| `Index(stage)`, `FromIndex(index, selector)` | Refer to an upstream index and read an attribute by the selected key. |
+| `NewAttrPassFactory[A](upstream, field)`, `Pass(rules...)` | Declare the new field and build its pass. |
+| `For[Variant]()` | Bind a rule factory to a concrete upstream variant. |
+| `Use(value)`, `Compute(helper)`, `ComputeResult(helper)` | Use a constant, an infallible computation, or a fallible computation. |
+| `FromChild(selector)` | Copy the child’s resolved attribute. |
+| `FromDeclaration(table)`, `FromReference(table, selector)` | Resolve the declaration or selected reference. |
+| `rule.IndexBy(selector)` | Index the rule’s successfully computed value. |
+| `Index(spec, stage)`, `FromIndex(index, selector)` | Refer to an upstream index and read an attribute by the selected key. |
 
 The pass evaluates rules bottom-up, visiting children left to right.

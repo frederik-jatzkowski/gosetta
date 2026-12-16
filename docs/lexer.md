@@ -1,25 +1,26 @@
 # Define a lexer
 
-Use `NewTokenSpec()` in a `gosetta`-tagged `Spec` function and declare rules
+Use `NewTokenFactory()` in a `gosetta`-tagged `Spec` function and declare rules
 in priority order. The composer supplies the Go package name.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-	return gosetta.NewTokenSpec().
-		Symbol("Let", "let").
-		Pattern("Ident", "[a-z][a-z0-9]*").String("Name").EndPattern().
-		Pattern("Int", "[0-9]+").Int64("Val").EndPattern().
-		Symbol("Plus", "+").
-		Skip("Whitespace", `[ \t\r\n]+`)
+    f := gosetta.NewTokenFactory()
+    return f.Spec(
+        f.Symbol("Let", "let"),
+        f.Pattern("Ident", "[a-z][a-z0-9]*", f.String("Name")),
+        f.Pattern("Int", "[0-9]+", f.Int64("Val")),
+        f.Symbol("Plus", "+"),
+        f.Skip("Whitespace", "[ \t\r\n]+"),
+    )
 }
 ~~~
 
 Register the returned builder with the [composer](generation.md).
 
 - `Symbol` matches the bytes of a literal string exactly.
-- `Pattern` opens a byte-pattern rule. Use `String(field)` to retain the
-  matched text or `Int64(field)` to parse a base-ten signed integer. Finish
-  with `EndPattern()`, which also works directly for a rule with no payload.
+- `Pattern` takes an optional payload descriptor. Use `String(field)` to retain the
+  matched text or `Int64(field)` to parse a base-ten signed integer.
   Rule and payload field names use exported Go identifiers.
 - `Skip` matches a byte pattern and consumes its input without emitting a token.
 
@@ -42,11 +43,10 @@ unmatched byte or failed integer conversion and returns a `LexError` with the by
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewTokenSpec()` | Start an ordered set of lexer rules. |
+| `NewTokenFactory()`, `Spec(rules...)` | Build a lexer from rules in priority order. |
 | `Symbol(name, literal)` | Emit a token for an exact byte sequence. |
 | `Pattern(name, pattern)` | Start a token rule using the lexer’s byte-pattern syntax. |
 | `String(field)`, `Int64(field)` | Capture the matched text or parse it as a decimal integer. |
-| `EndPattern()` | Register a pattern with or without a payload. |
 | `Skip(name, pattern)` | Consume a match without emitting a token. |
 
 The longest match wins. Rule order breaks ties.

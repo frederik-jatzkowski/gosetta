@@ -28,7 +28,7 @@ func must[T, E any](t *testing.T, result lean.Result[T, E]) T {
 
 func parse(t *testing.T, input string) first.Program {
 	t.Helper()
-	return must(t, fromsource.Run(must(t, parser.Parse(lean.ByteArrayFromBytes([]byte(input))))))
+	return must(t, fromsource.Run(must(t, parser.Parse(lean.ByteArrayFromBytes([]byte(input)))), fromsource.Context{}))
 }
 
 func annotate(t *testing.T, input string) annotated.Program {
@@ -58,7 +58,7 @@ func TestChainedIR(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("mapped: got %+v, want %+v", got, want)
 	}
-	got = must(t, spliced.Run(program))
+	got = must(t, spliced.Run(program, spliced.Context{}))
 	want = second.MakeProgram(entries(
 		second.MakeEntry("a", 0), second.MakeEntry("b", 1),
 		second.MakeEntry("a", 0), second.MakeEntry("a", 0),
@@ -69,7 +69,7 @@ func TestChainedIR(t *testing.T) {
 	}
 	empty := annotate(t, "1")
 	if !reflect.DeepEqual(must(t, mapped.Run(empty, mapped.Context{})), second.Program{}) ||
-		!reflect.DeepEqual(must(t, spliced.Run(empty)), second.Program{}) {
+		!reflect.DeepEqual(must(t, spliced.Run(empty, spliced.Context{})), second.Program{}) {
 		t.Fatal("empty list should stay empty")
 	}
 	if failure := mapped.Run(empty, mapped.Context{Reject: true}).Error().UnwrapOr(mapped.CompileError{}); failure.Message != "context rejected" {

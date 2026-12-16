@@ -9,6 +9,8 @@ import (
 
 // Spec describes the validation pass.
 func Spec() *gosetta.ValidationSpec {
-	return gosetta.NewValidationPass(inferred.Spec()).
-		Rule[inferred.LetStmt]().Check(checkInitializer).EndRule()
+	f := gosetta.NewValidationPassFactory[CompileError](inferred.Spec())
+	return f.Pass(
+		f.Check(checkInitializer),
+	)
 }

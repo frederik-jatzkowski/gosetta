@@ -6,15 +6,14 @@ type and validation compares it with the type on the declaration.
 
 ## Register a check
 
-In the tagged stage spec, select the input variant and register a named Go
-function.
+In the tagged stage spec, pass a named Go function to the factory. Go infers the input variant from the helper signature.
 
 ```go
 func Spec() *gosetta.ValidationSpec {
-    return gosetta.NewValidationPass(inferred.Spec()).
-        Rule[inferred.LetStmt]().
-            Check(checkInitializer).
-        EndRule()
+	f := gosetta.NewValidationPassFactory[CompileError](inferred.Spec())
+	return f.Pass(
+		f.Check(checkInitializer),
+	)
 }
 ```
 
@@ -41,8 +40,7 @@ func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, CompileError] {
 
 The generator derives traversal from the upstream tree schema. It visits
 children left to right and checks the current node after its children.
-To register several checks on one variant, chain `Check` calls between
-`Rule[Variant]()` and `EndRule()`. Those checks run in registration order.
+Pass multiple `Check` descriptors to `Pass` to register several checks for the same variant. They run in argument order.
 The first failure ends traversal.
 On success, the generated `Run` returns the input tree.
 
@@ -65,7 +63,6 @@ go tool go-lean verify ./examples/minicalc/internal/validation
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewValidationPass(upstream)` | Derive a validation walk from a syntax, IR, or attribute spec. |
-| `Rule[Variant]()` | Select the concrete variant to check. |
-| `Check(helper)` | Register a named function that takes the variant and returns `lean.Result[Payload, CompileError]`. Chain checks in execution order. |
-| `EndRule()` | Register the checks for that variant. |
+| `NewValidationPassFactory[E](upstream)` | Create a validation factory for a tree and error type. |
+| `Check(helper)` | Describe a named function that takes the variant and returns `lean.Result[Payload, E]`. |
+| `Pass(checks...)` | Build the pass from checks in execution order. |

@@ -10,10 +10,11 @@ import (
 
 // Spec describes the resolved pass.
 func Spec() *gosetta.AttrSpec {
-	bindings := symbols.Spec().Table("symbols")
+	bindings := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "symbols")
 
-	return gosetta.NewAttrPass(syntax.Spec()).
-		Attribute[symbols.Key]("DefKey").
-		Rule[syntax.LetStmt]().FromDeclaration(bindings).EndRule().
-		Rule[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName).EndRule()
+	f := gosetta.NewAttrPassFactory[symbols.Key](syntax.Spec(), "DefKey")
+	return f.Pass(
+		f.For[syntax.LetStmt]().FromDeclaration(bindings),
+		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
+	)
 }

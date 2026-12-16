@@ -13,11 +13,13 @@ MiniCalc opens one scope for the program and declares a name for each
 
 ```go
 func Spec() *gosetta.DefSpec {
-    return gosetta.NewDefPass(syntax.Spec()).
-        IndependentScope[syntax.ProgramNode]().
-        Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-            VisibleAfter[syntax.LetStmt]().
-        EndDeclare()
+	f := gosetta.NewDefPassFactory(syntax.Spec())
+	return f.Pass(f.Declarations(
+		f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
+	), f.Scopes(
+		f.IndependentScope[syntax.ProgramNode](),
+	),
+	)
 }
 ```
 
@@ -42,19 +44,20 @@ unresolved reference when it resolves names.
 A grammar with blocks and function declarations could use:
 
 ```go
-gosetta.NewDefPass(syntax.Spec()).
-    IndependentScope[syntax.ProgramNode]().
-    ShadowingScope[syntax.Block]().
-    Declare[syntax.FunctionDecl](syntax.FunctionDecl.UseName).
-        VisibleIn[syntax.Block]().
-    EndDeclare().
-    Declare[syntax.LetStmt](syntax.LetStmt.UseName).
-        VisibleAfter[syntax.LetStmt]().
-    EndDeclare()
+f := gosetta.NewDefPassFactory(syntax.Spec())
+spec := f.Pass(
+    f.Declarations(
+        f.Declare(syntax.FunctionDecl.UseName, f.VisibleIn[syntax.Block]()),
+        f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
+    ),
+    f.Scopes(
+        f.IndependentScope[syntax.ProgramNode](),
+        f.ShadowingScope[syntax.Block](),
+    ),
+)
 ```
 
-Use `EndDeclare()` to register each rule after selecting its visibility
-anchor. Each declaration gets a key in traversal order. Multiple declaration rules
+Group name and visibility rules in `Declarations` and scope rules in the optional `Scopes` block. Each declaration gets a key in traversal order. Multiple declaration rules
 share the table and key sequence. Duplicate names in the same frame fail
 the pass. The generator rejects a visibility anchor if a declaration can
 be reached without it. Recursive blocks can nest through a directly
@@ -66,7 +69,7 @@ The generated `Run(program)` returns a `lean.Result` containing the
 definition table or a typed `CompileError`. `DefTable.Lookup(key)` reads
 the binding and its final visibility timestamp. To resolve names in an
 Attribute Pass, use `FromDeclaration` and `FromReference` with a table
-handle such as `symbols.Spec().Table("symbols")`. The generated passes
+handle such as `f.Table(symbols.Spec(), "symbols")`. The generated passes
 share occurrence numbering, so the spec only needs to select the name.
 
 ## Generate and verify
@@ -85,9 +88,9 @@ go tool go-lean verify ./examples/minicalc/internal/symbols
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewDefPass(upstream)` | Derive the definition walk from a syntax, IR, or attribute spec. |
-| `IndependentScope[Variant]()`, `ShadowingScope[Variant]()` | Open a scope at the variant, with outer bindings hidden or accessible, respectively. |
-| `Declare[Variant](nameSelector)` | Select a declaration variant and its generated string accessor. |
-| `VisibleIn[Anchor]()`, `VisibleAfter[Anchor]()` | Make the declaration visible on entry to or exit from the nearest matching anchor. |
-| `EndDeclare()` | Register the declaration and its visibility rule. |
-| `Table(stage)` | Refer to this spec’s generated table by composer stage name. |
+| `NewDefPassFactory(upstream)`, `Pass(declarations, scopes...)` | Build a definition walk from declaration rules and an optional scopes block. |
+| `Declarations(rules...)`, `Scopes(rules...)` | Group the two classes of rules. |
+| `IndependentScope[Variant]()`, `ShadowingScope[Variant]()` | Open a scope with outer bindings hidden or accessible, respectively. |
+| `Declare(nameSelector, visibility)` | Select a declaration variant and its generated string accessor. |
+| `VisibleIn[Anchor]()`, `VisibleAfter[Anchor]()` | Activate a binding on entry to or exit from the nearest matching anchor. |
+| `Table(spec, stage)` | Refer to a generated table by composer stage name. |

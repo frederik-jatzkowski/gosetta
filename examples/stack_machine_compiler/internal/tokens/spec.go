@@ -7,17 +7,19 @@ import (
 )
 
 func Spec() *gosetta.TokenSpec {
-	return gosetta.NewTokenSpec().
-		Symbol("Add", "add").
-		Symbol("Sub", "sub").
-		Symbol("Eq", "eq").
-		Symbol("Lt", "lt").
-		Symbol("And", "and").
-		Symbol("Not", "not").
-		Symbol("True", "true").
-		Symbol("False", "false").
-		Pattern("LeadingZero", "0[0-9]+").EndPattern().
-		Pattern("Int", "[0-9]+").Int64("Value").EndPattern().
-		Pattern("InvalidWord", "[!-~]+").EndPattern().
-		Skip("Whitespace", `[ \t\r\n]+`)
+	f := gosetta.NewTokenFactory()
+	return f.Spec(
+		f.Symbol("Add", "add"),
+		f.Symbol("Sub", "sub"),
+		f.Symbol("Eq", "eq"),
+		f.Symbol("Lt", "lt"),
+		f.Symbol("And", "and"),
+		f.Symbol("Not", "not"),
+		f.Symbol("True", "true"),
+		f.Symbol("False", "false"),
+		f.Pattern("LeadingZero", "0[0-9]+"),
+		f.Pattern("Int", "[0-9]+", f.Int64("Value")),
+		f.Pattern("InvalidWord", "[!-~]+"),
+		f.Skip("Whitespace", `[ \t\r\n]+`),
+	)
 }

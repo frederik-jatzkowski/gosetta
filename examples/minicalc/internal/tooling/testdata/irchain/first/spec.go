@@ -5,11 +5,13 @@ package first
 import "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 
 func Spec() *gosetta.IRSpec {
-	program, entry := gosetta.IRSort("Program"), gosetta.IRSort("Entry")
-	return gosetta.NewIRSpec().Root(program).
-		Record(program).ListField("Entries", entry).EndRecord().
-		Enum(entry).
-		Variant("Declare").Field[string]("Name").EndVariant().
-		Variant("Reference").Field[string]("Name").EndVariant().
-		EndEnum()
+	f := gosetta.NewIRFactory()
+	program, entry := f.Sort("Program"), f.Sort("Entry")
+	return f.Spec(program,
+		f.Record(program, f.ListField("Entries", entry)),
+		f.Enum(entry,
+			f.Variant("Declare", f.Field[string]("Name")),
+			f.Variant("Reference", f.Field[string]("Name")),
+		),
+	)
 }

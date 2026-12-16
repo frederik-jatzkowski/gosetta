@@ -7,9 +7,6 @@ import (
 	"strings"
 )
 
-// IRSort identifies a sort within a target schema.
-func IRSort(name string) IRSortRef { return IRSortRef{name} }
-
 type IRSortRef struct{ name string }
 
 type IRSpec struct {
@@ -31,62 +28,40 @@ type irField struct {
 	sort IRSortRef
 	list bool
 }
-type IRRecordBuilder struct {
-	spec    *IRSpec
-	payload *irPayload
-}
-type IREnumBuilder struct {
-	spec *IRSpec
-	def  *irDefinition
-}
-type IRVariantBuilder struct {
-	enum    *IREnumBuilder
-	payload *irPayload
+type irFactory struct{}
+
+// NewIRFactory creates a factory for target IR schemas.
+func NewIRFactory() irFactory { return irFactory{} }
+
+func (irFactory) Sort(name string) IRSortRef { return IRSortRef{name} }
+
+func (irFactory) Spec(root IRSortRef, definitions ...*irDefinition) *IRSpec {
+	return &IRSpec{root: root, defs: definitions}
 }
 
-func NewIRSpec() *IRSpec                      { return &IRSpec{} }
-func (s *IRSpec) Root(root IRSortRef) *IRSpec { s.root = root; return s }
-func (s *IRSpec) Record(sort IRSortRef) *IRRecordBuilder {
-	p := &irPayload{name: sort.name}
-	s.defs = append(s.defs, &irDefinition{name: sort.name, variants: []*irPayload{p}})
-	return &IRRecordBuilder{s, p}
+func (irFactory) Record(sort IRSortRef, fields ...irField) *irDefinition {
+	payload := &irPayload{name: sort.name, fields: fields}
+	return &irDefinition{name: sort.name, variants: []*irPayload{payload}}
 }
-func (s *IRSpec) Enum(sort IRSortRef) *IREnumBuilder {
-	d := &irDefinition{name: sort.name, enum: true}
-	s.defs = append(s.defs, d)
-	return &IREnumBuilder{s, d}
+
+func (irFactory) Enum(sort IRSortRef, variants ...*irPayload) *irDefinition {
+	return &irDefinition{name: sort.name, enum: true, variants: variants}
 }
-func (b *IREnumBuilder) Variant(name string) *IRVariantBuilder {
-	p := &irPayload{name: name}
-	b.def.variants = append(b.def.variants, p)
-	return &IRVariantBuilder{b, p}
+
+func (irFactory) Variant(name string, fields ...irField) *irPayload {
+	return &irPayload{name: name, fields: fields}
 }
-func (b *IREnumBuilder) EndEnum() *IRSpec              { return b.spec }
-func (b *IRRecordBuilder) EndRecord() *IRSpec          { return b.spec }
-func (b *IRVariantBuilder) EndVariant() *IREnumBuilder { return b.enum }
-func (b *IRRecordBuilder) Field[T any](name string) *IRRecordBuilder {
-	b.payload.fields = append(b.payload.fields, irField{name: name, typ: reflect.TypeFor[T]()})
-	return b
+
+func (irFactory) Field[T any](name string) irField {
+	return irField{name: name, typ: reflect.TypeFor[T]()}
 }
-func (b *IRVariantBuilder) Field[T any](name string) *IRVariantBuilder {
-	b.payload.fields = append(b.payload.fields, irField{name: name, typ: reflect.TypeFor[T]()})
-	return b
+
+func (irFactory) SortField(name string, sort IRSortRef) irField {
+	return irField{name: name, sort: sort}
 }
-func (b *IRRecordBuilder) SortField(name string, sort IRSortRef) *IRRecordBuilder {
-	b.payload.fields = append(b.payload.fields, irField{name: name, sort: sort})
-	return b
-}
-func (b *IRVariantBuilder) SortField(name string, sort IRSortRef) *IRVariantBuilder {
-	b.payload.fields = append(b.payload.fields, irField{name: name, sort: sort})
-	return b
-}
-func (b *IRRecordBuilder) ListField(name string, sort IRSortRef) *IRRecordBuilder {
-	b.payload.fields = append(b.payload.fields, irField{name: name, sort: sort, list: true})
-	return b
-}
-func (b *IRVariantBuilder) ListField(name string, sort IRSortRef) *IRVariantBuilder {
-	b.payload.fields = append(b.payload.fields, irField{name: name, sort: sort, list: true})
-	return b
+
+func (irFactory) ListField(name string, sort IRSortRef) irField {
+	return irField{name: name, sort: sort, list: true}
 }
 
 func (s *IRSpec) validate() error {

@@ -17,7 +17,7 @@ func CompileAST(program syntax.Program) lean.Result[ir.Program, syntax.CompileEr
 		failure := checked.Error().UnwrapOr(typed.CompileError{Stage: "typed", Message: "missing error"})
 		return lean.Err[ir.Program](syntax.CompileError{Stage: failure.Stage, Message: failure.Message})
 	}
-	result := lowered.Run(checked.Value().UnwrapOr(typed.Program{}))
+	result := lowered.Run(checked.Value().UnwrapOr(typed.Program{}), lowered.Context{})
 	if result.IsErr() {
 		failure := result.Error().UnwrapOr(lowered.CompileError{Stage: "lowered", Message: "missing error"})
 		return lean.Err[ir.Program](syntax.CompileError{Stage: failure.Stage, Message: failure.Message})

@@ -34,14 +34,11 @@ and [MiniCalc walkthrough](../docs/minicalc.md) in the same pass.
   in version control so downstream specs can reference their types on a fresh
   checkout. Generate an upstream stage before adding a downstream spec that
   names a newly generated type.
-- Lexer specs use `Pattern`, `Symbol`, and `Skip`. Syntax specs use typed
-  fluent productions and Go 1.27 generic methods such as
-  `.Term[tokens.LetToken]()` and `.Payload[tokens.IntToken]("Value")`.
-  Nested builders register rules at their matching closing calls, such as
-  `Pattern`/`EndPattern`, `Production`/`EndProduction`, and
-  `Rule`/`EndRule`.
-  Grammar symbols come from the rules. Declare the start and precedence
-  explicitly. `SamePrecedence` adds an operator to the preceding level.
+- Lexer specs use `Pattern`, `Symbol`, and `Skip`. Syntax factories use
+  Go 1.27 generic methods such as `Term[tokens.LetToken]()` and
+  `Payload[tokens.IntToken]("Value")`. Specs take nested rule descriptors.
+  Syntax groups production rules in `Productions` and optional associativity
+  levels in `Precedence`.
 - MiniCalc's `internal/syntax` owns the modeled AST. Statement sequences use
   `EmptyStatements` and `MoreStatements`, and parentheses produce
   `GroupExpr`. The table-driven parser lives in `internal/syntax/parser`
@@ -59,12 +56,12 @@ and [MiniCalc walkthrough](../docs/minicalc.md) in the same pass.
 | **0 · Generation infrastructure** | Complete. Composer, CLI handler, transactional writer, harness configuration, and MkDocs. |
 | **1 · Lexer** | Complete. Longest-match DFA, typed token payloads, and `tools/tokensgen`. Declaration order breaks equal-length matches. |
 | **2 · Syntax** | Complete. LALR(1) runtime, typed fluent spec, modeled recursive AST, and `tools/syntaxgen`. Tests exercise precedence, grouping, and typed errors. |
-| **3A · Symbols** | Complete. `NewDefPass` builds an immutable binding table from the grammar, using generated name accessors and entry or exit visibility anchors. The table exposes lookups at AST occurrences. Verify deterministic keys, scoped visibility, and lookup after insertion. |
-| **3B · Resolve** | `NewAttrPass` reads the symbols table and attaches `DefKey` to declarations and references in a fresh AST. Resolve uses the same occurrence numbering as Symbols. Test unresolved names, self-reference, and key assignment. |
+| **3A · Symbols** | Complete. `NewDefPassFactory` builds an immutable binding table from the grammar, using generated name accessors and entry or exit visibility anchors. The table exposes lookups at AST occurrences. Verify deterministic keys, scoped visibility, and lookup after insertion. |
+| **3B · Resolve** | `NewAttrPassFactory` reads the symbols table and attaches `DefKey` to declarations and references in a fresh AST. Resolve uses the same occurrence numbering as Symbols. Test unresolved names, self-reference, and key assignment. |
 | **4 · Declared types** | An Attribute Pass attaches `DeclaredType` to declarations and indexes the attribute by `DefKey` for inference. Test duplicate and missing keys. |
 | **5A · Inference** | An Attribute Pass attaches `InferredType` to each expression after left-to-right child traversal. Verify every expression variant and prove the integer-literal inference lemma. |
-| **5B · Validation** | `NewValidationPass` checks each initializer against its declared type. Lowering receives the inferred tree after validation succeeds. Verify mismatches on a constructed AST and first-error ordering. |
-| **6 · Lowering** | Generate a target IR from a schema, then use `NewLowerPass` to map every input variant into it. Infer each sort's result from its rules. Verify structural desugaring and MiniCalc's stack operation sequence, VM result of `60`, and literal-lowering lemma. |
+| **5B · Validation** | `NewValidationPassFactory` checks each initializer against its declared type. Lowering receives the inferred tree after validation succeeds. Verify mismatches on a constructed AST and first-error ordering. |
+| **6 · Lowering** | Generate a target IR from a schema, then use `NewLowerPassFactory` to map every input variant into it. Infer each sort's result from its rules. Verify structural desugaring and MiniCalc's stack operation sequence, VM result of `60`, and literal-lowering lemma. |
 
 Definition Passes create or extend one persistent table. Attribute Passes
 read those tables and attach one attribute to fresh AST payloads. An Attribute

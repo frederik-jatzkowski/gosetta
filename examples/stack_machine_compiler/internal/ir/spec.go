@@ -7,19 +7,21 @@ import (
 )
 
 func Spec() *gosetta.IRSpec {
-	program := gosetta.IRSort("Program")
-	op := gosetta.IRSort("Op")
-	return gosetta.NewIRSpec().Root(program).
-		Record(program).ListField("Ops", op).EndRecord().
-		Enum(op).
-		Variant("PushU8").Field[uint8]("Value").EndVariant().
-		Variant("PushBool").Field[bool]("Value").EndVariant().
-		Variant("Add").EndVariant().
-		Variant("Sub").EndVariant().
-		Variant("Eq").EndVariant().
-		Variant("Lt").EndVariant().
-		Variant("And").EndVariant().
-		Variant("Not").EndVariant().
-		Variant("Halt").EndVariant().
-		EndEnum()
+	f := gosetta.NewIRFactory()
+	program := f.Sort("Program")
+	op := f.Sort("Op")
+	return f.Spec(program,
+		f.Record(program, f.ListField("Ops", op)),
+		f.Enum(op,
+			f.Variant("PushU8", f.Field[uint8]("Value")),
+			f.Variant("PushBool", f.Field[bool]("Value")),
+			f.Variant("Add"),
+			f.Variant("Sub"),
+			f.Variant("Eq"),
+			f.Variant("Lt"),
+			f.Variant("And"),
+			f.Variant("Not"),
+			f.Variant("Halt"),
+		),
+	)
 }
