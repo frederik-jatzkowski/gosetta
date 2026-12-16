@@ -328,7 +328,7 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 					}
 				}
 				if n.rule.wrapper != nil {
-					name, _, _, _, err := a.function(Construct(n.rule.wrapper))
+					name, _, _, _, err := a.function(LowerArg{kind: "build", value: n.rule.wrapper})
 					if err != nil {
 						return nil, err
 					}

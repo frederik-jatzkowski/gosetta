@@ -24,7 +24,7 @@ func lowerProgram(input ast.Program, context EmptyContext) lean.Result[dep3.Prog
 	if step1.Failure.IsSome() {
 		return lean.Err[dep3.Program](step1.Failure.UnwrapOr(CompileError{Stage: "spliced", Message: "missing lowering failure"}))
 	}
-	return lean.Ok[dep3.Program, CompileError](dep3.MakeProgram(lean.FoldList(step1.Values, lean.List[dep3.Entry]{}, prependProgram)))
+	return lean.Ok[dep3.Program, CompileError](makeProgram(lean.FoldList(step1.Values, lean.List[dep3.Entry]{}, prependProgram)))
 }
 func lowerEntry(input ast.Entry, seed lean.List[dep3.Entry], context EmptyContext) lean.Result[lean.List[dep3.Entry], CompileError] {
 	switch node := input.Case().(type) {

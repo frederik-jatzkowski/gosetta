@@ -58,18 +58,37 @@ Rule[inferred.ProgramNode]().
 The generated walk evaluates these steps left to right. At the root,
 `Build` wraps the completed operation list in an IR program.
 
-Use `Build` to construct a target node directly. `Field` reads an input field,
-fluent `Child` appends a lowered child, and `Construct` creates a nested
-target node. Use `Arg` to append an ordinary argument after a child.
+A standalone sequence returns the list directly. In the stack-machine
+example, `AddExpr` lowers the right operand before the left.
+
+```go
+Rule[typed.AddExpr]().Sequence().
+    Child(typed.AddExpr.UseRight).
+    Child(typed.AddExpr.UseLeft).
+    Emit(emitAdd).
+    EndSequence().EndRule()
+```
+
+A named function passed to `Build` takes exactly the values supplied by the
+builder, in order, and returns one value from the target IR schema. This
+convention applies to generated constructors and handwritten functions.
+A completed sequence supplies a single list. Each explicit argument or
+fluent `Child` supplies one value. `Field` reads a source field, and `Arg`
+appends an argument after a child.
 
 ```go
 Rule[surface.UnlessStmt]().
-    Build(core.MakeIf,
-        gosetta.Construct(core.MakeNot).Child(surface.UnlessStmt.UseCondition)).
+    Build(makeUnless).
+    Child(surface.UnlessStmt.UseCondition).
     Child(surface.UnlessStmt.UseBody).
-    Arg(gosetta.Construct(core.MakeEmptyBlock)).
     EndBuild().EndRule()
+
+func makeUnless(condition core.Expr, body core.Stmt) core.Stmt {
+    return core.MakeIf(core.MakeNot(condition), body, core.MakeEmptyBlock())
+}
 ```
+
+A child or context failure stops the walk before the build function runs.
 
 Use `Rule[Variant]().Child(selector).EndRule()` to return a lowered child directly.
 Use `Compute(helper)` when a helper produces the whole rule result. Like an
@@ -151,10 +170,10 @@ Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
 | eDSL | Purpose |
 | --- | --- |
 | `NewLowerPass[C](upstream, ir)`, `Rule[Variant]()`, `EndRule()` | Map each source variant to a target result. |
-| `Build(constructor, args...).EndBuild()`, `Compute(helper)`, `Return(arg)` | Construct a target value, call a named helper, or return an argument. |
+| `Build(fn, args...).EndBuild()`, `Compute(helper)`, `Return(arg)` | Assemble a target value from supplied arguments, call a whole-rule helper, or return an argument. |
 | `Sequence()`, `Item[T]()` | Start a list-producing rule and optionally specify the item type before its steps. |
-| `Child(selector)`, `Emit(fn)` | Use a lowered child or append one emitted item in a sequence. Constructor children supply one argument. Steps run in declaration order. |
-| `EndSequence()` | Finish the sequence. Within `Build(constructor).Sequence()`, close with `EndBuild().EndRule()`. Standalone sequences close with `EndRule()`. |
+| `Child(selector)`, `Emit(fn)` | Use a lowered child or append one emitted item in a sequence. Each child in `Build` outside a sequence supplies one argument. Steps run in declaration order. |
+| `EndSequence()` | Finish the sequence. Within `Build(fn).Sequence()`, close with `EndBuild().EndRule()`. Standalone sequences close with `EndRule()`. |
 | `Field(selector)`, `Arg(arg)` | Read a source field or append an argument to a constructor. |
 | `Child(selector).WithContext(helper)` | Derive the context for the selected child and its descendants. |
 | `Construct(constructor, args...)`, `Call(helper, args...)` | Build a nested target value or invoke a helper as an argument. |

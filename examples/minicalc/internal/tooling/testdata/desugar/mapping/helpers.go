@@ -47,3 +47,11 @@ func ReturningScalar(_ int64, _ surface.Group) lean.Result[int64, CompileError] 
 func ForeignError(_ int64, _ surface.Unless) lean.Result[core.Expr, surface.CompileError] {
 	return lean.Ok[core.Expr, surface.CompileError](core.MakeEmpty())
 }
+
+func MakeUnless(condition core.Expr, body core.Expr) core.Expr {
+	return core.MakeIf(core.MakeNot(condition), body, core.MakeEmpty())
+}
+
+func WrongBuildSignature(condition string, body core.Expr) core.Expr {
+	return body
+}

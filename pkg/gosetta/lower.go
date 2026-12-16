@@ -59,7 +59,7 @@ func (arg LowerArg) Child(selector any) LowerArg {
 
 // Arg appends an argument to a constructor.
 func (arg LowerArg) Arg(input LowerArg) LowerArg {
-	if arg.kind != "constructor" {
+	if arg.kind != "constructor" && arg.kind != "build" {
 		return LowerArg{kind: "invalidConstructorArg"}
 	}
 	arg.args = append(slices.Clone(arg.args), input)
@@ -68,7 +68,7 @@ func (arg LowerArg) Arg(input LowerArg) LowerArg {
 
 // WithContext derives context for this child or the last child of a constructor.
 func (arg LowerArg) WithContext(helper any) LowerArg {
-	if arg.kind == "constructor" {
+	if arg.kind == "constructor" || arg.kind == "build" {
 		arg.args = withChildContext(arg.args, helper)
 		return arg
 	}
@@ -99,9 +99,9 @@ type LowerBuildSequenceStart struct{ sequence LowerSequenceStart }
 type LowerBuildSequence struct{ sequence LowerSequence }
 type LowerBuildEnd struct{ rule LowerRuleEnd }
 
-func (r LowerRule) Build(constructor any, args ...LowerArg) LowerBuild {
+func (r LowerRule) Build(fn any, args ...LowerArg) LowerBuild {
 	rule := *r.rule
-	rule.expr = Construct(constructor, args...)
+	rule.expr = LowerArg{kind: "build", value: fn, args: args}
 	return LowerBuild{LowerRule{r.pass, &rule}}
 }
 func (b LowerBuild) Child(selector any) LowerBuild {
@@ -252,17 +252,37 @@ func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 		}
 		rules[rule.node.Name()] = rule
 	}
-	// The target package is identified by its generated constructors, or by
-	// the stage package containing the schema's root when the root uses a helper.
-	for _, rule := range p.rules {
-		if rule.wrapper != nil {
-			a.findTarget(Construct(rule.wrapper))
+	// A root callable identifies the target from its return type.
+	for _, sort := range r.sorts {
+		if sort.name != r.root {
+			continue
 		}
-		a.findTarget(rule.expr)
+		for _, variant := range sort.variants {
+			if rule := rules[variant.name]; rule != nil {
+				a.findRootResult(rule.expr)
+				if rule.wrapper != nil {
+					a.findRootResult(LowerArg{kind: "build", value: rule.wrapper})
+				}
+			}
+		}
+	}
+	// A forwarding root can leave target discovery to other rules.
+	if a.target == "" {
+		for _, rule := range p.rules {
+			a.findTarget(rule.expr)
+		}
 	}
 	if a.target == "" {
 		for _, rule := range p.rules {
 			a.findRootResult(rule.expr)
+		}
+	}
+	if a.target == "" {
+		for _, rule := range p.rules {
+			a.findBuildResult(rule.expr)
+			if rule.wrapper != nil {
+				a.findBuildResult(LowerArg{kind: "build", value: rule.wrapper})
+			}
 		}
 	}
 	if a.target == "" {
@@ -306,7 +326,7 @@ func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 }
 
 func (a *lowerAnalysis) findRootResult(arg LowerArg) {
-	if a.target != "" || (arg.kind != "call" && arg.kind != "constructor" && arg.kind != "ruleHelper") {
+	if a.target != "" || (arg.kind != "call" && arg.kind != "build" && arg.kind != "constructor" && arg.kind != "ruleHelper") {
 		return
 	}
 	_, fn, err := attrFunction(arg.value)
@@ -338,6 +358,28 @@ func (a *lowerAnalysis) findTarget(arg LowerArg) {
 	}
 	for _, child := range arg.args {
 		a.findTarget(child)
+	}
+}
+
+func (a *lowerAnalysis) findBuildResult(arg LowerArg) {
+	if a.target != "" || arg.kind != "build" {
+		return
+	}
+	_, fn, err := attrFunction(arg.value)
+	if err != nil || fn.NumOut() != 1 {
+		return
+	}
+	out := fn.Out(0)
+	for _, def := range a.spec.defs {
+		if def.name != out.Name() {
+			continue
+		}
+		for _, dep := range a.ctx.Dependencies {
+			if dep.ImportPath == out.PkgPath() {
+				a.target = dep.ImportPath
+				return
+			}
+		}
 	}
 }
 
@@ -405,6 +447,14 @@ func (a *lowerAnalysis) function(arg LowerArg) (string, reflect.Type, lowerShape
 	} else if out.PkgPath() == leanImport && strings.HasPrefix(out.Name(), "Result[") {
 		return "", nil, lowerShape{}, false, fmt.Errorf("helper %s uses an incompatible error type", name)
 	}
+	if arg.kind == "build" {
+		for _, def := range a.spec.defs {
+			if !fallible && out.PkgPath() == a.target && out.Name() == def.name {
+				return name, typ, a.shape(out), false, nil
+			}
+		}
+		return "", nil, lowerShape{}, false, fmt.Errorf("Build function %s must return one value from the selected IR schema", name)
+	}
 	if arg.kind == "constructor" {
 		valid := false
 		for _, def := range a.spec.defs {
@@ -469,7 +519,7 @@ func (a *lowerAnalysis) arg(n *lowerNode, arg LowerArg, expected lowerShape) (lo
 		} else {
 			actual = a.shape(typ)
 		}
-	case "constructor", "call", "ruleHelper":
+	case "build", "constructor", "call", "ruleHelper":
 		_, fn, result, _, err := a.function(arg)
 		if err != nil {
 			return actual, err
@@ -553,7 +603,7 @@ func (a *lowerAnalysis) check(n *lowerNode) error {
 	}
 	seq := expected
 	if rule.wrapper != nil {
-		_, fn, result, _, err := a.function(Construct(rule.wrapper))
+		_, fn, result, _, err := a.function(LowerArg{kind: "build", value: rule.wrapper})
 		if err != nil {
 			return err
 		}

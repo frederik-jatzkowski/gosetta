@@ -10,7 +10,7 @@ import (
 
 func Spec() *gosetta.LowerSpec {
 	return gosetta.NewLowerPass[struct{}](annotated.Spec(), second.Spec()).
-		Rule[annotated.Program]().Build(second.MakeProgram).Sequence().
+		Rule[annotated.Program]().Build(makeProgram).Sequence().
 		Child(annotated.Program.UseEntries).EndSequence().EndBuild().EndRule().
 		Rule[annotated.Declare]().Sequence().Emit(emitDeclaration).EndSequence().EndRule().
 		Rule[annotated.Reference]().Sequence().Emit(emitReference).Emit(emitReference).EndSequence().EndRule()

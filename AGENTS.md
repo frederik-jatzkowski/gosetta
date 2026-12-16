@@ -1,0 +1,13 @@
+# Gosetta contributor instructions
+
+## Public API and spec eDSL approval
+
+- Obtain explicit approval from a human engineer before implementing any addition, removal, or change to the public API of `pkg/gosetta`. This includes changes to signatures, required call patterns, and observable behavior.
+- Obtain explicit approval for the complete affected spec eDSL surface. Show the proposed signatures and representative Go spec snippets that cover every new or changed call pattern. Approval for a goal or implementation plan alone does not approve unspecified eDSL details.
+- If implementation requires any deviation from the approved eDSL, stop and ask the human engineer for direction before continuing implementation. Explain which part of the approved design is blocked, why it is blocked, and what API change would resolve it. Wait for explicit approval of the revised surface.
+
+## Spec eDSL design
+
+- Keep specs readable and the public surface small. Prefer established Go conventions and a consistent calling convention across related builders.
+- Give each spec eDSL feature or method one rule a reader needs to learn. Apply it consistently to every supported form. Avoid special cases based on which function is passed or how it was declared.
+- Prefer concrete types, typed selectors, and generic constraints. Use `any` only where a stricter signature cannot express the supported use cases. Keep that use narrow and validate it at the boundary with a clear diagnostic.

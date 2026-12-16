@@ -54,10 +54,10 @@ func TestLowerDesugaring(t *testing.T) {
 		Production(items).Child(items, "Left").Term[tokens.AssignToken]().Child(items, "Right").As("Pair").EndProduction().Right[tokens.AssignToken]()
 	spec := gosetta.NewLowerPass[int64](grammar, desugarIR()).
 		Rule[surface.Group]().Child(surface.Group.UseInner).WithContext(mapping.EnterGroup).EndRule().
-		Rule[surface.Unless]().Build(core.MakeIf,
-		gosetta.Construct(core.MakeNot).Child(surface.Unless.UseCondition)).
+		Rule[surface.Unless]().Build(mapping.MakeUnless).
+		Child(surface.Unless.UseCondition).
 		Child(surface.Unless.UseBody).WithContext(mapping.EnterUnless).
-		Arg(gosetta.Construct(core.MakeEmpty)).EndBuild().EndRule().
+		EndBuild().EndRule().
 		Rule[surface.Literal]().Compute(mapping.LowerValue).EndRule().
 		Rule[surface.Block]().Build(core.MakeBlock).Sequence().
 		Child(surface.Block.UseItems).WithContext(mapping.EnterBlock).
@@ -79,7 +79,7 @@ func TestLowerDesugaring(t *testing.T) {
 	}
 	first := strings.Index(source, "lowerExpr(node.Condition,context)")
 	second := strings.Index(source, "lowerExpr(node.Body,step")
-	if first < 0 || second <= first || !strings.Contains(source, "MakeIf(") || !strings.Contains(source, "MakeNot(") || !strings.Contains(source, "MakeEmpty()") || !strings.Contains(source, "lowerExpr(node.Inner,step") {
+	if first < 0 || second <= first || !strings.Contains(source, "MakeUnless(") || !strings.Contains(source, "lowerExpr(node.Inner,step") {
 		t.Fatal(source)
 	}
 	dir := t.TempDir()
@@ -196,6 +196,17 @@ func TestLowerRejectsRecursiveIRList(t *testing.T) {
 		Rule[core.Value]().Build(core.MakeValue, gosetta.Field(core.Value.UseValue)).EndBuild().EndRule()
 	if _, err := spec.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), "recursive list walk") {
 		t.Fatalf("expected a recursive list diagnostic, got %v", err)
+	}
+}
+
+func TestLowerRejectsIncompatibleBuildSignature(t *testing.T) {
+	spec := gosetta.NewLowerPass[int64](desugarGrammar(), desugarIR()).
+		Rule[surface.Unless]().Build(mapping.WrongBuildSignature).
+		Child(surface.Unless.UseCondition).Child(surface.Unless.UseBody).EndBuild().EndRule().
+		Rule[surface.Group]().Child(surface.Group.UseInner).EndRule().
+		Rule[surface.Literal]().Compute(mapping.LowerValue).EndRule()
+	if _, err := spec.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), "string") {
+		t.Fatalf("expected incompatible Build input, got %v", err)
 	}
 }
 
