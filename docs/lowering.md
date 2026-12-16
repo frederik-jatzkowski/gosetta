@@ -80,7 +80,7 @@ type Context struct{}
 result := lowered.Run(program, lowered.Context{})
 ```
 
-Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, E]`. It runs once before the child, including for an empty child list. Siblings inherit their parent’s context. The first failure stops the traversal.
+Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, E]`. It runs once before the child, including for an empty child list. Siblings inherit their parentâ€™s context. The first failure stops the traversal.
 
 ## Chain IR passes
 

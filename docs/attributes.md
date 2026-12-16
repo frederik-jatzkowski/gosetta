@@ -36,7 +36,7 @@ func Spec() *gosetta.AttrSpec {
 }
 ```
 
-`Compute` takes a helper returning the attribute value directly. `ComputeResult` takes a helper returning `lean.Result` with the pass’s generated `CompileError`. Both helpers receive the rebuilt output variant. Its children already have their attributes and its own new attribute has the zero value until the helper returns.
+`Compute` takes a helper returning the attribute value directly. `ComputeResult` takes a helper returning `lean.Result` with the passâ€™s generated `CompileError`. Both helpers receive the rebuilt output variant. Its children already have their attributes and its own new attribute has the zero value until the helper returns.
 
 Call `IndexBy` on a rule to store its value under a key read from the source variant. The index receives the entry after the rule succeeds. An indexed pass returns the annotated program and an index for downstream passes. `Index(spec, stage)` refers to that index, and `FromIndex` reads it through a generated key accessor.
 
@@ -56,9 +56,9 @@ tree once the required attributes are available.
 | `NewAttrPassFactory[A](upstream, field)`, `Pass(rules...)` | Declare the new field and build its pass. |
 | `For[Variant]()` | Bind a rule factory to a concrete upstream variant. |
 | `Use(value)`, `Compute(helper)`, `ComputeResult(helper)` | Use a constant, an infallible computation, or a fallible computation. |
-| `FromChild(selector)` | Copy the child’s resolved attribute. |
+| `FromChild(selector)` | Copy the childâ€™s resolved attribute. |
 | `FromDeclaration(table)`, `FromReference(table, selector)` | Resolve the declaration or selected reference. |
-| `rule.IndexBy(selector)` | Index the rule’s successfully computed value. |
+| `rule.IndexBy(selector)` | Index the ruleâ€™s successfully computed value. |
 | `Index(spec, stage)`, `FromIndex(index, selector)` | Refer to an upstream index and read an attribute by the selected key. |
 
 The pass evaluates rules bottom-up, visiting children left to right.
