@@ -5,10 +5,14 @@ package validation
 import (
 	lean "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred"
-	dep3 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 )
 
-func validateProgram(input ast.Program) lean.Option[dep3.CompileError] {
+type CompileError struct {
+	Stage   string
+	Message string
+}
+
+func validateProgram(input ast.Program) lean.Option[CompileError] {
 	switch node := input.Case().(type) {
 	case ast.ProgramNode:
 		child0 := validateStatements(node.Statements)
@@ -19,16 +23,16 @@ func validateProgram(input ast.Program) lean.Option[dep3.CompileError] {
 		if child1.IsSome() {
 			return child1
 		}
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	}
-	return lean.Some(dep3.CompileError{Stage: "validation", Message: "unknown AST variant"})
+	return lean.Some(CompileError{Stage: "validation", Message: "unknown AST variant"})
 }
 
 //golean:termination:by sizeOf input
-func validateStatements(input ast.Statements) lean.Option[dep3.CompileError] {
+func validateStatements(input ast.Statements) lean.Option[CompileError] {
 	switch node := input.Case().(type) {
 	case ast.EmptyStatements:
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	case ast.MoreStatements:
 		child0 := validateStmt(node.Head)
 		if child0.IsSome() {
@@ -38,11 +42,11 @@ func validateStatements(input ast.Statements) lean.Option[dep3.CompileError] {
 		if child1.IsSome() {
 			return child1
 		}
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	}
-	return lean.Some(dep3.CompileError{Stage: "validation", Message: "unknown AST variant"})
+	return lean.Some(CompileError{Stage: "validation", Message: "unknown AST variant"})
 }
-func validateStmt(input ast.Stmt) lean.Option[dep3.CompileError] {
+func validateStmt(input ast.Stmt) lean.Option[CompileError] {
 	switch node := input.Case().(type) {
 	case ast.LetStmt:
 		child2 := validateExpr(node.Init)
@@ -53,18 +57,18 @@ func validateStmt(input ast.Stmt) lean.Option[dep3.CompileError] {
 		if !check0.IsOk() {
 			return check0.Error()
 		}
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	}
-	return lean.Some(dep3.CompileError{Stage: "validation", Message: "unknown AST variant"})
+	return lean.Some(CompileError{Stage: "validation", Message: "unknown AST variant"})
 }
 
 //golean:termination:by sizeOf input
-func validateExpr(input ast.Expr) lean.Option[dep3.CompileError] {
+func validateExpr(input ast.Expr) lean.Option[CompileError] {
 	switch node := input.Case().(type) {
 	case ast.IntLit:
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	case ast.VarExpr:
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	case ast.AddExpr:
 		child0 := validateExpr(node.Left)
 		if child0.IsSome() {
@@ -74,7 +78,7 @@ func validateExpr(input ast.Expr) lean.Option[dep3.CompileError] {
 		if child1.IsSome() {
 			return child1
 		}
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	case ast.MulExpr:
 		child0 := validateExpr(node.Left)
 		if child0.IsSome() {
@@ -84,22 +88,22 @@ func validateExpr(input ast.Expr) lean.Option[dep3.CompileError] {
 		if child1.IsSome() {
 			return child1
 		}
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	case ast.GroupExpr:
 		child0 := validateExpr(node.Inner)
 		if child0.IsSome() {
 			return child0
 		}
-		return lean.None[dep3.CompileError]()
+		return lean.None[CompileError]()
 	}
-	return lean.Some(dep3.CompileError{Stage: "validation", Message: "unknown AST variant"})
+	return lean.Some(CompileError{Stage: "validation", Message: "unknown AST variant"})
 }
 
 //golean:export
-func Run(program ast.Program) lean.Result[ast.Program, dep3.CompileError] {
+func Run(program ast.Program) lean.Result[ast.Program, CompileError] {
 	failed := validateProgram(program)
 	if failed.IsSome() {
-		return lean.Err[ast.Program](failed.UnwrapOr(dep3.CompileError{Stage: "validation", Message: "missing failure"}))
+		return lean.Err[ast.Program](failed.UnwrapOr(CompileError{Stage: "validation", Message: "missing failure"}))
 	}
-	return lean.Ok[ast.Program, dep3.CompileError](program)
+	return lean.Ok[ast.Program, CompileError](program)
 }

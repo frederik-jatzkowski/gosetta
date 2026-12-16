@@ -6,3 +6,7 @@ __pycache__/
 .lake/
 *_gen.go
 *.gen.go
+# The generated test fixtures are needed to compile their regeneration tools.
+!/examples/minicalc/internal/tooling/testdata/irchain/**/*_gen.go
+!/examples/minicalc/internal/tooling/testdata/irchain/**/*.gen.go
+!/examples/minicalc/internal/tooling/testdata/desugar/mapping/lower_gen.go

@@ -46,7 +46,7 @@ func TestDuplicateDeclaration(t *testing.T) {
 		t.Fatal(parsed.Error())
 	}
 	result := Run(parsed.Value().UnwrapOr(syntax.Program{}))
-	if failure := result.Error().UnwrapOr(syntax.CompileError{}); failure.Stage != "symbols" || failure.Message != "duplicate declaration" {
+	if failure := result.Error().UnwrapOr(CompileError{}); failure.Stage != "symbols" || failure.Message != "duplicate declaration" {
 		t.Fatalf("duplicate declaration error = %+v", failure)
 	}
 }

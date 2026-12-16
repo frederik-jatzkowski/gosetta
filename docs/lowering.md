@@ -58,31 +58,70 @@ Rule[inferred.ProgramNode]().
 The generated walk evaluates these steps left to right. At the root,
 `Build` wraps the completed operation list in an IR program.
 
-Use `Build` with explicit arguments to construct a target node directly.
-`Field` reads an input field, `LoweredChild` supplies the result of a
-child rule, and `Construct` creates a nested target node. For example, a
-desugaring pass could lower an `unless` variant to a core `if`:
+Use `Build` to construct a target node directly. `Field` reads an input field,
+fluent `Child` appends a lowered child, and `Construct` creates a nested
+target node. Use `Arg` to append an ordinary argument after a child.
 
 ```go
 Rule[surface.UnlessStmt]().
     Build(core.MakeIf,
-        gosetta.Construct(core.MakeNot,
-            gosetta.LoweredChild(surface.UnlessStmt.UseCondition)),
-        gosetta.LoweredChild(surface.UnlessStmt.UseBody),
-        gosetta.Construct(core.MakeEmptyBlock)).
-EndBuild().EndRule()
+        gosetta.Construct(core.MakeNot).Child(surface.UnlessStmt.UseCondition)).
+    Child(surface.UnlessStmt.UseBody).
+    Arg(gosetta.Construct(core.MakeEmptyBlock)).
+    EndBuild().EndRule()
 ```
 
-`Return` can return a lowered child directly. Use `Compute(helper)` when a helper produces the whole rule result. Like an
+Use `Rule[Variant]().Child(selector).EndRule()` to return a lowered child directly.
+Use `Compute(helper)` when a helper produces the whole rule result. Like an
 `Emit` helper, it takes the context and the original source variant and returns
-a `lean.Result` with the source syntax package’s `CompileError`. `Call` takes the
+a `lean.Result` with the lowering package’s generated `CompileError`. `Call` takes the
 context followed by its explicit arguments, including read-only table and index
 inputs where needed. The first failure ends the walk.
 
 Declare the context using `NewLowerPass[C]`. A custom context is the second
-argument to `Run` and is forwarded to every child. Use `NewLowerPass[struct{}]`
+argument to `Run` and is forwarded to children by default. Use `NewLowerPass[struct{}]`
 for a pass whose `Run` needs no context argument. Its helpers take the generated
 `EmptyContext` type, which go-lean can model as a named record.
+
+Use `Child(selector).WithContext(helper)` to derive a context for one child.
+The helper takes the current context and the original parent variant, and
+returns `lean.Result[C, CompileError]`. The generated walk calls it once
+before visiting the child. Descendants inherit the returned context and
+siblings inherit their parent's context. A helper failure stops the walk
+before visiting the child.
+
+## Chain IR passes
+
+An IR schema can be the input to a definition, attribute, validation, or
+lowering pass. Each stage declares its direct generated package dependencies
+in the composer. Pass the successful result of the earlier lowering into the
+next stage’s `Run`.
+
+```go
+toCminor := gosetta.NewLowerPass[Layout](clight.Spec(), cminor.Spec())
+toWasm := gosetta.NewLowerPass[WasmContext](cminor.Spec(), wasm.Spec())
+```
+
+For a source list, constructor `Child` lowers each element and passes the
+resulting list as one argument. In a sequence, `Child` splices the sequence
+produced by each element in order. A context helper runs once before the list,
+including for an empty list. It supplies the same context to each element.
+
+Definition, attribute, validation, and lowering stages each generate their own
+`CompileError`. The stage's fallible helpers return that package's error type.
+At the pipeline boundary, convert those failures to the public diagnostic type
+while preserving the stage and message.
+
+The chained fixture uses the MiniCalc parser and runs definition collection,
+attributes, and validation between two lowerings. Regenerate and check it from
+the module root.
+
+```console
+go run -tags=gosetta ./examples/minicalc/internal/tooling/testdata/irchain/gen
+go test ./examples/minicalc/internal/tooling/testdata/irchain
+go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...
+lake build
+```
 
 ## Generate and verify
 
@@ -114,8 +153,9 @@ Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
 | `NewLowerPass[C](upstream, ir)`, `Rule[Variant]()`, `EndRule()` | Map each source variant to a target result. |
 | `Build(constructor, args...).EndBuild()`, `Compute(helper)`, `Return(arg)` | Construct a target value, call a named helper, or return an argument. |
 | `Sequence()`, `Item[T]()` | Start a list-producing rule and optionally specify the item type before its steps. |
-| `Child(selector)`, `Emit(fn)` | Splice a child’s lowered list or append one item. Steps run in declaration order. |
+| `Child(selector)`, `Emit(fn)` | Use a lowered child or append one emitted item in a sequence. Constructor children supply one argument. Steps run in declaration order. |
 | `EndSequence()` | Finish the sequence. Within `Build(constructor).Sequence()`, close with `EndBuild().EndRule()`. Standalone sequences close with `EndRule()`. |
-| `Field(selector)`, `LoweredChild(selector)` | Read a source field or get a child’s lowered result. |
+| `Field(selector)`, `Arg(arg)` | Read a source field or append an argument to a constructor. |
+| `Child(selector).WithContext(helper)` | Derive the context for the selected child and its descendants. |
 | `Construct(constructor, args...)`, `Call(helper, args...)` | Build a nested target value or invoke a helper as an argument. |
 | `TableValue(table)`, `IndexValue(index)` | Pass a typed definition table or attribute index to a helper. |

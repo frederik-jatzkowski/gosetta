@@ -1,9 +1,11 @@
-# Annotate an AST
+# Annotate a tree
 
-An Attribute Pass builds a fresh AST with one additional field on the
-variants selected by its rules. The upstream grammar supplies the traversal
+An Attribute Pass builds a fresh tree with one additional field on the
+variants selected by its rules. The upstream tree schema supplies the traversal
 and field shapes. Each pass preserves the earlier fields. A variant without a
-rule is rebuilt with its transformed children.
+rule is rebuilt with its transformed children. Use a syntax, IR, or attribute
+spec as the input. For child lists, the helper receives the rebuilt elements
+in their original order.
 
 ## Resolve names
 
@@ -43,7 +45,7 @@ definition table remains read-only.
 Use `Use` for constant attribute values and `FromChild` to copy a child attribute. Resolve keys needed by a helper in an upstream pass.
 
 Children are visited left to right before the current node's attribute is
-computed. A helper can return a value or a `lean.Result` with a
+computed. A helper can return a value or a `lean.Result` with the attribute pass’s generated
 `CompileError`. The pass returns the first failure.
 
 Use a [Validation Pass](validation.md) to check rules against the annotated

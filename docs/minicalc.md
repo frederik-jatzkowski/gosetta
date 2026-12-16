@@ -168,11 +168,11 @@ func Spec() *gosetta.AttrSpec {
 ~~~
 
 ~~~go
-func inferDeclaredType(node LetStmt) lean.Result[types.Type, syntax.CompileError] {
+func inferDeclaredType(node LetStmt) lean.Result[types.Type, CompileError] {
 	if node.TypeName == "int" {
-		return lean.Ok[types.Type, syntax.CompileError](types.Int)
+		return lean.Ok[types.Type, CompileError](types.Int)
 	}
-	return lean.Err[types.Type](syntax.CompileError{Stage: "declared", Message: "unknown declared type"})
+	return lean.Err[types.Type](CompileError{Stage: "declared", Message: "unknown declared type"})
 }
 ~~~
 
@@ -212,11 +212,11 @@ func Spec() *gosetta.ValidationSpec {
 ~~~go
 type valid struct{}
 
-func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, syntax.CompileError] {
+func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, CompileError] {
 	if stmt.DeclaredType == inferred.TypeOf(stmt.Init) {
-		return lean.Ok[valid, syntax.CompileError](valid{})
+		return lean.Ok[valid, CompileError](valid{})
 	}
-	return lean.Err[valid](syntax.CompileError{Stage: "validation", Message: "initializer type does not match declaration"})
+	return lean.Err[valid](CompileError{Stage: "validation", Message: "initializer type does not match declaration"})
 }
 ~~~
 
@@ -298,7 +298,7 @@ func Spec() *gosetta.LowerSpec {
 		EndSequence().
 		EndRule().
 		Rule[inferred.GroupExpr]().
-		Return(gosetta.LoweredChild(inferred.GroupExpr.UseInner)).
+		Child(inferred.GroupExpr.UseInner).
 		EndRule()
 }
 ~~~
@@ -354,11 +354,16 @@ func Compile(source lean.ByteArray) lean.Result[ir.Program, syntax.CompileError]
 	if err := checked.Error(); err.IsSome() {
 		return fail(err)
 	}
-	return lowered.Run(checked.Value().UnwrapOr(inferred.Program{}))
+	result := lowered.Run(checked.Value().UnwrapOr(inferred.Program{}))
+	if err := result.Error(); err.IsSome() {
+		return fail(err)
+	}
+	return lean.Ok[ir.Program, syntax.CompileError](result.Value().UnwrapOr(ir.Program{}))
 }
 
-func fail(err lean.Option[syntax.CompileError]) lean.Result[ir.Program, syntax.CompileError] {
-	return lean.Err[ir.Program](err.UnwrapOr(syntax.CompileError{}))
+func fail[E ~struct{ Stage, Message string }](err lean.Option[E]) lean.Result[ir.Program, syntax.CompileError] {
+	var zero E
+	return lean.Err[ir.Program](syntax.CompileError(err.UnwrapOr(zero)))
 }
 ~~~
 

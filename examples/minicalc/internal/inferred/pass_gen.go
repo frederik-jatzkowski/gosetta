@@ -10,8 +10,12 @@ import (
 	lean "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared"
 	dep2 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols"
-	dep3 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 )
+
+type CompileError struct {
+	Stage   string
+	Message string
+}
 
 type ProgramNode struct {
 	Statements Statements
@@ -130,7 +134,7 @@ func (node GroupExpr) UseInferredType() uint8 { return node.InferredType }
 
 type passState struct {
 	Clock   uint64
-	Failure lean.Option[dep3.CompileError]
+	Failure lean.Option[CompileError]
 	Index   bool
 	Input0  ast.AttributeIndex
 }
@@ -139,9 +143,9 @@ func (s passState) advance() passState {
 	return passState{Clock: s.Clock + 1, Failure: s.Failure, Index: s.Index, Input0: s.Input0}
 }
 func (s passState) fail(message string) passState {
-	return s.withFailure(lean.Some(dep3.CompileError{Stage: "inferred", Message: message}))
+	return s.withFailure(lean.Some(CompileError{Stage: "inferred", Message: message}))
 }
-func (s passState) withFailure(failure lean.Option[dep3.CompileError]) passState {
+func (s passState) withFailure(failure lean.Option[CompileError]) passState {
 	return passState{Clock: s.Clock, Failure: failure, Index: s.Index, Input0: s.Input0}
 }
 
@@ -176,6 +180,9 @@ func walkProgram(input ast.Program, current passState) stepProgram {
 		entered := current.advance()
 		childStatements := walkStatements(node.Statements, entered)
 		childFinal := walkExpr(node.Final, childStatements.State)
+		if childFinal.State.Failure.IsSome() {
+			return stepProgram{Node: zero, State: childFinal.State}
+		}
 		return stepProgram{Node: NewProgramProgramNode(ProgramNode{Statements: childStatements.Node, Final: childFinal.Node}), State: childFinal.State.advance()}
 	}
 	return stepProgram{Node: zero, State: current.fail("unknown AST variant")}
@@ -200,6 +207,9 @@ func walkStatements(input ast.Statements, current passState) stepStatements {
 		entered := current.advance()
 		childHead := walkStmt(node.Head, entered)
 		childTail := walkStatements(node.Tail, childHead.State)
+		if childTail.State.Failure.IsSome() {
+			return stepStatements{Node: zero, State: childTail.State}
+		}
 		return stepStatements{Node: NewStatementsMoreStatements(MoreStatements{Head: childHead.Node, Tail: childTail.Node}), State: childTail.State.advance()}
 	}
 	return stepStatements{Node: zero, State: current.fail("unknown AST variant")}
@@ -219,6 +229,9 @@ func walkStmt(input ast.Stmt, current passState) stepStmt {
 	case ast.LetStmt:
 		entered := current.advance()
 		childInit := walkExpr(node.Init, entered)
+		if childInit.State.Failure.IsSome() {
+			return stepStmt{Node: zero, State: childInit.State}
+		}
 		return stepStmt{Node: NewStmtLetStmt(LetStmt{Name: node.Name, TypeName: node.TypeName, Init: childInit.Node, DefKey: node.DefKey, DeclaredType: node.DeclaredType}), State: childInit.State.advance()}
 	}
 	return stepStmt{Node: zero, State: current.fail("unknown AST variant")}
@@ -293,11 +306,11 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 }
 
 //golean:export
-func Run(program ast.Program, Input0 ast.AttributeIndex) lean.Result[Program, dep3.CompileError] {
-	initial := passState{Clock: 0, Failure: lean.None[dep3.CompileError](), Index: false, Input0: Input0}
+func Run(program ast.Program, Input0 ast.AttributeIndex) lean.Result[Program, CompileError] {
+	initial := passState{Clock: 0, Failure: lean.None[CompileError](), Index: false, Input0: Input0}
 	final := walkProgram(program, initial)
 	if final.State.Failure.IsSome() {
-		return lean.Err[Program](final.State.Failure.UnwrapOr(dep3.CompileError{Stage: "inferred", Message: "missing failure"}))
+		return lean.Err[Program](final.State.Failure.UnwrapOr(CompileError{Stage: "inferred", Message: "missing failure"}))
 	}
-	return lean.Ok[Program, dep3.CompileError](final.Node)
+	return lean.Ok[Program, CompileError](final.Node)
 }

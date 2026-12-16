@@ -9,6 +9,7 @@ import (
 type lowerEmitter struct {
 	*lowerAnalysis
 	out     *strings.Builder
+	helpers *strings.Builder
 	node    *lowerNode
 	result  lowerShape
 	counter int
@@ -69,8 +70,8 @@ func (e *lowerEmitter) unwrap(expr string, shape lowerShape, zero string) string
 	}
 	return e.local(result + ".Value().UnwrapOr(" + zero + ")")
 }
-func (e *lowerEmitter) inputArgs() string {
-	args := ",context"
+func (e *lowerEmitter) inputArgs(context string) string {
+	args := "," + context
 	for _, name := range e.orderedInputs() {
 		args += "," + name
 	}
@@ -85,6 +86,81 @@ func (a *lowerAnalysis) orderedInputs() []string {
 	}
 	return names
 }
+func (e *lowerEmitter) childContext(arg LowerArg) (string, error) {
+	if len(arg.contexts) == 0 {
+		return "context", nil
+	}
+	name, err := e.contextHelper(e.node, arg.contexts[0])
+	if err != nil {
+		return "", err
+	}
+	return e.unwrap(name+"(context,node)", lowerShape{}, "context"), nil
+}
+
+func (e *lowerEmitter) childCall(arg LowerArg, field attrField, seed string) (string, error) {
+	context, err := e.childContext(arg)
+	if err != nil {
+		return "", err
+	}
+	return "lower" + field.sort + "(node." + field.name + seed + e.inputArgs(context) + ")", nil
+}
+
+// A list mapper accumulates in reverse order, just like sequence rules. A
+// splice passes its existing seed directly into each list-producing child.
+func (e *lowerEmitter) listChild(arg LowerArg, field attrField, seed string) (string, error) {
+	context, err := e.childContext(arg)
+	if err != nil {
+		return "", err
+	}
+	child := e.shapes[field.sort]
+	splice := seed != ""
+	list := child
+	childSeed := ",acc.Values"
+	if !splice {
+		list = listShape(child.value)
+		seed = list.value + "{}"
+		childSeed = ""
+		if child.item != "" {
+			childSeed = "," + child.value + "{}"
+		}
+	}
+	name := fmt.Sprintf("lower%sList%d", e.node.variant.name, e.counter)
+	e.counter++
+	inputTypes := map[string]string{}
+	for typ, input := range e.inputs {
+		inputTypes[input] = typ
+	}
+	fields, init, keep, args := "", "", "", ""
+	for _, input := range e.orderedInputs() {
+		fields += input + " " + inputTypes[input] + ";"
+		init += input + ":" + input + ","
+		keep += input + ":acc." + input + ","
+		args += ",acc." + input
+	}
+	fmt.Fprintf(e.helpers, "type %sState struct { Values %s; Context %s; Failure lean.Option[CompileError]; %s }\n", name, list.value, e.contextName(), fields)
+	fmt.Fprintf(e.helpers, "func %sStep(value ast.%s,acc %sState) lean.FoldControl[%sState] {\n", name, field.sort, name, name)
+	fmt.Fprintf(e.helpers, "next:=lower%s(value%s,acc.Context%s)\n", field.sort, childSeed, args)
+	fmt.Fprintf(e.helpers, "if !next.IsOk(){return lean.FoldControl[%sState]{State:%sState{Values:acc.Values,Context:acc.Context,Failure:next.Error(),%s},Stop:true}}\n", name, name, keep)
+	if splice {
+		e.helpers.WriteString("values:=next.Value().UnwrapOr(acc.Values)\n")
+	} else {
+		fmt.Fprintf(e.helpers, "item:=next.Value().UnwrapOr(%s)\n", e.zeroValue(child))
+		item := "item"
+		if child.item != "" {
+			item = e.reverse(child, item)
+		}
+		fmt.Fprintf(e.helpers, "values:=lean.Cons(%s,acc.Values)\n", item)
+	}
+	fmt.Fprintf(e.helpers, "return lean.FoldControl[%sState]{State:%sState{Values:values,Context:acc.Context,Failure:lean.None[CompileError](),%s},Stop:false}\n}\n", name, name, keep)
+	result := e.local("lean.FoldListUntil(node." + field.name + "," + name + "State{Values:" + seed + ",Context:" + context + ",Failure:lean.None[CompileError]()," + init + "}," + name + "Step).State")
+	fmt.Fprintf(e.out, "if %s.Failure.IsSome(){return lean.Err[%s](%s.Failure.UnwrapOr(CompileError{Stage:%q,Message:%q}))}\n", result, e.result.value, result, e.ctx.Package, "missing lowering failure")
+	if splice {
+		return result + ".Values", nil
+	}
+	fmt.Fprintf(e.helpers, "func %sPrepend(value %s,acc %s) %s { return lean.Cons(value,acc) }\n", name, child.value, list.value, list.value)
+	return e.local("lean.FoldList(" + result + ".Values," + list.value + "{}," + name + "Prepend)"), nil
+}
+
 func (e *lowerEmitter) expression(arg LowerArg) (string, error) {
 	switch arg.kind {
 	case "field", "child":
@@ -96,12 +172,19 @@ func (e *lowerEmitter) expression(arg LowerArg) (string, error) {
 		if arg.kind == "field" {
 			return accessed, nil
 		}
-		shape := e.shapes[field.sort]
-		args := e.inputArgs()
-		if shape.item != "" {
-			args = "," + shape.value + "{}" + args
+		if field.list {
+			return e.listChild(arg, field, "")
 		}
-		value := e.unwrap("lower"+field.sort+"("+accessed+args+")", shape, "")
+		shape := e.shapes[field.sort]
+		seed := ""
+		if shape.item != "" {
+			seed = "," + shape.value + "{}"
+		}
+		call, err := e.childCall(arg, field, seed)
+		if err != nil {
+			return "", err
+		}
+		value := e.unwrap(call, shape, "")
 		if shape.item != "" {
 			value = e.local(e.reverse(shape, value))
 		}
@@ -165,8 +248,8 @@ func (a *lowerAnalysis) reverse(shape lowerShape, value string) string {
 	return "lean.FoldList(" + value + "," + shape.value + "{}," + a.listStep(shape) + ")"
 }
 func (a *lowerAnalysis) render() ([]SourceFile, error) {
-	var out strings.Builder
-	fmt.Fprintf(&out, "package %s\n", a.ctx.Package)
+	var out, helpers strings.Builder
+	fmt.Fprintf(&out, "package %s\n%s", a.ctx.Package, compileErrorDecl)
 	if a.emptyContext() {
 		out.WriteString("\ntype EmptyContext struct{}\n")
 	}
@@ -205,8 +288,10 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 			for _, f := range variant.fields {
 				recursive = recursive || f.sort == sort.name
 			}
-			fmt.Fprintf(&cases, "case ast.%s:\n", variant.name)
-			e := lowerEmitter{lowerAnalysis: a, out: &cases, node: n, result: result}
+			if sort.enum {
+				fmt.Fprintf(&cases, "case ast.%s:\n", variant.name)
+			}
+			e := lowerEmitter{lowerAnalysis: a, out: &cases, helpers: &helpers, node: n, result: result}
 			var value string
 			if n.rule.isSequence {
 				value = n.seq.value + "{}"
@@ -214,16 +299,27 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 					value = "seed"
 				}
 				for _, step := range n.rule.sequence {
-					if step.selector != nil {
-						field, _, err := a.selectField(n, step.selector)
+					if step.kind == "child" {
+						field, _, err := a.selectField(n, step.value)
 						if err != nil {
 							return nil, err
 						}
 						usesNode = true
-						value = e.unwrap("lower"+field.sort+"(node."+field.name+","+value+args+")", n.seq, "")
+						if field.list {
+							value, err = e.listChild(step, field, value)
+							if err != nil {
+								return nil, err
+							}
+							continue
+						}
+						call, err := e.childCall(step, field, ","+value)
+						if err != nil {
+							return nil, err
+						}
+						value = e.unwrap(call, n.seq, "")
 					} else {
 						start := cases.Len()
-						expr, err := e.expression(step.emit)
+						expr, err := e.expression(step)
 						if err != nil {
 							return nil, err
 						}
@@ -238,13 +334,17 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 					}
 					value = name + "(" + a.reverse(n.seq, value) + ")"
 				}
-			} else if result.item != "" && n.rule.expr.kind == "child" {
+			} else if result.item != "" && n.rule.expr.kind == "child" && !a.isListChild(n, n.rule.expr) {
 				field, _, err := a.selectField(n, n.rule.expr.value)
 				if err != nil {
 					return nil, err
 				}
 				usesNode = true
-				fmt.Fprintf(&cases, "return lower%s(node.%s,seed%s)\n", field.sort, field.name, args)
+				call, err := e.childCall(n.rule.expr, field, ",seed")
+				if err != nil {
+					return nil, err
+				}
+				fmt.Fprintf(&cases, "return %s\n", call)
 				continue
 			} else {
 				start := cases.Len()
@@ -263,13 +363,24 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 		if recursive {
 			out.WriteString("//golean:termination:by sizeOf input\n")
 		}
-		binder := ""
-		if usesNode {
-			binder = "node:="
+		fmt.Fprintf(&out, "func lower%s(input ast.%s%s, context %s%s) lean.Result[%s,%s]{\n",
+			sort.name, sort.name, acc, a.contextName(), params, result.value, a.failure)
+		if sort.enum {
+			binder := ""
+			if usesNode {
+				binder = "node:="
+			}
+			fmt.Fprintf(&out, "switch %sinput.Case().(type){\n%s}\nreturn lean.Err[%s](%s{Stage:%q,Message:%q})\n",
+				binder, cases.String(), result.value, a.failure, a.ctx.Package, "unknown AST variant")
+		} else {
+			if usesNode {
+				out.WriteString("node:=input\n")
+			}
+			out.WriteString(cases.String())
 		}
-		fmt.Fprintf(&out, "func lower%s(input ast.%s%s%s) lean.Result[%s,%s]{switch %sinput.Case().(type){\n%s}\nreturn lean.Err[%s](%s{Stage:%q,Message:%q})\n}\n",
-			sort.name, sort.name, acc, ", context "+a.contextName()+params, result.value, a.failure, binder, cases.String(), result.value, a.failure, a.ctx.Package, "unknown AST variant")
+		out.WriteString("}\n")
 	}
+	out.WriteString(helpers.String())
 	result := a.shapes[a.root]
 	if a.emptyContext() {
 		args = strings.Replace(args, ",context", ",EmptyContext{}", 1)
@@ -280,4 +391,9 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	files := a.file(out.String())
 	files[0].Filename = "lower_gen.go"
 	return files, nil
+}
+
+func (a *lowerAnalysis) isListChild(n *lowerNode, arg LowerArg) bool {
+	field, _, _ := a.selectField(n, arg.value)
+	return field.list
 }

@@ -41,9 +41,14 @@ func Compile(source lean.ByteArray) lean.Result[ir.Program, syntax.CompileError]
 	if err := checked.Error(); err.IsSome() {
 		return fail(err)
 	}
-	return lowered.Run(checked.Value().UnwrapOr(inferred.Program{}))
+	result := lowered.Run(checked.Value().UnwrapOr(inferred.Program{}))
+	if err := result.Error(); err.IsSome() {
+		return fail(err)
+	}
+	return lean.Ok[ir.Program, syntax.CompileError](result.Value().UnwrapOr(ir.Program{}))
 }
 
-func fail(err lean.Option[syntax.CompileError]) lean.Result[ir.Program, syntax.CompileError] {
-	return lean.Err[ir.Program](err.UnwrapOr(syntax.CompileError{}))
+func fail[E ~struct{ Stage, Message string }](err lean.Option[E]) lean.Result[ir.Program, syntax.CompileError] {
+	var zero E
+	return lean.Err[ir.Program](syntax.CompileError(err.UnwrapOr(zero)))
 }

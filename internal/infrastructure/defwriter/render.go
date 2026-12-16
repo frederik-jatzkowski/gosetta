@@ -9,9 +9,11 @@ import (
 type Spec struct {
 	Package, AST, Root string
 	Sorts              []Sort
+	HasLists           bool
 }
 type Sort struct {
 	Name     string
+	Enum     bool
 	Variants []Variant
 }
 type Variant struct {
@@ -21,11 +23,21 @@ type Variant struct {
 	Accessor, Anchor   string
 	After              bool
 }
-type Child struct{ Field, Sort string }
+type Child struct {
+	Field, Sort string
+	List        bool
+}
 
 func Render(spec Spec) (string, error) {
 	if err := validate(spec); err != nil {
 		return "", err
+	}
+	for _, sort := range spec.Sorts {
+		for _, variant := range sort.Variants {
+			for _, child := range variant.Children {
+				spec.HasLists = spec.HasLists || child.List
+			}
+		}
 	}
 	var output strings.Builder
 	err := source.Execute(&output, spec)
@@ -105,6 +117,8 @@ import (
  ast {{printf "%q" .AST}}
  "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 )
+
+type CompileError struct { Stage string; Message string }
 
 // Key is the source-order identity of a declaration.
 type Key struct { ID uint32 }
@@ -203,7 +217,7 @@ type state struct {
  Scope scope
  Clock uint64
  Next uint32
- Failure lean.Option[ast.CompileError]
+ Failure lean.Option[CompileError]
 }
 
 func (s state) advance() state {
@@ -228,7 +242,7 @@ func (s state) close(outer scope, id uint64) state {
 }
 
 func (s state) fail(message string) state {
- return state{Table:s.Table,Scope:s.Scope,Clock:s.Clock,Next:s.Next,Failure:lean.Some(ast.CompileError{Stage:"symbols",Message:message})}
+ return state{Table:s.Table,Scope:s.Scope,Clock:s.Clock,Next:s.Next,Failure:lean.Some(CompileError{Stage:{{printf "%q" .Package}},Message:message})}
 }
 
 func (s state) declare(name string,anchor uint64,after bool) state {
@@ -243,7 +257,7 @@ func (s state) declare(name string,anchor uint64,after bool) state {
 }
 
 {{range .Sorts}}
-{{$self:=false}}{{$usesNode:=false}}{{$sort:=.Name}}
+{{$self:=false}}{{$usesNode:=false}}{{$sort:=.Name}}{{$enum:=.Enum}}
 {{range .Variants}}
 {{if or .Children .Accessor}}{{$usesNode = true}}{{end}}
 {{range .Children}}{{if eq .Sort $sort}}{{$self = true}}{{end}}{{end}}
@@ -251,9 +265,11 @@ func (s state) declare(name string,anchor uint64,after bool) state {
 {{if $self}}//golean:termination:by sizeOf input{{end}}
 func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[string,uint64]) state {
  if current.Failure.IsSome() {return current}
- switch {{if $usesNode}}node:={{end}}input.Case().(type) {
+ {{if $enum}}switch {{if $usesNode}}node:={{end}}input.Case().(type) {
+ {{else if $usesNode}}node:=input{{end}}
  {{range .Variants}}
- case ast.{{.Name}}:
+ {{if $enum}}case ast.{{.Name}}:{{end}}
+  {{$variant:=.Name}}
   entered:=current.advance()
   {{$state:="entered"}}
   {{if or .Children .Accessor}}path:=ancestry.Insert({{printf "%q" .Name}},entered.Clock){{end}}
@@ -261,22 +277,36 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
   occurrence:={{$state}}.recordOccurrence(){{$state = "occurrence"}}
   {{if .Accessor}}declared:={{$state}}.declare(node.{{.Accessor}}(),path.Find({{printf "%q" .Anchor}}).UnwrapOr(0),{{.After}}){{$state = "declared"}}{{end}}
   {{range $i,$child:=.Children}}
-  step{{$i}}:=walk{{$child.Sort}}(node.{{$child.Field}},{{$state}},path)
+  {{if $child.List}}
+  step{{$i}}:=lean.FoldListUntil(node.{{$child.Field}},listState{State:{{$state}},Path:path},walk{{$variant}}{{$child.Field}}Step).State.State
+  {{else}}step{{$i}}:=walk{{$child.Sort}}(node.{{$child.Field}},{{$state}},path){{end}}
   {{$state = printf "step%d" $i}}
   {{end}}
   return {{$state}}.close({{if .Scope}}current.Scope{{else}}{{$state}}.Scope{{end}},entered.Clock)
  {{end}}
- }
- return current.fail("unknown AST variant")
+ {{if $enum}}}
+ return current.fail("unknown AST variant"){{end}}
 }
 {{end}}
 
-// Run builds the immutable definition table for an AST.
-func Run(program ast.{{.Root}}) lean.Result[DefTable,ast.CompileError] {
+{{if .HasLists}}type listState struct {
+ State state
+ Path lean.OrderedMap[string,uint64]
+}
+
+{{range .Sorts}}{{range .Variants}}{{$variant:=.Name}}{{range .Children}}{{if .List}}
+func walk{{$variant}}{{.Field}}Step(value ast.{{.Sort}}, acc listState) lean.FoldControl[listState] {
+ next:=walk{{.Sort}}(value,acc.State,acc.Path)
+ return lean.FoldControl[listState]{State:listState{State:next,Path:acc.Path},Stop:next.Failure.IsSome()}
+}
+{{end}}{{end}}{{end}}{{end}}{{end}}
+
+// Run builds the immutable definition table for a tree.
+func Run(program ast.{{.Root}}) lean.Result[DefTable,CompileError] {
  empty:=DefTable{Entries:lean.OrderedMap[uint32,Binding]{},Scopes:lean.OrderedMap[uint64,ScopeInfo]{},Exits:lean.OrderedMap[uint64,uint64]{},Declarations:lean.OrderedMap[uint64,Key]{},OccurrenceScopes:lean.OrderedMap[uint64,uint64]{}}
- initial:=state{Table:empty.addScope(0,lean.None[uint64]()),Scope:scope{Names:lean.OrderedMap[string,Key]{},ID:0},Clock:0,Next:0,Failure:lean.None[ast.CompileError]()}
+ initial:=state{Table:empty.addScope(0,lean.None[uint64]()),Scope:scope{Names:lean.OrderedMap[string,Key]{},ID:0},Clock:0,Next:0,Failure:lean.None[CompileError]()}
  result:=walk{{.Root}}(program,initial,lean.OrderedMap[string,uint64]{})
- if result.Failure.IsSome() {return lean.Err[DefTable](result.Failure.UnwrapOr(ast.CompileError{Stage:"symbols",Message:"missing failure"}))}
- return lean.Ok[DefTable,ast.CompileError](result.Table)
+ if result.Failure.IsSome() {return lean.Err[DefTable](result.Failure.UnwrapOr(CompileError{Stage:{{printf "%q" .Package}},Message:"missing failure"}))}
+ return lean.Ok[DefTable,CompileError](result.Table)
 }
 `))

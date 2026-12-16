@@ -51,7 +51,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 	if err := r.declarations(&out, p, rules); err != nil {
 		return nil, err
 	}
-	failure := r.qualifier(r.syntax) + "CompileError"
+	failure := "CompileError"
 	attribute := r.typeName(p.typ)
 	index, err := attrIndexOf(p)
 	if err != nil {
@@ -73,26 +73,43 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 		recursive := false
 		usesNode := false
 		for _, v := range s.variants {
-			fmt.Fprintf(&cases, "case ast.%s:\n", v.name)
+			if s.enum {
+				fmt.Fprintf(&cases, "case ast.%s:\n", v.name)
+			}
 			state := "entered"
 			cases.WriteString("entered := current.advance()\n")
 			var fields []string
+			var rebuildLists strings.Builder
 			for _, f := range v.fields {
 				usesNode = true
 				val := "node." + f.name
 				if f.sort != "" {
 					recursive = recursive || f.sort == s.name
 					child := "child" + f.name
-					fmt.Fprintf(&cases, "%s := walk%s(%s,%s)\n", child, f.sort, val, state)
-					state = child + ".State"
-					val = child + ".Node"
+					if f.list {
+						list := "lean.List[" + f.sort + "]"
+						acc := "walk" + v.name + f.name + "List"
+						fmt.Fprintf(&helpers, "type %s struct { Nodes %s; State passState }\n", acc, list)
+						fmt.Fprintf(&helpers, "func %sStep(value ast.%s, acc %s) lean.FoldControl[%s] {\n", acc, f.sort, acc, acc)
+						fmt.Fprintf(&helpers, "next := walk%s(value,acc.State)\nreturn lean.FoldControl[%s]{State:%s{Nodes:lean.Cons(next.Node,acc.Nodes),State:next.State},Stop:next.State.Failure.IsSome()}\n}\n", f.sort, acc, acc)
+						fmt.Fprintf(&helpers, "func %sPrepend(value %s, acc %s) %s { return lean.Cons(value,acc) }\n", acc, f.sort, list, list)
+						fmt.Fprintf(&cases, "%s := lean.FoldListUntil(%s,%s{Nodes:%s{},State:%s},%sStep).State\n", child, val, acc, list, state, acc)
+						state = child + ".State"
+						val = "rebuilt" + f.name
+						fmt.Fprintf(&rebuildLists, "%s := lean.FoldList(%s.Nodes,%s{},%sPrepend)\n", val, child, list, acc)
+					} else {
+						fmt.Fprintf(&cases, "%s := walk%s(%s,%s)\n", child, f.sort, val, state)
+						state = child + ".State"
+						val = child + ".Node"
+					}
 				}
 				fields = append(fields, f.name+":"+val)
 			}
+			if state != "entered" || rules[v.name] != nil && len(v.fields) != 0 {
+				fmt.Fprintf(&cases, "if %s.Failure.IsSome() { return step%s{Node:zero,State:%s} }\n", state, s.name, state)
+			}
+			cases.WriteString(rebuildLists.String())
 			if rule := rules[v.name]; rule != nil {
-				if len(v.fields) != 0 {
-					fmt.Fprintf(&cases, "if %s.Failure.IsSome() { return step%s{Node:zero,State:%s} }\n", state, s.name, state)
-				}
 				expr, optional, fallible, err := r.ruleExpression(&helpers, p, rules, v, rule, fields)
 				if err != nil {
 					return nil, fmt.Errorf("%s: %w", v.name, err)
@@ -112,16 +129,29 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 					state = "indexed"
 				}
 			}
-			fmt.Fprintf(&cases, "return step%s{Node:New%s%s(%s{%s}),State:%s.advance()}\n", s.name, s.name, v.name, v.name, strings.Join(fields, ","), state)
+			node := v.name + "{" + strings.Join(fields, ",") + "}"
+			if s.enum {
+				node = "New" + s.name + v.name + "(" + node + ")"
+			}
+			fmt.Fprintf(&cases, "return step%s{Node:%s,State:%s.advance()}\n", s.name, node, state)
 		}
 		if recursive {
 			fmt.Fprintln(&walk, "//golean:termination:by sizeOf input")
 		}
-		fmt.Fprintf(&walk, "func walk%s(input ast.%s,current passState) step%s {\nzero := %s{}\nif current.Failure.IsSome() {return step%s{Node:zero,State:current}}\nswitch ", s.name, s.name, s.name, s.name, s.name)
-		if usesNode {
-			walk.WriteString("node:=")
+		fmt.Fprintf(&walk, "func walk%s(input ast.%s,current passState) step%s {\nzero := %s\nif current.Failure.IsSome() {return step%s{Node:zero,State:current}}\n", s.name, s.name, s.name, r.treeZero(s.name, p, rules), s.name)
+		if s.enum {
+			walk.WriteString("switch ")
+			if usesNode {
+				walk.WriteString("node:=")
+			}
+			fmt.Fprintf(&walk, "input.Case().(type) {\n%s}\nreturn step%s{Node:zero,State:current.fail(%q)}\n", cases.String(), s.name, "unknown AST variant")
+		} else {
+			if usesNode {
+				walk.WriteString("node:=input\n")
+			}
+			walk.WriteString(cases.String())
 		}
-		fmt.Fprintf(&walk, "input.Case().(type) {\n%s}\nreturn step%s{Node:zero,State:current.fail(%q)}\n}\n", cases.String(), s.name, "unknown AST variant")
+		walk.WriteString("}\n")
 	}
 	args, fields, init, reuse := r.stateInputs()
 	fmt.Fprintf(&out, "\ntype passState struct { Clock uint64; Failure lean.Option[%s]; Index %s; %s }\n", failure, indexType, fields)
@@ -241,4 +271,31 @@ func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules
 		return "entered." + input + ".Lookup(node." + field + ")", true, false, nil
 	}
 	return expr, optional, fallible, err
+}
+
+func (r *attrRender) treeZero(name string, p *AttrSpec, rules map[string]*attrRule) string {
+	for _, sort := range r.sorts {
+		if sort.name != name || sort.enum {
+			continue
+		}
+		record := sort.variants[0]
+		fields := make([]string, 0, len(record.fields)+1)
+		for _, field := range record.fields {
+			value := ""
+			switch {
+			case field.list:
+				value = field.typ + "{}"
+			case field.sort != "":
+				value = r.treeZero(field.sort, p, rules)
+			default:
+				value = r.zero(field.value)
+			}
+			fields = append(fields, field.name+":"+value)
+		}
+		if rules[record.name] != nil {
+			fields = append(fields, p.attribute+":"+r.zero(p.typ))
+		}
+		return name + "{" + strings.Join(fields, ",") + "}"
+	}
+	return name + "{}"
 }

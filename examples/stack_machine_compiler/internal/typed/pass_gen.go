@@ -10,6 +10,11 @@ import (
 	dep2 "github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/types"
 )
 
+type CompileError struct {
+	Stage   string
+	Message string
+}
+
 type ProgramNode struct {
 	Expression Expr
 }
@@ -130,7 +135,7 @@ func (node NotExpr) UseInferredType() dep2.Type { return node.InferredType }
 
 type passState struct {
 	Clock   uint64
-	Failure lean.Option[ast.CompileError]
+	Failure lean.Option[CompileError]
 	Index   bool
 }
 
@@ -138,9 +143,9 @@ func (s passState) advance() passState {
 	return passState{Clock: s.Clock + 1, Failure: s.Failure, Index: s.Index}
 }
 func (s passState) fail(message string) passState {
-	return s.withFailure(lean.Some(ast.CompileError{Stage: "typed", Message: message}))
+	return s.withFailure(lean.Some(CompileError{Stage: "typed", Message: message}))
 }
-func (s passState) withFailure(failure lean.Option[ast.CompileError]) passState {
+func (s passState) withFailure(failure lean.Option[CompileError]) passState {
 	return passState{Clock: s.Clock, Failure: failure, Index: s.Index}
 }
 
@@ -158,6 +163,9 @@ func walkProgram(input ast.Program, current passState) stepProgram {
 	case ast.ProgramNode:
 		entered := current.advance()
 		childExpression := walkExpr(node.Expression, entered)
+		if childExpression.State.Failure.IsSome() {
+			return stepProgram{Node: zero, State: childExpression.State}
+		}
 		return stepProgram{Node: NewProgramProgramNode(ProgramNode{Expression: childExpression.Node}), State: childExpression.State.advance()}
 	}
 	return stepProgram{Node: zero, State: current.fail("unknown AST variant")}
@@ -276,11 +284,11 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 }
 
 //golean:export
-func Run(program ast.Program) lean.Result[Program, ast.CompileError] {
-	initial := passState{Clock: 0, Failure: lean.None[ast.CompileError](), Index: false}
+func Run(program ast.Program) lean.Result[Program, CompileError] {
+	initial := passState{Clock: 0, Failure: lean.None[CompileError](), Index: false}
 	final := walkProgram(program, initial)
 	if final.State.Failure.IsSome() {
-		return lean.Err[Program](final.State.Failure.UnwrapOr(ast.CompileError{Stage: "typed", Message: "missing failure"}))
+		return lean.Err[Program](final.State.Failure.UnwrapOr(CompileError{Stage: "typed", Message: "missing failure"}))
 	}
-	return lean.Ok[Program, ast.CompileError](final.Node)
+	return lean.Ok[Program, CompileError](final.Node)
 }

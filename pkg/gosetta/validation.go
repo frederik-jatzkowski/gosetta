@@ -15,7 +15,7 @@ func (p *ValidationSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	failure := r.qualifier(r.syntax) + "CompileError"
+	failure := "CompileError"
 	checks := map[string][]string{}
 	for _, check := range p.checks {
 		name, fn, err := r.helper(check.helper)
@@ -27,21 +27,30 @@ func (p *ValidationSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 		}
 		checks[check.node.Name()] = append(checks[check.node.Name()], name)
 	}
-	var out strings.Builder
-	fmt.Fprintf(&out, "package %s\n", ctx.Package)
+	var out, helpers strings.Builder
+	fmt.Fprintf(&out, "package %s\n%s", ctx.Package, compileErrorDecl)
 	for _, s := range r.sorts {
 		recursive := false
 		usesNode := false
 		var cases strings.Builder
 		for _, v := range s.variants {
-			fmt.Fprintf(&cases, "case ast.%s:\n", v.name)
+			if s.enum {
+				fmt.Fprintf(&cases, "case ast.%s:\n", v.name)
+			}
 			for i, f := range v.fields {
 				if f.sort == "" {
 					continue
 				}
 				recursive = recursive || f.sort == s.name
 				usesNode = true
-				fmt.Fprintf(&cases, "child%d:=validate%s(node.%s)\nif child%d.IsSome() {return child%d}\n", i, f.sort, f.name, i, i)
+				if f.list {
+					step := "validate" + v.name + f.name + "Step"
+					fmt.Fprintf(&helpers, "func %s(value ast.%s, _ lean.Option[CompileError]) lean.FoldControl[lean.Option[CompileError]] {\n failure:=validate%s(value)\n return lean.FoldControl[lean.Option[CompileError]]{State:failure,Stop:failure.IsSome()}\n}\n", step, f.sort, f.sort)
+					fmt.Fprintf(&cases, "child%d:=lean.FoldListUntil(node.%s,lean.None[CompileError](),%s).State\n", i, f.name, step)
+				} else {
+					fmt.Fprintf(&cases, "child%d:=validate%s(node.%s)\n", i, f.sort, f.name)
+				}
+				fmt.Fprintf(&cases, "if child%d.IsSome() {return child%d}\n", i, i)
 			}
 			for i, fn := range checks[v.name] {
 				usesNode = true
@@ -52,12 +61,22 @@ func (p *ValidationSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 		if recursive {
 			out.WriteString("\n//golean:termination:by sizeOf input\n")
 		}
-		fmt.Fprintf(&out, "func validate%s(input ast.%s) lean.Option[%s] {switch ", s.name, s.name, failure)
-		if usesNode {
-			out.WriteString("node:=")
+		fmt.Fprintf(&out, "func validate%s(input ast.%s) lean.Option[%s] {\n", s.name, s.name, failure)
+		if s.enum {
+			out.WriteString("switch ")
+			if usesNode {
+				out.WriteString("node:=")
+			}
+			fmt.Fprintf(&out, "input.Case().(type) {\n%s}\nreturn lean.Some(%s{Stage:%q,Message:%q})\n", cases.String(), failure, ctx.Package, "unknown AST variant")
+		} else {
+			if usesNode {
+				out.WriteString("node:=input\n")
+			}
+			out.WriteString(cases.String())
 		}
-		fmt.Fprintf(&out, "input.Case().(type) {\n%s}\nreturn lean.Some(%s{Stage:%q,Message:%q})\n}\n", cases.String(), failure, ctx.Package, "unknown AST variant")
+		out.WriteString("}\n")
 	}
+	out.WriteString(helpers.String())
 	fmt.Fprintf(&out, "\n//golean:export\nfunc Run(program ast.%s) lean.Result[ast.%s,%s] {\nfailed:=validate%s(program)\nif failed.IsSome() {return lean.Err[ast.%s](failed.UnwrapOr(%s{Stage:%q,Message:%q}))}\nreturn lean.Ok[ast.%s,%s](program)\n}\n", r.root, r.root, failure, r.root, r.root, failure, ctx.Package, "missing failure", r.root, failure)
 	return r.file(out.String()), nil
 }

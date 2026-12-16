@@ -16,7 +16,7 @@ func TestAnnotateOperandsAndResult(t *testing.T) {
 	}
 	checked := Run(parsed.Value().UnwrapOr(syntax.Program{}))
 	if checked.IsErr() {
-		t.Fatal(checked.Error().UnwrapOr(syntax.CompileError{}))
+		t.Fatal(checked.Error().UnwrapOr(CompileError{}))
 	}
 	root := checked.Value().UnwrapOr(Program{}).Case().(ProgramNode)
 	eq := root.Expression.Case().(EqExpr)

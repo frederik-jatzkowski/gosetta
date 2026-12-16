@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-type astSpec interface{ syntaxSpec() *SyntaxSpec }
-
-func (p *SyntaxSpec) syntaxSpec() *SyntaxSpec { return p }
+type treeSpec interface {
+	treeSchema(*attrRender) (string, []attrSort, error)
+}
 
 // AttrSpec describes a tree-to-tree pass that attaches one attribute.
 type AttrSpec struct {
-	upstream  astSpec
+	upstream  treeSpec
 	attribute string
 	typ       reflect.Type
 	rules     []*attrRule
@@ -45,8 +45,7 @@ func (p *DefSpec) Table(stage string) TableInput { return TableInput{stage: stag
 func (p *AttrSpec) Index(stage string) IndexInput { return IndexInput{stage: stage, spec: p} }
 
 // NewAttrPass derives the output tree from a syntax or attribute pass spec.
-func NewAttrPass(upstream astSpec) *AttrSpec { return &AttrSpec{upstream: upstream} }
-func (p *AttrSpec) syntaxSpec() *SyntaxSpec  { return p.upstream.syntaxSpec() }
+func NewAttrPass(upstream treeSpec) *AttrSpec { return &AttrSpec{upstream: upstream} }
 func (p *AttrSpec) Attribute[T any](field string) *AttrSpec {
 	p.attribute, p.typ = field, reflect.TypeFor[T]()
 	return p
@@ -137,7 +136,7 @@ func attrFunction(fn any) (string, reflect.Type, error) {
 
 // ValidationSpec describes checks that run on an existing AST.
 type ValidationSpec struct {
-	upstream astSpec
+	upstream treeSpec
 	checks   []validationCheck
 }
 type validationCheck struct {
@@ -149,8 +148,8 @@ type ValidationRule struct {
 	node reflect.Type
 }
 
-func NewValidationPass(upstream astSpec) *ValidationSpec { return &ValidationSpec{upstream: upstream} }
-func (p *ValidationSpec) Rule[T any]() ValidationRule    { return ValidationRule{p, reflect.TypeFor[T]()} }
+func NewValidationPass(upstream treeSpec) *ValidationSpec { return &ValidationSpec{upstream: upstream} }
+func (p *ValidationSpec) Rule[T any]() ValidationRule     { return ValidationRule{p, reflect.TypeFor[T]()} }
 
 type ValidationRuleChecks struct {
 	rule   ValidationRule

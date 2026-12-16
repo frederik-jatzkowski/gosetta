@@ -12,6 +12,11 @@ import (
 	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 )
 
+type CompileError struct {
+	Stage   string
+	Message string
+}
+
 type ProgramNode struct {
 	Statements Statements
 	Final      Expr
@@ -105,7 +110,7 @@ func (node GroupExpr) UseInner() Expr { return node.Inner }
 
 type passState struct {
 	Clock   uint64
-	Failure lean.Option[ast.CompileError]
+	Failure lean.Option[CompileError]
 	Index   bool
 	Input0  dep2.DefTable
 }
@@ -114,9 +119,9 @@ func (s passState) advance() passState {
 	return passState{Clock: s.Clock + 1, Failure: s.Failure, Index: s.Index, Input0: s.Input0}
 }
 func (s passState) fail(message string) passState {
-	return s.withFailure(lean.Some(ast.CompileError{Stage: "resolved", Message: message}))
+	return s.withFailure(lean.Some(CompileError{Stage: "resolved", Message: message}))
 }
-func (s passState) withFailure(failure lean.Option[ast.CompileError]) passState {
+func (s passState) withFailure(failure lean.Option[CompileError]) passState {
 	return passState{Clock: s.Clock, Failure: failure, Index: s.Index, Input0: s.Input0}
 }
 
@@ -135,6 +140,9 @@ func walkProgram(input ast.Program, current passState) stepProgram {
 		entered := current.advance()
 		childStatements := walkStatements(node.Statements, entered)
 		childFinal := walkExpr(node.Final, childStatements.State)
+		if childFinal.State.Failure.IsSome() {
+			return stepProgram{Node: zero, State: childFinal.State}
+		}
 		return stepProgram{Node: NewProgramProgramNode(ProgramNode{Statements: childStatements.Node, Final: childFinal.Node}), State: childFinal.State.advance()}
 	}
 	return stepProgram{Node: zero, State: current.fail("unknown AST variant")}
@@ -159,6 +167,9 @@ func walkStatements(input ast.Statements, current passState) stepStatements {
 		entered := current.advance()
 		childHead := walkStmt(node.Head, entered)
 		childTail := walkStatements(node.Tail, childHead.State)
+		if childTail.State.Failure.IsSome() {
+			return stepStatements{Node: zero, State: childTail.State}
+		}
 		return stepStatements{Node: NewStatementsMoreStatements(MoreStatements{Head: childHead.Node, Tail: childTail.Node}), State: childTail.State.advance()}
 	}
 	return stepStatements{Node: zero, State: current.fail("unknown AST variant")}
@@ -221,26 +232,35 @@ func walkExpr(input ast.Expr, current passState) stepExpr {
 		entered := current.advance()
 		childLeft := walkExpr(node.Left, entered)
 		childRight := walkExpr(node.Right, childLeft.State)
+		if childRight.State.Failure.IsSome() {
+			return stepExpr{Node: zero, State: childRight.State}
+		}
 		return stepExpr{Node: NewExprAddExpr(AddExpr{Left: childLeft.Node, Right: childRight.Node}), State: childRight.State.advance()}
 	case ast.MulExpr:
 		entered := current.advance()
 		childLeft := walkExpr(node.Left, entered)
 		childRight := walkExpr(node.Right, childLeft.State)
+		if childRight.State.Failure.IsSome() {
+			return stepExpr{Node: zero, State: childRight.State}
+		}
 		return stepExpr{Node: NewExprMulExpr(MulExpr{Left: childLeft.Node, Right: childRight.Node}), State: childRight.State.advance()}
 	case ast.GroupExpr:
 		entered := current.advance()
 		childInner := walkExpr(node.Inner, entered)
+		if childInner.State.Failure.IsSome() {
+			return stepExpr{Node: zero, State: childInner.State}
+		}
 		return stepExpr{Node: NewExprGroupExpr(GroupExpr{Inner: childInner.Node}), State: childInner.State.advance()}
 	}
 	return stepExpr{Node: zero, State: current.fail("unknown AST variant")}
 }
 
 //golean:export
-func Run(program ast.Program, Input0 dep2.DefTable) lean.Result[Program, ast.CompileError] {
-	initial := passState{Clock: 0, Failure: lean.None[ast.CompileError](), Index: false, Input0: Input0}
+func Run(program ast.Program, Input0 dep2.DefTable) lean.Result[Program, CompileError] {
+	initial := passState{Clock: 0, Failure: lean.None[CompileError](), Index: false, Input0: Input0}
 	final := walkProgram(program, initial)
 	if final.State.Failure.IsSome() {
-		return lean.Err[Program](final.State.Failure.UnwrapOr(ast.CompileError{Stage: "resolved", Message: "missing failure"}))
+		return lean.Err[Program](final.State.Failure.UnwrapOr(CompileError{Stage: "resolved", Message: "missing failure"}))
 	}
-	return lean.Ok[Program, ast.CompileError](final.Node)
+	return lean.Ok[Program, CompileError](final.Node)
 }

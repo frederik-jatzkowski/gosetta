@@ -8,10 +8,10 @@ import (
 )
 
 type DefSpec struct {
-	syntax *SyntaxSpec
-	scopes map[reflect.Type]bool
-	rules  map[reflect.Type]declaration
-	err    error
+	upstream treeSpec
+	scopes   map[reflect.Type]bool
+	rules    map[reflect.Type]declaration
+	err      error
 }
 
 type declaration struct {
@@ -21,8 +21,8 @@ type declaration struct {
 }
 
 // NewDefPass derives a definition traversal from an upstream grammar.
-func NewDefPass(syntax *SyntaxSpec) *DefSpec {
-	return &DefSpec{syntax: syntax, scopes: make(map[reflect.Type]bool), rules: make(map[reflect.Type]declaration)}
+func NewDefPass(upstream treeSpec) *DefSpec {
+	return &DefSpec{upstream: upstream, scopes: make(map[reflect.Type]bool), rules: make(map[reflect.Type]declaration)}
 }
 
 func (p *DefSpec) fail(err error) {
@@ -103,39 +103,30 @@ func (p *DefSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	if p.err != nil {
 		return nil, p.err
 	}
-	if p.syntax == nil {
-		return nil, fmt.Errorf("definition pass requires an upstream syntax spec")
-	}
-	g, err := p.syntax.compileGrammar()
-	if err != nil {
-		return nil, err
-	}
+
 	if len(p.scopes) == 0 || len(p.rules) == 0 {
 		return nil, fmt.Errorf("definition pass requires a scope and declaration rule")
 	}
-	var ast string
+	nodes := make([]reflect.Type, 0, len(p.scopes)+len(p.rules))
 	for typ := range p.scopes {
-		if ast != "" && ast != typ.PkgPath() {
-			return nil, fmt.Errorf("scope rules must use variants from one AST package")
-		}
-		ast = typ.PkgPath()
+		nodes = append(nodes, typ)
 	}
-	astFound := false
-	for _, dep := range ctx.Dependencies {
-		if dep.ImportPath == ast {
-			astFound = true
-		}
+	for typ := range p.rules {
+		nodes = append(nodes, typ)
 	}
-	if !astFound || ast == "" {
-		return nil, fmt.Errorf("definition pass requires the upstream AST stage as a direct dependency")
+	tree, err := prepareAttr(ctx, p.upstream, nodes)
+	if err != nil {
+		return nil, err
 	}
-	spec := defwriter.Spec{Package: ctx.Package, AST: ast, Root: g.Start}
+	spec := defwriter.Spec{Package: ctx.Package, AST: tree.ast, Root: tree.root}
 	variants := map[string]bool{}
-	for _, rule := range g.Statements {
-		variants[rule.Variant] = true
+	for _, sort := range tree.sorts {
+		for _, variant := range sort.variants {
+			variants[variant.name] = true
+		}
 	}
 	check := func(typ reflect.Type) error {
-		if typ.PkgPath() != ast || !variants[typ.Name()] {
+		if typ.PkgPath() != tree.ast || !variants[typ.Name()] {
 			return fmt.Errorf("%s is not an upstream AST variant", typ)
 		}
 		return nil
@@ -153,16 +144,13 @@ func (p *DefSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 			return nil, err
 		}
 	}
-	for _, sort := range g.Sorts {
-		out := defwriter.Sort{Name: sort.Name}
-		for _, rule := range g.Statements {
-			if rule.Left != sort.Name {
-				continue
-			}
-			v := defwriter.Variant{Name: rule.Variant}
-			for _, f := range rule.Fields {
-				if f.TokenField == "" {
-					v.Children = append(v.Children, defwriter.Child{Field: f.Name, Sort: rule.Right[f.Position]})
+	for _, sort := range tree.sorts {
+		out := defwriter.Sort{Name: sort.name, Enum: sort.enum}
+		for _, rule := range sort.variants {
+			v := defwriter.Variant{Name: rule.name}
+			for _, f := range rule.fields {
+				if f.sort != "" {
+					v.Children = append(v.Children, defwriter.Child{Field: f.name, Sort: f.sort, List: f.list})
 				}
 			}
 			for typ, independent := range p.scopes {
@@ -177,8 +165,8 @@ func (p *DefSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 				}
 				v.Accessor, v.Anchor, v.After = decl.accessor, decl.anchor.Name(), decl.after
 				valid := false
-				for _, f := range rule.Fields {
-					if "Use"+f.Name == v.Accessor && f.ValueType == "string" {
+				for _, f := range rule.fields {
+					if "Use"+f.name == v.Accessor && f.typ == "string" {
 						valid = true
 					}
 				}

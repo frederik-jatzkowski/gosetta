@@ -14,7 +14,13 @@ import (
 func CompileAST(program syntax.Program) lean.Result[ir.Program, syntax.CompileError] {
 	checked := typed.Run(program)
 	if checked.IsErr() {
-		return lean.Err[ir.Program](checked.Error().UnwrapOr(syntax.CompileError{Stage: "typed", Message: "missing error"}))
+		failure := checked.Error().UnwrapOr(typed.CompileError{Stage: "typed", Message: "missing error"})
+		return lean.Err[ir.Program](syntax.CompileError{Stage: failure.Stage, Message: failure.Message})
 	}
-	return lowered.Run(checked.Value().UnwrapOr(typed.Program{}))
+	result := lowered.Run(checked.Value().UnwrapOr(typed.Program{}))
+	if result.IsErr() {
+		failure := result.Error().UnwrapOr(lowered.CompileError{Stage: "lowered", Message: "missing error"})
+		return lean.Err[ir.Program](syntax.CompileError{Stage: failure.Stage, Message: failure.Message})
+	}
+	return lean.Ok[ir.Program, syntax.CompileError](result.Value().UnwrapOr(ir.Program{Ops: lean.List[ir.Op]{}}))
 }

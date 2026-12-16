@@ -1,7 +1,8 @@
 # Collect definitions
 
 A Definition Pass collects declarations into an immutable binding table.
-The [parser spec](parser.md) supplies the AST shape and child order. The
+The upstream syntax, IR, or attribute spec supplies the tree shape and child
+order. List elements are visited left to right. The
 Definition Pass spec chooses which variants introduce scopes, which variants
 declare names, and when each binding becomes visible.
 
@@ -84,7 +85,7 @@ go tool go-lean verify ./examples/minicalc/internal/symbols
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewDefPass(syntax)` | Derive the definition walk from a syntax spec. |
+| `NewDefPass(upstream)` | Derive the definition walk from a syntax, IR, or attribute spec. |
 | `IndependentScope[Variant]()`, `ShadowingScope[Variant]()` | Open a scope at the variant, with outer bindings hidden or accessible, respectively. |
 | `Declare[Variant](nameSelector)` | Select a declaration variant and its generated string accessor. |
 | `VisibleIn[Anchor]()`, `VisibleAfter[Anchor]()` | Make the declaration visible on entry to or exit from the nearest matching anchor. |

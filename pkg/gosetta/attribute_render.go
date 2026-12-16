@@ -11,7 +11,11 @@ import (
 
 const leanImport = "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 
-type attrField struct{ name, sort, typ string }
+type attrField struct {
+	name, sort, typ string
+	list            bool
+	value           reflect.Type
+}
 type attrVariant struct {
 	name   string
 	fields []attrField
@@ -19,6 +23,7 @@ type attrVariant struct {
 type attrSort struct {
 	name     string
 	variants []attrVariant
+	enum     bool
 }
 
 type attrRender struct {
@@ -26,7 +31,6 @@ type attrRender struct {
 	imports map[string]string
 	inputs  map[string]string
 	ast     string
-	syntax  string
 	root    string
 	sorts   []attrSort
 }
@@ -80,7 +84,7 @@ func attrRules(p *AttrSpec) (map[string]*attrRule, error) {
 	return rules, nil
 }
 
-func prepareAttr(ctx StageContext, upstream astSpec, nodes []reflect.Type) (*attrRender, error) {
+func prepareAttr(ctx StageContext, upstream treeSpec, nodes []reflect.Type) (*attrRender, error) {
 	if upstream == nil || len(nodes) == 0 {
 		return nil, fmt.Errorf("pass requires an upstream AST and at least one rule")
 	}
@@ -98,50 +102,21 @@ func prepareAttr(ctx StageContext, upstream astSpec, nodes []reflect.Type) (*att
 		return nil, fmt.Errorf("missing direct dependency for AST %s", ast)
 	}
 	r := &attrRender{ctx: ctx, ast: ast, imports: map[string]string{leanImport: "lean", ast: "ast"}, inputs: map[string]string{}}
-	r.syntax = ast
-	var ancestry []*AttrSpec
-	for spec, ok := upstream.(*AttrSpec); ok; spec, ok = spec.upstream.(*AttrSpec) {
-		ancestry = append(ancestry, spec)
-		if len(spec.rules) == 0 {
-			return nil, fmt.Errorf("upstream attribute pass has no rules")
-		}
-		r.syntax = spec.rules[0].node.PkgPath()
-	}
-	grammar, err := upstream.syntaxSpec().compileGrammar()
+	root, sorts, err := upstream.treeSchema(r)
 	if err != nil {
 		return nil, err
 	}
-	r.root = grammar.Start
-	variants := map[string]bool{}
-	for _, s := range grammar.Sorts {
-		out := attrSort{name: s.Name}
-		for _, prod := range grammar.Statements {
-			if prod.Left != s.Name {
-				continue
-			}
-			v := attrVariant{name: prod.Variant}
-			variants[v.name] = true
-			for _, f := range prod.Fields {
-				field := attrField{name: f.Name, typ: f.ValueType}
-				if f.TokenField == "" {
-					field.sort = prod.Right[f.Position]
-					field.typ = field.sort
-				}
-				v.fields = append(v.fields, field)
-			}
-			for i := len(ancestry) - 1; i >= 0; i-- {
-				previous := ancestry[i]
-				for _, rule := range previous.rules {
-					if rule.node.Name() == v.name {
-						v.fields = append(v.fields, attrField{name: previous.attribute, typ: r.typeName(previous.typ)})
-						break
-					}
-				}
-			}
-			out.variants = append(out.variants, v)
-		}
-		r.sorts = append(r.sorts, out)
+	if err := validateTreeWalk(sorts); err != nil {
+		return nil, err
 	}
+	r.root, r.sorts = root, sorts
+	variants := map[string]bool{}
+	for _, sort := range sorts {
+		for _, variant := range sort.variants {
+			variants[variant.name] = true
+		}
+	}
+
 	for _, node := range nodes {
 		if !variants[node.Name()] {
 			return nil, fmt.Errorf("%s is not an upstream AST variant", node)
@@ -196,11 +171,14 @@ func (r *attrRender) result(typ, payload reflect.Type) bool {
 		return m.Type.Out(0)
 	}
 	err := unwrap(failure)
-	return err.Name() == "CompileError" && err.PkgPath() == r.syntax && (payload == nil || unwrap(value) == payload)
+	return err.Name() == "CompileError" && err.PkgPath() == r.ctx.ImportPath && (payload == nil || unwrap(value) == payload)
 }
 
 func (r *attrRender) declarations(out *strings.Builder, p *AttrSpec, rules map[string]*attrRule) error {
 	for _, s := range r.sorts {
+		if !s.enum {
+			continue
+		}
 		names := []string{}
 		for i, v := range s.variants {
 			name := v.name
@@ -211,7 +189,7 @@ func (r *attrRender) declarations(out *strings.Builder, p *AttrSpec, rules map[s
 		}
 		fmt.Fprintf(out, "//golean:generate:enum %s { %s }\n", s.name, strings.Join(names, ", "))
 	}
-	fmt.Fprintf(out, "package %s\n", r.ctx.Package)
+	fmt.Fprintf(out, "package %s\n%s", r.ctx.Package, compileErrorDecl)
 	for _, s := range r.sorts {
 		for _, v := range s.variants {
 			fields := append([]attrField(nil), v.fields...)
@@ -242,7 +220,7 @@ func (r *attrRender) child(out *strings.Builder, p *AttrSpec, rules map[string]*
 		return "", err
 	}
 	for _, f := range v.fields {
-		if f.name != field || f.sort == "" {
+		if f.name != field || f.sort == "" || f.list {
 			continue
 		}
 		for _, s := range r.sorts {
@@ -254,6 +232,9 @@ func (r *attrRender) child(out *strings.Builder, p *AttrSpec, rules map[string]*
 				if rules[child.name] == nil {
 					return "", fmt.Errorf("%s.%s: missing attribute on %s", v.name, field, child.name)
 				}
+			}
+			if !s.enum {
+				return "child" + field + ".Node." + p.attribute, nil
 			}
 			fmt.Fprintf(out, "\nfunc %s(child %s) %s { switch value:=child.Case().(type) {\n", name, s.name, r.typeName(p.typ))
 			for _, child := range s.variants {

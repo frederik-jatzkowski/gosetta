@@ -45,6 +45,28 @@ Keep generated Go in version control. If a downstream spec uses generated
 Go types, generate the upstream package before compiling a tool that imports
 that spec. Keep an upstream-only executable available for this step.
 
+## Compose passes over an IR
+
+Register each IR schema as a stage. Set `LeanEnums: true` when the schema
+declares enums. A lowering stage depends on both its source tree package and
+its target IR package, plus any definition tables or indexes it reads.
+Definition, attribute, and validation stages can use that IR schema as their
+source too.
+
+```go
+gosetta.Stage{
+    Name:      "clight2cminor",
+    Package:   "clight2cminor",
+    Builder:   gosetta.NewLowerPass[Context](clight.Spec(), cminor.Spec()),
+    DependsOn: []string{"clight", "cminor"},
+}
+```
+
+`DependsOn` controls generation order and imports. The compiler driver calls
+each generated `Run` and passes its output to the next stage. See
+[chained lowering](lowering.md#chain-ir-passes) for list traversal and
+pass-local errors.
+
 ## Ownership and rollback
 
 Each registered stage owns its directory's `*_gen.go` files. A builder returns

@@ -2,13 +2,13 @@ package declared
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
+
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/types"
 )
 
-func inferDeclaredType(node LetStmt) lean.Result[types.Type, syntax.CompileError] {
+func inferDeclaredType(node LetStmt) lean.Result[types.Type, CompileError] {
 	if node.TypeName == "int" {
-		return lean.Ok[types.Type, syntax.CompileError](types.Int)
+		return lean.Ok[types.Type, CompileError](types.Int)
 	}
-	return lean.Err[types.Type](syntax.CompileError{Stage: "declared", Message: "unknown declared type"})
+	return lean.Err[types.Type](CompileError{Stage: "declared", Message: "unknown declared type"})
 }

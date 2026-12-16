@@ -6,6 +6,11 @@ import (
 	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 )
 
+type CompileError struct {
+	Stage   string
+	Message string
+}
+
 // Key is the source-order identity of a declaration.
 type Key struct{ ID uint32 }
 
@@ -117,7 +122,7 @@ type state struct {
 	Scope   scope
 	Clock   uint64
 	Next    uint32
-	Failure lean.Option[ast.CompileError]
+	Failure lean.Option[CompileError]
 }
 
 func (s state) advance() state {
@@ -144,7 +149,7 @@ func (s state) close(outer scope, id uint64) state {
 }
 
 func (s state) fail(message string) state {
-	return state{Table: s.Table, Scope: s.Scope, Clock: s.Clock, Next: s.Next, Failure: lean.Some(ast.CompileError{Stage: "symbols", Message: message})}
+	return state{Table: s.Table, Scope: s.Scope, Clock: s.Clock, Next: s.Next, Failure: lean.Some(CompileError{Stage: "symbols", Message: message})}
 }
 
 func (s state) declare(name string, anchor uint64, after bool) state {
@@ -169,6 +174,7 @@ func walkProgram(input ast.Program, current state, ancestry lean.OrderedMap[stri
 	switch node := input.Case().(type) {
 
 	case ast.ProgramNode:
+
 		entered := current.advance()
 
 		path := ancestry.Insert("ProgramNode", entered.Clock)
@@ -193,6 +199,7 @@ func walkStatements(input ast.Statements, current state, ancestry lean.OrderedMa
 	switch node := input.Case().(type) {
 
 	case ast.EmptyStatements:
+
 		entered := current.advance()
 
 		occurrence := entered.recordOccurrence()
@@ -200,6 +207,7 @@ func walkStatements(input ast.Statements, current state, ancestry lean.OrderedMa
 		return occurrence.close(occurrence.Scope, entered.Clock)
 
 	case ast.MoreStatements:
+
 		entered := current.advance()
 
 		path := ancestry.Insert("MoreStatements", entered.Clock)
@@ -223,6 +231,7 @@ func walkStmt(input ast.Stmt, current state, ancestry lean.OrderedMap[string, ui
 	switch node := input.Case().(type) {
 
 	case ast.LetStmt:
+
 		entered := current.advance()
 
 		path := ancestry.Insert("LetStmt", entered.Clock)
@@ -246,6 +255,7 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 	switch node := input.Case().(type) {
 
 	case ast.IntLit:
+
 		entered := current.advance()
 
 		occurrence := entered.recordOccurrence()
@@ -253,6 +263,7 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 		return occurrence.close(occurrence.Scope, entered.Clock)
 
 	case ast.VarExpr:
+
 		entered := current.advance()
 
 		occurrence := entered.recordOccurrence()
@@ -260,6 +271,7 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 		return occurrence.close(occurrence.Scope, entered.Clock)
 
 	case ast.AddExpr:
+
 		entered := current.advance()
 
 		path := ancestry.Insert("AddExpr", entered.Clock)
@@ -273,6 +285,7 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 		return step1.close(step1.Scope, entered.Clock)
 
 	case ast.MulExpr:
+
 		entered := current.advance()
 
 		path := ancestry.Insert("MulExpr", entered.Clock)
@@ -286,6 +299,7 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 		return step1.close(step1.Scope, entered.Clock)
 
 	case ast.GroupExpr:
+
 		entered := current.advance()
 
 		path := ancestry.Insert("GroupExpr", entered.Clock)
@@ -300,13 +314,13 @@ func walkExpr(input ast.Expr, current state, ancestry lean.OrderedMap[string, ui
 	return current.fail("unknown AST variant")
 }
 
-// Run builds the immutable definition table for an AST.
-func Run(program ast.Program) lean.Result[DefTable, ast.CompileError] {
+// Run builds the immutable definition table for a tree.
+func Run(program ast.Program) lean.Result[DefTable, CompileError] {
 	empty := DefTable{Entries: lean.OrderedMap[uint32, Binding]{}, Scopes: lean.OrderedMap[uint64, ScopeInfo]{}, Exits: lean.OrderedMap[uint64, uint64]{}, Declarations: lean.OrderedMap[uint64, Key]{}, OccurrenceScopes: lean.OrderedMap[uint64, uint64]{}}
-	initial := state{Table: empty.addScope(0, lean.None[uint64]()), Scope: scope{Names: lean.OrderedMap[string, Key]{}, ID: 0}, Clock: 0, Next: 0, Failure: lean.None[ast.CompileError]()}
+	initial := state{Table: empty.addScope(0, lean.None[uint64]()), Scope: scope{Names: lean.OrderedMap[string, Key]{}, ID: 0}, Clock: 0, Next: 0, Failure: lean.None[CompileError]()}
 	result := walkProgram(program, initial, lean.OrderedMap[string, uint64]{})
 	if result.Failure.IsSome() {
-		return lean.Err[DefTable](result.Failure.UnwrapOr(ast.CompileError{Stage: "symbols", Message: "missing failure"}))
+		return lean.Err[DefTable](result.Failure.UnwrapOr(CompileError{Stage: "symbols", Message: "missing failure"}))
 	}
-	return lean.Ok[DefTable, ast.CompileError](result.Table)
+	return lean.Ok[DefTable, CompileError](result.Table)
 }

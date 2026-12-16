@@ -108,18 +108,20 @@ func resolve(t *testing.T, source string) resolved.Program {
 	return must(t, resolved.Run(program, must(t, symbols.Run(program))))
 }
 
-func must[T any](t *testing.T, result lean.Result[T, syntax.CompileError]) T {
+func must[T any, E ~struct{ Stage, Message string }](t *testing.T, result lean.Result[T, E]) T {
 	t.Helper()
 	if err := result.Error(); err.IsSome() {
-		t.Fatal(err.UnwrapOr(syntax.CompileError{}))
+		var zero E
+		t.Fatal(err.UnwrapOr(zero))
 	}
 	var zero T
 	return result.Value().UnwrapOr(zero)
 }
 
-func requireFailure[T any](t *testing.T, result lean.Result[T, syntax.CompileError], stage, message string) {
+func requireFailure[T any, E ~struct{ Stage, Message string }](t *testing.T, result lean.Result[T, E], stage, message string) {
 	t.Helper()
-	err := result.Error().UnwrapOr(syntax.CompileError{})
+	var zero E
+	err := syntax.CompileError(result.Error().UnwrapOr(zero))
 	if err.Stage != stage || !strings.Contains(err.Message, message) {
 		t.Fatalf("got %v, want %s error containing %q", err, stage, message)
 	}

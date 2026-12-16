@@ -57,6 +57,6 @@ func Spec() *gosetta.LowerSpec {
 		EndSequence().
 		EndRule().
 		Rule[inferred.GroupExpr]().
-		Return(gosetta.LoweredChild(inferred.GroupExpr.UseInner)).
+		Child(inferred.GroupExpr.UseInner).
 		EndRule()
 }

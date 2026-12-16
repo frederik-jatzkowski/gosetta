@@ -10,21 +10,17 @@ import (
 // LowerSpec describes exhaustive translations from an upstream AST to an IR.
 type LowerSpec struct {
 	context  reflect.Type
-	upstream astSpec
+	upstream treeSpec
 	ir       *IRSpec
 	rules    []*lowerRule
 }
 type lowerRule struct {
 	node       reflect.Type
 	expr       LowerArg
-	sequence   []lowerStep
+	sequence   []LowerArg
 	isSequence bool
 	item       reflect.Type
 	wrapper    any
-}
-type lowerStep struct {
-	selector any
-	emit     LowerArg
 }
 type LowerRule struct {
 	pass *LowerSpec
@@ -39,21 +35,58 @@ type LowerRuleEnd struct {
 
 // LowerArg describes a typed literal operation in a lowering rule.
 type LowerArg struct {
-	kind  string
-	value any
-	args  []LowerArg
+	kind     string
+	value    any
+	args     []LowerArg
+	contexts []any
 }
 
 func Field(selector any) LowerArg        { return LowerArg{kind: "field", value: selector} }
-func LoweredChild(selector any) LowerArg { return LowerArg{kind: "child", value: selector} }
+func loweredChild(selector any) LowerArg { return LowerArg{kind: "child", value: selector} }
 func Construct(constructor any, args ...LowerArg) LowerArg {
-	return LowerArg{"constructor", constructor, args}
+	return LowerArg{kind: "constructor", value: constructor, args: args}
 }
-func Call(helper any, args ...LowerArg) LowerArg { return LowerArg{"call", helper, args} }
-func TableValue(table TableInput) LowerArg       { return LowerArg{kind: "table", value: table} }
-func IndexValue(index IndexInput) LowerArg       { return LowerArg{kind: "index", value: index} }
+func Call(helper any, args ...LowerArg) LowerArg {
+	return LowerArg{kind: "call", value: helper, args: args}
+}
+func TableValue(table TableInput) LowerArg { return LowerArg{kind: "table", value: table} }
+func IndexValue(index IndexInput) LowerArg { return LowerArg{kind: "index", value: index} }
 
-func NewLowerPass[C any](upstream astSpec, ir *IRSpec) *LowerSpec {
+// Child appends a lowered child to a constructor's arguments.
+func (arg LowerArg) Child(selector any) LowerArg {
+	return arg.Arg(loweredChild(selector))
+}
+
+// Arg appends an argument to a constructor.
+func (arg LowerArg) Arg(input LowerArg) LowerArg {
+	if arg.kind != "constructor" {
+		return LowerArg{kind: "invalidConstructorArg"}
+	}
+	arg.args = append(slices.Clone(arg.args), input)
+	return arg
+}
+
+// WithContext derives context for this child or the last child of a constructor.
+func (arg LowerArg) WithContext(helper any) LowerArg {
+	if arg.kind == "constructor" {
+		arg.args = withChildContext(arg.args, helper)
+		return arg
+	}
+	arg.contexts = append(slices.Clone(arg.contexts), helper)
+	return arg
+}
+
+func withChildContext(args []LowerArg, helper any) []LowerArg {
+	if len(args) == 0 {
+		return []LowerArg{{kind: "invalidContext"}}
+	}
+	args = slices.Clone(args)
+	last := &args[len(args)-1]
+	last.contexts = append(slices.Clone(last.contexts), helper)
+	return args
+}
+
+func NewLowerPass[C any](upstream treeSpec, ir *IRSpec) *LowerSpec {
 	return &LowerSpec{context: reflect.TypeFor[C](), upstream: upstream, ir: ir}
 }
 func (p *LowerSpec) Rule[T any]() LowerRule {
@@ -70,6 +103,19 @@ func (r LowerRule) Build(constructor any, args ...LowerArg) LowerBuild {
 	rule := *r.rule
 	rule.expr = Construct(constructor, args...)
 	return LowerBuild{LowerRule{r.pass, &rule}}
+}
+func (b LowerBuild) Child(selector any) LowerBuild {
+	return b.Arg(loweredChild(selector))
+}
+func (b LowerBuild) Arg(input LowerArg) LowerBuild {
+	rule := *b.rule.rule
+	rule.expr = rule.expr.Arg(input)
+	return LowerBuild{LowerRule{b.rule.pass, &rule}}
+}
+func (b LowerBuild) WithContext(helper any) LowerBuild {
+	rule := *b.rule.rule
+	rule.expr = rule.expr.WithContext(helper)
+	return LowerBuild{LowerRule{b.rule.pass, &rule}}
 }
 func (b LowerBuild) EndBuild() LowerRuleEnd { return b.rule.Return(b.rule.rule.expr) }
 func (b LowerBuild) Sequence() LowerBuildSequenceStart {
@@ -95,6 +141,9 @@ func (s LowerBuildSequenceStart) EndSequence() LowerBuildEnd {
 func (s LowerBuildSequence) Child(selector any) LowerBuildSequence {
 	return LowerBuildSequence{s.sequence.Child(selector)}
 }
+func (s LowerBuildSequence) WithContext(helper any) LowerBuildSequence {
+	return LowerBuildSequence{s.sequence.WithContext(helper)}
+}
 func (s LowerBuildSequence) Emit(fn any) LowerBuildSequence {
 	return LowerBuildSequence{s.sequence.Emit(fn)}
 }
@@ -103,6 +152,13 @@ func (s LowerBuildSequence) EndSequence() LowerBuildEnd {
 	return LowerBuildEnd{LowerRuleEnd{r.pass, *r.rule}}
 }
 func (b LowerBuildEnd) EndBuild() LowerRuleEnd { return b.rule }
+func (r LowerRule) Child(selector any) LowerRuleEnd {
+	return r.Return(loweredChild(selector))
+}
+func (r LowerRuleEnd) WithContext(helper any) LowerRuleEnd {
+	r.rule.expr = r.rule.expr.WithContext(helper)
+	return r
+}
 func (r LowerRule) Compute(helper any) LowerRuleEnd {
 	return r.Return(LowerArg{kind: "ruleHelper", value: helper})
 }
@@ -129,11 +185,15 @@ func (s LowerSequenceStart) Emit(fn any) LowerSequence {
 }
 func (s LowerSequenceStart) EndSequence() LowerSequenceEnd { return s.sequence.EndSequence() }
 func (s LowerSequence) Child(selector any) LowerSequence {
-	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{selector: selector})
+	s.parent.rule.sequence = append(s.parent.rule.sequence, loweredChild(selector))
+	return s
+}
+func (s LowerSequence) WithContext(helper any) LowerSequence {
+	s.parent.rule.sequence = withChildContext(s.parent.rule.sequence, helper)
 	return s
 }
 func (s LowerSequence) Emit(fn any) LowerSequence {
-	s.parent.rule.sequence = append(s.parent.rule.sequence, lowerStep{emit: LowerArg{kind: "ruleHelper", value: fn}})
+	s.parent.rule.sequence = append(s.parent.rule.sequence, LowerArg{kind: "ruleHelper", value: fn})
 	return s
 }
 func (s LowerSequence) EndSequence() LowerSequenceEnd {
@@ -184,7 +244,7 @@ func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 		return nil, err
 	}
 	a := lowerAnalysis{context: p.context, attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]reflect.Type{}, nodes: map[string]*lowerNode{}}
-	a.failure = r.qualifier(r.syntax) + "CompileError"
+	a.failure = "CompileError"
 	rules := map[string]*lowerRule{}
 	for _, rule := range p.rules {
 		if rules[rule.node.Name()] != nil {
@@ -283,7 +343,7 @@ func (a *lowerAnalysis) findTarget(arg LowerArg) {
 
 func (a *lowerAnalysis) shape(typ reflect.Type) lowerShape {
 	if typ.PkgPath() == leanImport && strings.HasPrefix(typ.Name(), "List[") {
-		return listShape(a.typeName(typ.Field(0).Type.Elem().Field(0).Type))
+		return listShape(a.shape(typ.Field(0).Type.Elem().Field(0).Type).value)
 	}
 	name := a.typeName(typ)
 	a.values[name] = typ
@@ -294,6 +354,12 @@ func listShape(item string) lowerShape {
 		return lowerShape{}
 	}
 	return lowerShape{"lean.List[" + item + "]", item}
+}
+func shapeFromName(name string) lowerShape {
+	if item, ok := strings.CutPrefix(name, "lean.List["); ok {
+		return listShape(strings.TrimSuffix(item, "]"))
+	}
+	return lowerShape{value: name}
 }
 func (a *lowerAnalysis) join(left, right lowerShape) (lowerShape, error) {
 	if left.value != "" && right.value != "" && left.value != right.value {
@@ -365,6 +431,17 @@ func (a *lowerAnalysis) function(arg LowerArg) (string, reflect.Type, lowerShape
 }
 func (a *lowerAnalysis) arg(n *lowerNode, arg LowerArg, expected lowerShape) (lowerShape, error) {
 	var actual lowerShape
+	if arg.kind == "invalidContext" || len(arg.contexts) > 0 && arg.kind != "child" {
+		return actual, fmt.Errorf("WithContext requires a child")
+	}
+	if len(arg.contexts) > 1 {
+		return actual, fmt.Errorf("child already has a context override")
+	}
+	if len(arg.contexts) == 1 {
+		if _, err := a.contextHelper(n, arg.contexts[0]); err != nil {
+			return actual, err
+		}
+	}
 	switch arg.kind {
 	case "field", "child":
 		field, typ, err := a.selectField(n, arg.value)
@@ -375,10 +452,20 @@ func (a *lowerAnalysis) arg(n *lowerNode, arg LowerArg, expected lowerShape) (lo
 			if field.sort == "" {
 				return actual, fmt.Errorf("%s is not a child", field.name)
 			}
-			if err := a.constrain(field.sort, expected); err != nil {
+			childExpected := expected
+			if field.list {
+				if expected.value != "" && expected.item == "" {
+					return actual, fmt.Errorf("list child %s requires a list result", field.name)
+				}
+				childExpected = shapeFromName(expected.item)
+			}
+			if err := a.constrain(field.sort, childExpected); err != nil {
 				return actual, err
 			}
 			actual = a.shapes[field.sort]
+			if field.list {
+				actual = listShape(actual.value)
+			}
 		} else {
 			actual = a.shape(typ)
 		}
@@ -409,6 +496,8 @@ func (a *lowerAnalysis) arg(n *lowerNode, arg LowerArg, expected lowerShape) (lo
 			}
 		}
 		actual = result
+	case "invalidConstructorArg":
+		return actual, fmt.Errorf("fluent arguments require a constructor")
 	case "table", "index":
 		_, typ, err := a.lowerInput(arg)
 		if err != nil {
@@ -490,10 +579,21 @@ func (a *lowerAnalysis) check(n *lowerNode) error {
 		}
 	}
 	for _, step := range rule.sequence {
-		if step.selector != nil {
-			child, err := a.arg(n, LoweredChild(step.selector), seq)
+		if step.kind == "child" {
+			field, _, err := a.selectField(n, step.value)
 			if err != nil {
 				return err
+			}
+			want := seq
+			if field.list {
+				want = listShape(seq.value)
+			}
+			child, err := a.arg(n, step, want)
+			if err != nil {
+				return err
+			}
+			if field.list {
+				child = shapeFromName(child.item)
 			}
 			if child.value != "" && child.item == "" {
 				return fmt.Errorf("sequence child must return a list")
@@ -503,7 +603,7 @@ func (a *lowerAnalysis) check(n *lowerNode) error {
 				return err
 			}
 		} else {
-			result, err := a.arg(n, step.emit, lowerShape{value: seq.item})
+			result, err := a.arg(n, step, lowerShape{value: seq.item})
 			if err != nil {
 				return err
 			}
@@ -542,4 +642,18 @@ func (a *lowerAnalysis) matchesContext(typ reflect.Type) bool {
 			typ.Kind() == reflect.Struct && typ.NumField() == 0
 	}
 	return typ == a.context
+}
+
+func (a *lowerAnalysis) contextHelper(n *lowerNode, helper any) (string, error) {
+	name, fn, err := a.helper(helper)
+	if err != nil {
+		return "", err
+	}
+	if fn.IsVariadic() || fn.NumIn() != 2 || !a.matchesContext(fn.In(0)) ||
+		fn.In(1) != n.rule.node || fn.NumOut() != 1 || !a.result(fn.Out(0), nil) ||
+		!a.matchesContext(lowerResultPayload(fn.Out(0))) {
+		return "", fmt.Errorf("context helper must have signature func(%s, %s) lean.Result[%s, %s]",
+			a.contextName(), n.rule.node, a.contextName(), a.failure)
+	}
+	return name, nil
 }

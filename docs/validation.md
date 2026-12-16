@@ -19,18 +19,18 @@ func Spec() *gosetta.ValidationSpec {
 ```
 
 The check takes the concrete variant and returns a `lean.Result` with the
-syntax package's `CompileError` as its error type. Put the helper in ordinary
+validation package’s generated `CompileError` as its error type. Put the helper in ordinary
 Go source so the generated pass can call it with the default build tags.
 The success payload is ignored. MiniCalc uses an empty struct.
 
 ```go
 type valid struct{}
 
-func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, syntax.CompileError] {
+func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, CompileError] {
     if stmt.DeclaredType == inferred.TypeOf(stmt.Init) {
-        return lean.Ok[valid, syntax.CompileError](valid{})
+        return lean.Ok[valid, CompileError](valid{})
     }
-    return lean.Err[valid](syntax.CompileError{
+    return lean.Err[valid](CompileError{
         Stage:   "validation",
         Message: "initializer type does not match declaration",
     })
@@ -39,7 +39,7 @@ func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, syntax.CompileEr
 
 ## Traversal and error order
 
-The generator derives traversal from the upstream grammar. It visits
+The generator derives traversal from the upstream tree schema. It visits
 children left to right and checks the current node after its children.
 To register several checks on one variant, chain `Check` calls between
 `Rule[Variant]()` and `EndRule()`. Those checks run in registration order.
@@ -65,7 +65,7 @@ go tool go-lean verify ./examples/minicalc/internal/validation
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewValidationPass(upstream)` | Derive a validation walk from an upstream AST spec. |
+| `NewValidationPass(upstream)` | Derive a validation walk from a syntax, IR, or attribute spec. |
 | `Rule[Variant]()` | Select the concrete variant to check. |
-| `Check(helper)` | Register a named function that takes the variant and returns `lean.Result[Payload, syntax.CompileError]`. Chain checks in execution order. |
+| `Check(helper)` | Register a named function that takes the variant and returns `lean.Result[Payload, CompileError]`. Chain checks in execution order. |
 | `EndRule()` | Register the checks for that variant. |
