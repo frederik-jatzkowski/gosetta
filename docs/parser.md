@@ -37,7 +37,7 @@ never accepts it.
 
 ## Compose and call the parser
 
-Register `f.AST(spec)` as the `syntax` stage with `LeanEnums: true`, then
+Register `f.AST(spec)` as the `syntax` stage, then
 register `f.Parser(spec, "syntax")` as `syntax/parser` with the lexer and AST
 stages as dependencies. The parser builder obtains the AST import path from
 the composer using the supplied AST stage name.

@@ -11,6 +11,6 @@ import (
 func Stages() []gosetta.Stage {
 	return append(declared.Stages(), gosetta.Stage{
 		Name: "inferred", Package: "inferred", DependsOn: []string{"declared", "syntax"},
-		Builder: Spec(), LeanEnums: true,
+		Builder: Spec(),
 	})
 }

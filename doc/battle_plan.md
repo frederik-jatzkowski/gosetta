@@ -28,7 +28,8 @@ and [MiniCalc walkthrough](../docs/minicalc.md) in the same pass.
   shared CLI handler. Each MiniCalc `tools/<pass>gen` executable registers
   its target and prerequisites. The composer derives output directories and
   import paths from one base and the stage names. Keep stage declarations in
-  tagged `stage.go` files and rules in tagged `spec.go` files.
+  tagged `stage.go` files. Put pass rules in `pass.go`, IR schemas in
+  `ir.go`, and syntax rules in `spec.go`.
 - The composer generates dependencies first and installs each stage's
   formatted outputs transactionally. Keep the generated MiniCalc Go files
   in version control so downstream specs can reference their types on a fresh

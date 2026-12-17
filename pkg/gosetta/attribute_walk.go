@@ -47,8 +47,12 @@ func attrIndexOf(p *AttrSpec) (attrIndex, error) {
 }
 
 func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]SourceFile, error) {
-	var out, walk, helpers strings.Builder
-	if err := r.declarations(&out, p, rules); err != nil {
+	var out, declarations, walk, helpers strings.Builder
+	modelRender := *r
+	if r.model != nil {
+		modelRender.ctx.Package += "model"
+	}
+	if err := modelRender.declarations(&declarations, p, rules); err != nil {
 		return nil, err
 	}
 	failure := "CompileError"
@@ -64,8 +68,29 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 		indexType = "AttributeIndex"
 		emptyIndex = "AttributeIndex{Values:lean.OrderedMap[" + index.scalar + "," + attribute + "]{}}"
 		resultType = "Output"
-		fmt.Fprintf(&out, "\ntype AttributeIndex struct { Values lean.OrderedMap[%s,%s] }\ntype Output struct { Program %s; Index AttributeIndex }\n", index.scalar, attribute, r.root)
-		fmt.Fprintf(&out, "//golean:export\nfunc (index AttributeIndex) Lookup(key %s) lean.Option[%s] {return index.Values.Find(key%s)}\n", r.typeName(index.key), attribute, index.id)
+		fmt.Fprintf(&declarations, "\ntype AttributeIndex struct { Values lean.OrderedMap[%s,%s] }\ntype Output struct { Program %s; Index AttributeIndex }\n", index.scalar, attribute, r.root)
+		fmt.Fprintf(&declarations, "//golean:export\nfunc (index AttributeIndex) Lookup(key %s) lean.Option[%s] {return index.Values.Find(key%s)}\n", r.typeName(index.key), attribute, index.id)
+	}
+	modelNames := map[string]bool{"CompileError": true}
+	if r.model == nil {
+		out.WriteString(declarations.String())
+	} else {
+		fmt.Fprintf(&out, "package %s\n", r.ctx.Package)
+		if index.key != nil {
+			modelNames["AttributeIndex"], modelNames["Output"] = true, true
+		}
+		for _, sort := range r.sorts {
+			if sort.enum {
+				modelNames[sort.name] = true
+			}
+			for _, variant := range sort.variants {
+				modelNames[variant.name] = true
+				if sort.enum {
+					name := "New" + sort.name + variant.name
+					modelNames[name] = true
+				}
+			}
+		}
 	}
 	for _, s := range r.sorts {
 		fmt.Fprintf(&walk, "\ntype step%s struct { Node %s; State passState }\n", s.name, s.name)
@@ -167,8 +192,33 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 	if index.key != nil {
 		result = "Output{Program:final.Node,Index:final.State.Index}"
 	}
-	fmt.Fprintf(&out, "\n//golean:export\nfunc Run(program ast.%s%s) lean.Result[%s,%s] {\ninitial:=passState{Clock:0,Failure:lean.None[%s](),Index:%s,%s}\nfinal:=walk%s(program,initial)\nif final.State.Failure.IsSome() {return lean.Err[%s](final.State.Failure.UnwrapOr(%s{Stage:%q,Message:%q}))}\nreturn lean.Ok[%s,%s](%s)\n}\n", r.root, args, resultType, failure, failure, emptyIndex, init, r.root, resultType, failure, r.ctx.Package, "missing failure", resultType, failure, result)
-	return r.file(out.String()), nil
+	if r.model == nil {
+		fmt.Fprintln(&out, "\n//golean:export")
+	} else {
+		binders := []string{"program"}
+		for _, arg := range strings.Split(strings.TrimPrefix(args, ","), ",") {
+			if name, _, ok := strings.Cut(arg, " "); ok {
+				binders = append(binders, name)
+			}
+		}
+		fmt.Fprintln(&out, r.model.assume(strings.Join(binders, " ")))
+	}
+	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s] {\ninitial:=passState{Clock:0,Failure:lean.None[%s](),Index:%s,%s}\nfinal:=walk%s(program,initial)\nif final.State.Failure.IsSome() {return lean.Err[%s](final.State.Failure.UnwrapOr(%s{Stage:%q,Message:%q}))}\nreturn lean.Ok[%s,%s](%s)\n}\n", r.root, args, resultType, failure, failure, emptyIndex, init, r.root, resultType, failure, r.ctx.Package, "missing failure", resultType, failure, result)
+	body := out.String()
+	if r.model != nil {
+		body = qualifyModelNames(body, r.qualifier(r.model.importPath()), modelNames)
+	}
+	files := r.file(body)
+	if r.model != nil {
+		model, err := r.model.attribute(r, p, rules, index, args)
+		if err != nil {
+			return nil, err
+		}
+		types := modelRender.file(declarations.String())[0]
+		types.Filename = "model/types_gen.go"
+		files = append(files, types, model)
+	}
+	return files, nil
 }
 
 func (r *attrRender) stateInputs() (args, fields, init, reuse string) {
@@ -216,7 +266,11 @@ func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules
 		if err != nil {
 			break
 		}
-		if fn.IsVariadic() || fn.NumIn() != 1 || fn.NumOut() != 1 || fn.In(0).PkgPath() != r.ctx.ImportPath || fn.In(0).Name() != v.name || fn.In(0).Kind() != reflect.Struct {
+		pkg := r.ctx.ImportPath
+		if r.model != nil {
+			pkg = r.model.importPath()
+		}
+		if fn.IsVariadic() || fn.NumIn() != 1 || fn.NumOut() != 1 || fn.In(0).PkgPath() != pkg || fn.In(0).Name() != v.name || fn.In(0).Kind() != reflect.Struct {
 			return "", false, false, fmt.Errorf("helper %s must take the output variant %s and return one result", name, v.name)
 		}
 		if fn.Out(0) != p.typ {
@@ -229,7 +283,11 @@ func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules
 		expr = name + "(" + v.name + "{" + prepared + "})"
 	case "declaration", "reference":
 		dep := r.ctx.Dependencies[rule.table.stage]
-		if p.typ.PkgPath() != dep.ImportPath || p.typ.Name() != "Key" {
+		owner := dep.ImportPath
+		if r.model != nil {
+			owner = r.model.owner(rule.table.stage)
+		}
+		if p.typ.PkgPath() != owner || p.typ.Name() != "Key" {
 			return "", false, false, fmt.Errorf("attribute type must be the binding table key type")
 		}
 		var input string

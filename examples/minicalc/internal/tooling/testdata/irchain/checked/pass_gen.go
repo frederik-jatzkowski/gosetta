@@ -4,45 +4,41 @@ package checked
 
 import (
 	lean "github.com/frederik-jatzkowski/go-lean/pkg/lean"
-	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated"
+	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model"
+	dep3 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/checked/model"
 )
 
-type CompileError struct {
-	Stage   string
-	Message string
-}
-
-func validateProgram(input ast.Program) lean.Option[CompileError] {
+func validateProgram(input ast.Program) lean.Option[dep3.CompileError] {
 	node := input
-	child0 := lean.FoldListUntil(node.Entries, lean.None[CompileError](), validateProgramEntriesStep).State
+	child0 := lean.FoldListUntil(node.Entries, lean.None[dep3.CompileError](), validateProgramEntriesStep).State
 	if child0.IsSome() {
 		return child0
 	}
-	return lean.None[CompileError]()
+	return lean.None[dep3.CompileError]()
 }
-func validateEntry(input ast.Entry) lean.Option[CompileError] {
+func validateEntry(input ast.Entry) lean.Option[dep3.CompileError] {
 	switch node := input.Case().(type) {
 	case ast.Declare:
-		return lean.None[CompileError]()
+		return lean.None[dep3.CompileError]()
 	case ast.Reference:
-		check0 := checkReference(node)
+		check0 := dep3.CheckReference(node)
 		if !check0.IsOk() {
 			return check0.Error()
 		}
-		return lean.None[CompileError]()
+		return lean.None[dep3.CompileError]()
 	}
-	return lean.Some(CompileError{Stage: "checked", Message: "unknown AST variant"})
+	return lean.Some(dep3.CompileError{Stage: "checked", Message: "unknown AST variant"})
 }
-func validateProgramEntriesStep(value ast.Entry, _ lean.Option[CompileError]) lean.FoldControl[lean.Option[CompileError]] {
+func validateProgramEntriesStep(value ast.Entry, _ lean.Option[dep3.CompileError]) lean.FoldControl[lean.Option[dep3.CompileError]] {
 	failure := validateEntry(value)
-	return lean.FoldControl[lean.Option[CompileError]]{State: failure, Stop: failure.IsSome()}
+	return lean.FoldControl[lean.Option[dep3.CompileError]]{State: failure, Stop: failure.IsSome()}
 }
 
-//golean:export
-func Run(program ast.Program) lean.Result[ast.Program, CompileError] {
+//golean:assume matchesModel : ∀ program, Run program = Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/checked».Run program
+func Run(program ast.Program) lean.Result[ast.Program, dep3.CompileError] {
 	failed := validateProgram(program)
 	if failed.IsSome() {
-		return lean.Err[ast.Program](failed.UnwrapOr(CompileError{Stage: "checked", Message: "missing failure"}))
+		return lean.Err[ast.Program](failed.UnwrapOr(dep3.CompileError{Stage: "checked", Message: "missing failure"}))
 	}
-	return lean.Ok[ast.Program, CompileError](program)
+	return lean.Ok[ast.Program, dep3.CompileError](program)
 }

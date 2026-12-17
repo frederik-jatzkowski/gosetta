@@ -26,17 +26,32 @@ inductive «Op» where
   | «Mul» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Mul»)
   | «Halt» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Halt»)
 
-def «MakeLoad» («local:0» : _root_.UInt32) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op» :=
-  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op».«Load» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Load».mk «local:0»))
-
-def «MakeStore» («local:0» : _root_.UInt32) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op» :=
-  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op».«Store» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Store».mk «local:0»))
-
 structure «Program» where
   «field:Ops» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»)
 
+def «Program$UseOps» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program») : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op») :=
+  («local:0»).«field:Ops»
+
+def «MakeProgram» («local:0» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»)) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program» :=
+  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program».mk «local:0»)
+
+def «Push$UseValue» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Push») : _root_.Int64 :=
+  («local:0»).«field:Value»
+
 def «MakePush» («local:0» : _root_.Int64) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op» :=
   (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op».«Push» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Push».mk «local:0»))
+
+def «Load$UseSlot» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Load») : _root_.UInt32 :=
+  («local:0»).«field:Slot»
+
+def «MakeLoad» («local:0» : _root_.UInt32) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op» :=
+  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op».«Load» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Load».mk «local:0»))
+
+def «Store$UseSlot» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Store») : _root_.UInt32 :=
+  («local:0»).«field:Slot»
+
+def «MakeStore» («local:0» : _root_.UInt32) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op» :=
+  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op».«Store» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Store».mk «local:0»))
 
 def «MakeAdd» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op» :=
   (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op».«Add» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Add».mk))
@@ -46,20 +61,5 @@ def «MakeMul» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/example
 
 def «MakeHalt» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op» :=
   (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op».«Halt» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Halt».mk))
-
-def «MakeProgram» («local:0» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»)) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program» :=
-  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program».mk «local:0»)
-
-def «Program$UseOps» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program») : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op») :=
-  («local:0»).«field:Ops»
-
-def «Push$UseValue» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Push») : _root_.Int64 :=
-  («local:0»).«field:Value»
-
-def «Load$UseSlot» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Load») : _root_.UInt32 :=
-  («local:0»).«field:Slot»
-
-def «Store$UseSlot» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Store») : _root_.UInt32 :=
-  («local:0»).«field:Slot»
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir»

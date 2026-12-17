@@ -6,7 +6,14 @@ __pycache__/
 .lake/
 *_gen.go
 *.gen.go
+!/examples/minicalc/internal/*/pass_gen.go
+!/examples/stack_machine_compiler/internal/*/pass_gen.go
+# Pass model types and enums are inputs to the MiniCalc generation tools.
+!/examples/minicalc/internal/*/model/types_gen.go
+!/examples/minicalc/internal/*/model/lean.gen.go
+!/examples/stack_machine_compiler/internal/*/model/types_gen.go
+!/examples/stack_machine_compiler/internal/*/model/lean.gen.go
 # The generated test fixtures are needed to compile their regeneration tools.
 !/examples/minicalc/internal/tooling/testdata/irchain/**/*_gen.go
 !/examples/minicalc/internal/tooling/testdata/irchain/**/*.gen.go
-!/examples/minicalc/internal/tooling/testdata/desugar/mapping/lower_gen.go
+!/examples/minicalc/internal/tooling/testdata/desugar/mapping/pass_gen.go

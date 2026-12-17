@@ -291,7 +291,12 @@ func (a *lowerAnalysis) reverse(shape lowerShape, value string) string {
 }
 func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	var out, helpers strings.Builder
-	fmt.Fprintf(&out, "package %s\n%s", a.ctx.Package, compileErrorDecl)
+	fmt.Fprintf(&out, "package %s\n", a.ctx.Package)
+	if a.model != nil {
+		a.qualifier(a.errorPackage())
+	} else {
+		out.WriteString(compileErrorDecl)
+	}
 	a.listSteps = make(map[lowerShape]string)
 	emitListStep := func(shape lowerShape) {
 		if shape.item == "" || a.listSteps[shape] != "" {
@@ -396,8 +401,24 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	out.WriteString(helpers.String())
 	result := a.shapes[a.root]
 	params = ", context " + a.contextName() + params
-	fmt.Fprintf(&out, "//golean:export\nfunc Run(program ast.%s%s) lean.Result[%s,%s]{return lower%s(program%s)}\n", a.root, params, result.value, a.failure, a.root, args)
-	files := a.file(out.String())
-	files[0].Filename = "lower_gen.go"
+	if a.model != nil {
+		binders := append([]string{"program", "context"}, a.orderedInputs()...)
+		fmt.Fprintln(&out, a.model.assume(strings.Join(binders, " ")))
+	} else {
+		fmt.Fprintln(&out, "//golean:export")
+	}
+	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s]{return lower%s(program%s)}\n", a.root, params, result.value, a.failure, a.root, args)
+	body := out.String()
+	if a.model != nil {
+		body = qualifyModelNames(body, a.qualifier(a.errorPackage()), map[string]bool{"CompileError": true})
+	}
+	files := a.file(body)
+	if a.model != nil {
+		model, err := a.model.lower(a)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, a.model.types(compileErrorDecl), model)
+	}
 	return files, nil
 }

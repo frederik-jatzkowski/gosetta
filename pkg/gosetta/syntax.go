@@ -3,6 +3,7 @@ package gosetta
 import (
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/frederik-jatzkowski/gosetta/internal/application/emit"
 	"github.com/frederik-jatzkowski/gosetta/internal/domain/syntaxgen/value"
@@ -240,6 +241,10 @@ type syntaxBuilder struct {
 }
 
 func (b syntaxBuilder) Generate(ctx StageContext) ([]SourceFile, error) {
+	return b.generate(ctx, nil)
+}
+
+func (b syntaxBuilder) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
 	grammar, err := b.spec.compileGrammar()
 	if err != nil {
 		return nil, err
@@ -256,7 +261,13 @@ func (b syntaxBuilder) Generate(ctx StageContext) ([]SourceFile, error) {
 		if err != nil {
 			return nil, err
 		}
-		return []SourceFile{{Filename: "parser_gen.go", Source: body}}, nil
+		files := []SourceFile{{Filename: "parser_gen.go", Source: body}}
+		if model != nil {
+			assume := "//golean:assume diagnosticStage : ∀ input, " + model.namespace() + ".Allows (Parse input)\n"
+			files[0].Source = strings.Replace(body, "func Parse(", assume+"func Parse(", 1)
+			files = append(files, model.parser(ast, grammar.Start))
+		}
+		return files, nil
 	}
 	body, err := app.EmitAst(grammar)
 	if err != nil {

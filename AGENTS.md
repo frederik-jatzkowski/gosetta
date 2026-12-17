@@ -1,5 +1,10 @@
 # Gosetta contributor instructions
 
+## Pre-v1 compatibility
+
+- Prefer the simplest coherent design for v1. Propose breaking changes when they improve the API, spec eDSL, or generated code. Add compatibility flags, shims, or parallel call patterns only when a human engineer explicitly requests them.
+- Obtain explicit confirmation from a human engineer before implementing any breaking change, even before v1. Show what breaks and how affected callers or specs would change.
+
 ## Public API and spec eDSL approval
 
 - Obtain explicit approval from a human engineer before implementing any addition, removal, or change to the public API of `pkg/gosetta`. This includes changes to signatures, required call patterns, and observable behavior.

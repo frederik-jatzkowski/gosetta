@@ -98,6 +98,10 @@ func (defFactory) VisibleIn[T any]() visibilityBoundary {
 func (defFactory) Table(_ *DefSpec, stage string) TableInput { return TableInput{stage: stage} }
 
 func (p *DefSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+	return p.generate(ctx, nil)
+}
+
+func (p *DefSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
 	if p.err != nil {
 		return nil, p.err
 	}
@@ -112,7 +116,7 @@ func (p *DefSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	for typ := range p.rules {
 		nodes = append(nodes, typ)
 	}
-	tree, err := prepareAttr(ctx, p.upstream, nodes)
+	tree, err := prepareTreePass(ctx, p.upstream, nodes, model != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -176,9 +180,27 @@ func (p *DefSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 		}
 		spec.Sorts = append(spec.Sorts, out)
 	}
+	if model != nil {
+		spec.ModelImport = model.importPath()
+		namespace := model.namespace()
+		spec.Assume = "//golean:assume preservesInput : ∀ program, " + namespace + ".Allows program (" + namespace + ".Observe Run program)"
+	}
 	body, err := defwriter.Render(spec)
 	if err != nil {
 		return nil, err
 	}
-	return []SourceFile{{Filename: "symbols_gen.go", Source: body}}, nil
+	files := []SourceFile{{Filename: "pass_gen.go", Source: body}}
+	if model != nil {
+		spec.Package += "model"
+		spec.ModelOnly = true
+		spec.ModelImport = ""
+		spec.Assume = ""
+		spec.Sorts = nil
+		types, err := defwriter.Render(spec)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, SourceFile{Filename: "model/types_gen.go", Source: types}, model.definitions(tree))
+	}
+	return files, nil
 }

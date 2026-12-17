@@ -28,6 +28,7 @@ type attrSort struct {
 
 type attrRender struct {
 	ctx     StageContext
+	model   *leanPassModel
 	imports map[string]string
 	inputs  map[string]string
 	ast     string
@@ -85,6 +86,10 @@ func attrRules(p *AttrSpec) (map[string]*attrRule, error) {
 }
 
 func prepareAttr(ctx StageContext, upstream treeSpec, nodes []reflect.Type) (*attrRender, error) {
+	return prepareTreePass(ctx, upstream, nodes, false)
+}
+
+func prepareTreePass(ctx StageContext, upstream treeSpec, nodes []reflect.Type, leanModel bool) (*attrRender, error) {
 	if upstream == nil || len(nodes) == 0 {
 		return nil, fmt.Errorf("pass requires an upstream AST and at least one rule")
 	}
@@ -96,7 +101,7 @@ func prepareAttr(ctx StageContext, upstream treeSpec, nodes []reflect.Type) (*at
 	}
 	found := false
 	for _, dep := range ctx.Dependencies {
-		found = found || dep.ImportPath == ast
+		found = found || dep.ImportPath == ast || dep.ImportPath+"/model" == ast
 	}
 	if !found {
 		return nil, fmt.Errorf("missing direct dependency for AST %s", ast)
@@ -106,7 +111,11 @@ func prepareAttr(ctx StageContext, upstream treeSpec, nodes []reflect.Type) (*at
 	if err != nil {
 		return nil, err
 	}
-	if err := validateTreeWalk(sorts); err != nil {
+	if !leanModel {
+		if err := validateTreeWalk(sorts); err != nil {
+			return nil, err
+		}
+	} else if err := validateTreeNames(sorts); err != nil {
 		return nil, err
 	}
 	r.root, r.sorts = root, sorts
@@ -130,7 +139,11 @@ func (r *attrRender) dependency(stage, typ string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("missing direct dependency %q", stage)
 	}
-	name := r.qualifier(dep.ImportPath) + typ
+	path := dep.ImportPath
+	if r.model != nil {
+		path = r.model.owner(stage)
+	}
+	name := r.qualifier(path) + typ
 	if alias, ok := r.inputs[name]; ok {
 		return alias, nil
 	}
@@ -161,6 +174,13 @@ func (r *attrRender) helper(fn any) (string, reflect.Type, error) {
 }
 
 func (r *attrRender) result(typ, payload reflect.Type) bool {
+	if r.model != nil {
+		return resultFrom(typ, payload, r.model.importPath())
+	}
+	return resultFrom(typ, payload, r.ctx.ImportPath)
+}
+
+func resultFrom(typ, payload reflect.Type, errorPackage string) bool {
 	value, valueOK := typ.MethodByName("Value")
 	failure, failureOK := typ.MethodByName("Error")
 	if typ.PkgPath() != leanImport || !strings.HasPrefix(typ.Name(), "Result[") || !valueOK || !failureOK {
@@ -171,7 +191,7 @@ func (r *attrRender) result(typ, payload reflect.Type) bool {
 		return m.Type.Out(0)
 	}
 	err := unwrap(failure)
-	return err.Name() == "CompileError" && err.PkgPath() == r.ctx.ImportPath && (payload == nil || unwrap(value) == payload)
+	return err.Name() == "CompileError" && err.PkgPath() == errorPackage && (payload == nil || unwrap(value) == payload)
 }
 
 func (r *attrRender) declarations(out *strings.Builder, p *AttrSpec, rules map[string]*attrRule) error {
@@ -248,6 +268,10 @@ func (r *attrRender) child(out *strings.Builder, p *AttrSpec, rules map[string]*
 }
 
 func (p *AttrSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+	return p.generate(ctx, nil)
+}
+
+func (p *AttrSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
 	if p.typ == nil || !token.IsExported(p.attribute) || !token.IsIdentifier(p.attribute) {
 		return nil, fmt.Errorf("attribute requires an exported field name and type")
 	}
@@ -262,10 +286,12 @@ func (p *AttrSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	for _, rule := range p.rules {
 		nodes = append(nodes, rule.node)
 	}
-	r, err := prepareAttr(ctx, p.upstream, nodes)
+	r, err := prepareTreePass(ctx, p.upstream, nodes, model != nil)
 	if err != nil {
 		return nil, err
 	}
+	r.model = model
+
 	return r.renderAttr(p, rules)
 }
 

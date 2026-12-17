@@ -1,10 +1,12 @@
-import examples.minicalc.internal.lowered.lowered
+import examples.minicalc.internal.lowered.pass_gen
 
 namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered».Proofs
 
-theorem lowerIntegerLiteral : Laws.lowerIntegerLiteral := by
-  intro value typ suffix
-  rw [lowerExpr]
+open Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered»
+
+theorem lowerIntegerLiteral (value typ) :
+    lowerExpr .mk (.IntLit (.mk value typ)) =
+      .ok [.Push (.mk value)] := by
   rfl
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered».Proofs

@@ -117,6 +117,15 @@ func validateTreeWalk(sorts []attrSort) error {
 		return nil
 	}
 	for _, sort := range sorts {
+		if err := visit(sort.name); err != nil {
+			return err
+		}
+	}
+	return validateTreeNames(sorts)
+}
+
+func validateTreeNames(sorts []attrSort) error {
+	for _, sort := range sorts {
 		if sort.name == "CompileError" {
 			return fmt.Errorf("tree sort %s collides with the pass error type", sort.name)
 		}
@@ -124,9 +133,6 @@ func validateTreeWalk(sorts []attrSort) error {
 			if v.name == "CompileError" {
 				return fmt.Errorf("tree variant %s collides with the pass error type", v.name)
 			}
-		}
-		if err := visit(sort.name); err != nil {
-			return err
 		}
 	}
 	return nil

@@ -39,8 +39,6 @@ type Stage struct {
 	Package   string
 	Builder   Builder
 	DependsOn []string
-	// LeanEnums generates go-lean enum backing code in the stage transaction.
-	LeanEnums bool
 }
 
 // Composer runs compiler stages in dependency order.
@@ -110,6 +108,8 @@ func (c *Composer) Generate(through string) error {
 		return err
 	}
 	locations := make(map[string]StageLocation, len(stages))
+	modeledStages := make(map[string]bool)
+	var passRoots []string
 	for _, stage := range stages {
 		dir := filepath.Join(c.base, filepath.FromSlash(stage.Name))
 		output, err := outputPath(root, dir)
@@ -119,26 +119,50 @@ func (c *Composer) Generate(through string) error {
 		locations[stage.Name] = StageLocation{
 			Package: stage.Package, OutputDir: output, ImportPath: path.Join(module, filepath.ToSlash(dir)),
 		}
+		switch stage.Builder.(type) {
+		case *AttrSpec, *DefSpec, *ValidationSpec, *LowerSpec:
+			modeledStages[stage.Name] = true
+		}
 	}
 	for _, stage := range stages {
 		location := locations[stage.Name]
 		if err := os.MkdirAll(location.OutputDir, 0755); err != nil {
 			return fmt.Errorf("stage %q: create output directory: %w", stage.Name, err)
 		}
-		var enumGenerator func(string) error
-		if stage.LeanEnums {
-			enumGenerator = func(dir string) error { return generateLeanEnums(root, dir) }
-		}
+		enumGenerator := func(dir string) error { return generateLeanEnums(root, dir) }
 		ctx := StageContext{StageLocation: location, Dependencies: make(map[string]StageLocation, len(stage.DependsOn))}
 		for _, name := range stage.DependsOn {
 			ctx.Dependencies[name] = locations[name]
 		}
 		build := func() ([]SourceFile, error) { return stage.Builder.Generate(ctx) }
-		if err := gowriter.Update(location.OutputDir, location.Package, build, enumGenerator); err != nil {
+		update := gowriter.Update
+		model := leanPassModel{module: module, ctx: ctx, modeledStages: modeledStages}
+		switch builder := stage.Builder.(type) {
+		case interface {
+			generate(StageContext, *leanPassModel) ([]SourceFile, error)
+		}:
+			if parser, ok := builder.(syntaxBuilder); !ok || parser.parser {
+				build = func() ([]SourceFile, error) { return builder.generate(ctx, &model) }
+				update = gowriter.UpdatePassModel
+			}
+		}
+		buildStage := func() ([]SourceFile, error) {
+			files, err := build()
+			if err == nil {
+				for _, file := range files {
+					if file.Filename == "spec_gen.lean" || file.Filename == "pass_gen.lean" {
+						relative := strings.TrimPrefix(location.ImportPath, module+"/")
+						passRoots = append(passRoots, strings.ReplaceAll(relative, "/", ".")+"."+strings.TrimSuffix(file.Filename, ".lean"))
+					}
+				}
+			}
+			return files, err
+		}
+		if err := update(location.OutputDir, location.Package, buildStage, enumGenerator); err != nil {
 			return fmt.Errorf("stage %q: %w", stage.Name, err)
 		}
 	}
-	return nil
+	return updatePassRoots(root, passRoots)
 }
 
 func modulePath(root string) (string, error) {

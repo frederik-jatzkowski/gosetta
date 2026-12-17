@@ -143,6 +143,8 @@ func reduce(rule int, values []any) any {
 }
 
 // Parse lexes the input then applies the generated LALR(1) parse table.
+//
+//golean:assume diagnosticStage : ∀ input, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser».Allows (Parse input)
 func Parse(src lean.ByteArray) lean.Result[ast.Program, ast.CompileError] {
 	input := make([]byte, src.Size())
 	for index := range input {

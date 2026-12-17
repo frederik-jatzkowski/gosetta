@@ -15,9 +15,9 @@ func Frontend() []gosetta.Stage {
 	spec := syntax.Spec()
 	return []gosetta.Stage{
 		{Name: "tokens", Package: "tokens", Builder: tokens.Spec()},
-		{Name: "syntax", Package: "syntax", Builder: gosetta.NewSyntaxFactory().AST(spec), LeanEnums: true},
+		{Name: "syntax", Package: "syntax", Builder: gosetta.NewSyntaxFactory().AST(spec)},
 		{Name: "syntax/parser", Package: "parser", Builder: gosetta.NewSyntaxFactory().Parser(spec, "syntax"), DependsOn: []string{"tokens", "syntax"}},
-		{Name: "ir", Package: "ir", Builder: ir.Spec(), LeanEnums: true},
+		{Name: "ir", Package: "ir", Builder: ir.Spec()},
 	}
 }
 

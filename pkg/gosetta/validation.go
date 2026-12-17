@@ -7,28 +7,47 @@ import (
 )
 
 func (p *ValidationSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+	return p.generate(ctx, nil)
+}
+
+func (p *ValidationSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
 	nodes := []reflect.Type{}
 	for _, check := range p.checks {
 		nodes = append(nodes, check.node)
 	}
-	r, err := prepareAttr(ctx, p.upstream, nodes)
+	r, err := prepareTreePass(ctx, p.upstream, nodes, model != nil)
 	if err != nil {
 		return nil, err
 	}
 	failure := "CompileError"
 	checks := map[string][]string{}
+	leanChecks := map[string][]string{}
 	for _, check := range p.checks {
 		name, fn, err := r.helper(check.helper)
 		if err != nil {
 			return nil, err
 		}
-		if fn.IsVariadic() || fn.NumIn() != 1 || fn.In(0) != check.node || fn.NumOut() != 1 || !r.result(fn.Out(0), nil) {
+		errorPackage := ctx.ImportPath
+		if model != nil {
+			errorPackage = model.importPath()
+			qualified, err := model.helper(check.helper)
+			if err != nil {
+				return nil, err
+			}
+			leanChecks[check.node.Name()] = append(leanChecks[check.node.Name()], qualified)
+		}
+		if fn.IsVariadic() || fn.NumIn() != 1 || fn.In(0) != check.node || fn.NumOut() != 1 || !resultFrom(fn.Out(0), nil, errorPackage) {
 			return nil, fmt.Errorf("validation helper %s requires %s and a result with %s", name, check.node, failure)
 		}
 		checks[check.node.Name()] = append(checks[check.node.Name()], name)
 	}
 	var out, helpers strings.Builder
-	fmt.Fprintf(&out, "package %s\n%s", ctx.Package, compileErrorDecl)
+	fmt.Fprintf(&out, "package %s\n", ctx.Package)
+	if model != nil {
+		r.qualifier(model.importPath())
+	} else {
+		out.WriteString(compileErrorDecl)
+	}
 	for _, s := range r.sorts {
 		recursive := false
 		usesNode := false
@@ -77,6 +96,23 @@ func (p *ValidationSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 		out.WriteString("}\n")
 	}
 	out.WriteString(helpers.String())
-	fmt.Fprintf(&out, "\n//golean:export\nfunc Run(program ast.%s) lean.Result[ast.%s,%s] {\nfailed:=validate%s(program)\nif failed.IsSome() {return lean.Err[ast.%s](failed.UnwrapOr(%s{Stage:%q,Message:%q}))}\nreturn lean.Ok[ast.%s,%s](program)\n}\n", r.root, r.root, failure, r.root, r.root, failure, ctx.Package, "missing failure", r.root, failure)
-	return r.file(out.String()), nil
+	if model != nil {
+		fmt.Fprintln(&out, model.assume("program"))
+	} else {
+		fmt.Fprintln(&out, "\n//golean:export")
+	}
+	fmt.Fprintf(&out, "func Run(program ast.%s) lean.Result[ast.%s,%s] {\nfailed:=validate%s(program)\nif failed.IsSome() {return lean.Err[ast.%s](failed.UnwrapOr(%s{Stage:%q,Message:%q}))}\nreturn lean.Ok[ast.%s,%s](program)\n}\n", r.root, r.root, failure, r.root, r.root, failure, ctx.Package, "missing failure", r.root, failure)
+	body := out.String()
+	if model != nil {
+		body = qualifyModelNames(body, r.qualifier(model.importPath()), map[string]bool{"CompileError": true})
+	}
+	files := r.file(body)
+	if model != nil {
+		leanFile, err := model.validation(r, leanChecks)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, model.types(compileErrorDecl), leanFile)
+	}
+	return files, nil
 }

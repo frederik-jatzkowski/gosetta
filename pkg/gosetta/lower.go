@@ -144,6 +144,10 @@ type lowerAnalysis struct {
 }
 
 func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+	return p.generate(ctx, nil)
+}
+
+func (p *LowerSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
 	if p.ir == nil {
 		return nil, fmt.Errorf("lowering requires an IR schema")
 	}
@@ -154,14 +158,15 @@ func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	for _, rule := range p.rules {
 		types = append(types, rule.node)
 	}
-	r, err := prepareAttr(ctx, p.upstream, types)
+	r, err := prepareTreePass(ctx, p.upstream, types, model != nil)
 	if err != nil {
 		return nil, err
 	}
+	r.model = model
 	a := lowerAnalysis{context: p.context, attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]reflect.Type{}, nodes: map[string]*lowerNode{}}
 	a.failure = "CompileError"
-	if p.failureType.Name() != a.failure || p.failureType.PkgPath() != ctx.ImportPath {
-		return nil, fmt.Errorf("lowering error type must be %s.CompileError", ctx.ImportPath)
+	if p.failureType.Name() != a.failure || p.failureType.PkgPath() != a.errorPackage() {
+		return nil, fmt.Errorf("lowering error type must be %s.CompileError", a.errorPackage())
 	}
 	rules := map[string]*lowerRule{}
 	for _, rule := range p.rules {
@@ -347,7 +352,7 @@ func (a *lowerAnalysis) function(arg lowerArg) (string, reflect.Type, lowerShape
 		return "", nil, lowerShape{}, false, fmt.Errorf("invalid lowering helper signature %s", name)
 	}
 	out := typ.Out(0)
-	fallible := a.result(out, nil)
+	fallible := resultFrom(out, nil, a.errorPackage())
 	if fallible {
 		value, _ := out.MethodByName("Value")
 		unwrap, _ := value.Type.Out(0).MethodByName("UnwrapOr")
@@ -512,6 +517,13 @@ func (a *lowerAnalysis) check(n *lowerNode) error {
 
 func (a *lowerAnalysis) contextName() string { return a.typeName(a.context) }
 
+func (a *lowerAnalysis) errorPackage() string {
+	if a.model != nil {
+		return a.model.importPath()
+	}
+	return a.ctx.ImportPath
+}
+
 func (a *lowerAnalysis) matchesContext(typ reflect.Type) bool { return typ == a.context }
 
 func (a *lowerAnalysis) contextHelper(n *lowerNode, helper any) (string, error) {
@@ -520,7 +532,7 @@ func (a *lowerAnalysis) contextHelper(n *lowerNode, helper any) (string, error) 
 		return "", err
 	}
 	if fn.IsVariadic() || fn.NumIn() != 2 || !a.matchesContext(fn.In(0)) ||
-		fn.In(1) != n.rule.node || fn.NumOut() != 1 || !a.result(fn.Out(0), nil) ||
+		fn.In(1) != n.rule.node || fn.NumOut() != 1 || !resultFrom(fn.Out(0), nil, a.errorPackage()) ||
 		!a.matchesContext(lowerResultPayload(fn.Out(0))) {
 		return "", fmt.Errorf("context helper must have signature func(%s, %s) lean.Result[%s, %s]",
 			a.contextName(), n.rule.node, a.contextName(), a.failure)

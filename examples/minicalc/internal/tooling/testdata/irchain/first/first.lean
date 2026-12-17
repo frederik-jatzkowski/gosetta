@@ -16,14 +16,14 @@ inductive «Entry» where
 structure «Program» where
   «field:Entries» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Entry»)
 
-def «Declare$UseName» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Declare») : (_root_.List _root_.UInt8) :=
-  («local:0»).«field:Name»
-
 def «Program$UseEntries» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Program») : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Entry») :=
   («local:0»).«field:Entries»
 
 def «MakeProgram» («local:0» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Entry»)) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Program» :=
   (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Program».mk «local:0»)
+
+def «Declare$UseName» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Declare») : (_root_.List _root_.UInt8) :=
+  («local:0»).«field:Name»
 
 def «MakeDeclare» («local:0» : (_root_.List _root_.UInt8)) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Entry» :=
   (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Entry».«Declare» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first».«Declare».mk «local:0»))

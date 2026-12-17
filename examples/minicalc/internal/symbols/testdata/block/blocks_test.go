@@ -2,6 +2,7 @@ package symbols
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser"
 	"testing"
@@ -16,12 +17,12 @@ func TestRecursiveBlocks(t *testing.T) {
 	if result.IsErr() {
 		t.Fatal(result.Error())
 	}
-	table := result.Value().UnwrapOr(DefTable{})
-	first := table.Lookup(Key{ID: 0}).UnwrapOr(Binding{})
-	inner := table.Lookup(Key{ID: 2}).UnwrapOr(Binding{})
-	hoisted := table.Lookup(Key{ID: 1}).UnwrapOr(Binding{})
-	isolated := table.Lookup(Key{ID: 3}).UnwrapOr(Binding{})
-	last := table.Lookup(Key{ID: 4}).UnwrapOr(Binding{})
+	table := result.Value().UnwrapOr(symbolsmodel.DefTable{})
+	first := table.Lookup(symbolsmodel.Key{ID: 0}).UnwrapOr(symbolsmodel.Binding{})
+	inner := table.Lookup(symbolsmodel.Key{ID: 2}).UnwrapOr(symbolsmodel.Binding{})
+	hoisted := table.Lookup(symbolsmodel.Key{ID: 1}).UnwrapOr(symbolsmodel.Binding{})
+	isolated := table.Lookup(symbolsmodel.Key{ID: 3}).UnwrapOr(symbolsmodel.Binding{})
+	last := table.Lookup(symbolsmodel.Key{ID: 4}).UnwrapOr(symbolsmodel.Binding{})
 	if first.Name != "x" || inner.Name != "x" || hoisted.Name != "y" || isolated.Name != "x" || last.Name != "z" {
 		t.Fatal(first, inner, hoisted, isolated, last)
 	}
@@ -31,10 +32,10 @@ func TestRecursiveBlocks(t *testing.T) {
 	if first.ScopeID != last.ScopeID || inner.ScopeID != hoisted.ScopeID || inner.ScopeID == first.ScopeID {
 		t.Fatal(first, inner, hoisted, last)
 	}
-	if p := table.Scopes.Find(inner.ScopeID).UnwrapOr(ScopeInfo{}).Parent; !p.IsSome() || p.UnwrapOr(0) != first.ScopeID {
+	if p := table.Scopes.Find(inner.ScopeID).UnwrapOr(symbolsmodel.ScopeInfo{}).Parent; !p.IsSome() || p.UnwrapOr(0) != first.ScopeID {
 		t.Fatal(p)
 	}
-	if isolated.ScopeID == inner.ScopeID || table.Scopes.Find(isolated.ScopeID).UnwrapOr(ScopeInfo{}).Parent.IsSome() {
+	if isolated.ScopeID == inner.ScopeID || table.Scopes.Find(isolated.ScopeID).UnwrapOr(symbolsmodel.ScopeInfo{}).Parent.IsSome() {
 		t.Fatal(isolated)
 	}
 	if got := table.ResolveAt("x", first.Anchor); got.IsSome() {
@@ -43,7 +44,7 @@ func TestRecursiveBlocks(t *testing.T) {
 	if got := table.ResolveAt("x", inner.Anchor); got.IsSome() {
 		t.Fatal("outer declaration anchor still encloses the nested block", got)
 	}
-	if got := table.ResolveAt("y", hoisted.Anchor); !got.IsSome() || got.UnwrapOr(Key{}).ID != 1 {
+	if got := table.ResolveAt("y", hoisted.Anchor); !got.IsSome() || got.UnwrapOr(symbolsmodel.Key{}).ID != 1 {
 		t.Fatal("hoisted binding unavailable on entry", got)
 	}
 	if got := table.ResolveAt("y", isolated.Anchor); got.IsSome() {
@@ -60,9 +61,9 @@ func TestRecursiveBlocksFallBackToVisibleOuterBinding(t *testing.T) {
 	if result.IsErr() {
 		t.Fatal(result.Error())
 	}
-	table := result.Value().UnwrapOr(DefTable{})
-	inner := table.Lookup(Key{ID: 2}).UnwrapOr(Binding{})
-	if got := table.ResolveAt("x", inner.Anchor); got != lean.Some(Key{ID: 0}) {
+	table := result.Value().UnwrapOr(symbolsmodel.DefTable{})
+	inner := table.Lookup(symbolsmodel.Key{ID: 2}).UnwrapOr(symbolsmodel.Binding{})
+	if got := table.ResolveAt("x", inner.Anchor); got != lean.Some(symbolsmodel.Key{ID: 0}) {
 		t.Fatal("unavailable inner binding should leave the outer binding visible", got)
 	}
 }

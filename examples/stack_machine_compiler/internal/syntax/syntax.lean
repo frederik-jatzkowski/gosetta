@@ -3,10 +3,6 @@ import Std
 
 namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax»
 
-structure «CompileError» where
-  «field:Stage» : (_root_.List _root_.UInt8)
-  «field:Message» : (_root_.List _root_.UInt8)
-
 structure «IntLit» where
   «field:Value» : _root_.Int64
 
@@ -183,6 +179,10 @@ structure «ProgramNode» where
 
 inductive «Program» where
   | «ProgramNode» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«ProgramNode»)
+
+structure «CompileError» where
+  «field:Stage» : (_root_.List _root_.UInt8)
+  «field:Message» : (_root_.List _root_.UInt8)
 
 def «ProgramNode$UseExpression» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«ProgramNode») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«Expr» :=
   («local:0»).«field:Expression»

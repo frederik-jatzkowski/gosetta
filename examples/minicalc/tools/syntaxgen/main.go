@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tokens"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
@@ -14,7 +15,7 @@ import (
 
 func main() {
 	composer := tooling.NewComposer()
-	for _, stage := range append([]gosetta.Stage{tokens.Stage()}, syntax.Stages()...) {
+	for _, stage := range append(append([]gosetta.Stage{tokens.Stage()}, syntax.Stages()...), parser.Stage()) {
 		if err := composer.Register(stage); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

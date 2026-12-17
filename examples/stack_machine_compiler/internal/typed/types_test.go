@@ -1,6 +1,7 @@
 package typed
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -16,15 +17,15 @@ func TestAnnotateOperandsAndResult(t *testing.T) {
 	}
 	checked := Run(parsed.Value().UnwrapOr(syntax.Program{}))
 	if checked.IsErr() {
-		t.Fatal(checked.Error().UnwrapOr(CompileError{}))
+		t.Fatal(checked.Error().UnwrapOr(typedmodel.CompileError{}))
 	}
-	root := checked.Value().UnwrapOr(Program{}).Case().(ProgramNode)
-	eq := root.Expression.Case().(EqExpr)
-	add := eq.Left.Case().(AddExpr)
+	root := checked.Value().UnwrapOr(typedmodel.Program{}).Case().(typedmodel.ProgramNode)
+	eq := root.Expression.Case().(typedmodel.EqExpr)
+	add := eq.Left.Case().(typedmodel.AddExpr)
 	if eq.InferredType != types.Bool || add.InferredType != types.U8 ||
-		add.Left.Case().(IntLit).InferredType != types.U8 ||
-		add.Right.Case().(IntLit).InferredType != types.U8 ||
-		eq.Right.Case().(IntLit).InferredType != types.U8 {
+		add.Left.Case().(typedmodel.IntLit).InferredType != types.U8 ||
+		add.Right.Case().(typedmodel.IntLit).InferredType != types.U8 ||
+		eq.Right.Case().(typedmodel.IntLit).InferredType != types.U8 {
 		t.Fatal("expected Bool on eq and U8 on all its descendants")
 	}
 }

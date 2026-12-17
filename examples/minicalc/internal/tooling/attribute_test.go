@@ -3,6 +3,7 @@
 package tooling
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"go/parser"
 	"go/token"
 	"reflect"
@@ -20,7 +21,7 @@ func attrContext() gosetta.StageContext {
 		StageLocation: gosetta.StageLocation{Package: "tooling", ImportPath: reflect.TypeFor[attributeFixture]().PkgPath()},
 		Dependencies: map[string]gosetta.StageLocation{
 			"syntax": {ImportPath: reflect.TypeFor[syntax.Program]().PkgPath()},
-			"first":  {ImportPath: reflect.TypeFor[symbols.Key]().PkgPath()},
+			"first":  {ImportPath: reflect.TypeFor[symbolsmodel.Key]().PkgPath()},
 			"second": {ImportPath: reflect.TypeFor[secondary.Key]().PkgPath()},
 		},
 	}
@@ -30,7 +31,7 @@ type attributeFixture struct{}
 
 func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
 	table := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "first")
-	f := gosetta.NewAttrPassFactory[symbols.Key](syntax.Spec(), "DefKey")
+	f := gosetta.NewAttrPassFactory[symbolsmodel.Key](syntax.Spec(), "DefKey")
 	spec := f.Pass(f.For[syntax.VarExpr]().FromReference(table, syntax.VarExpr.UseName))
 	files, err := spec.Generate(attrContext())
 	if err != nil {

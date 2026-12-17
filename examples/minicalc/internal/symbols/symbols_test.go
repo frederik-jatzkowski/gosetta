@@ -1,6 +1,7 @@
 package symbols
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -17,25 +18,25 @@ func TestDefinitions(t *testing.T) {
 	if result.IsErr() {
 		t.Fatal(result.Error())
 	}
-	table := result.Value().UnwrapOr(DefTable{})
+	table := result.Value().UnwrapOr(symbolsmodel.DefTable{})
 	for id, want := range []string{"x", "y"} {
-		entry := table.Lookup(Key{ID: uint32(id)})
-		if !entry.IsSome() || entry.UnwrapOr(Binding{}).Name != want {
+		entry := table.Lookup(symbolsmodel.Key{ID: uint32(id)})
+		if !entry.IsSome() || entry.UnwrapOr(symbolsmodel.Binding{}).Name != want {
 			t.Errorf("definition %d: want %q, got %v", id, want, entry)
 		}
 	}
-	first := table.Lookup(Key{}).UnwrapOr(Binding{})
-	second := table.Lookup(Key{ID: 1}).UnwrapOr(Binding{})
+	first := table.Lookup(symbolsmodel.Key{}).UnwrapOr(symbolsmodel.Binding{})
+	second := table.Lookup(symbolsmodel.Key{ID: 1}).UnwrapOr(symbolsmodel.Binding{})
 	if first.ScopeID != second.ScopeID || first.AvailableFrom <= first.Anchor || first.AvailableFrom >= second.AvailableFrom {
 		t.Fatalf("unexpected visibility: %+v, %+v", first, second)
 	}
-	if table.Lookup(Key{ID: 2}).IsSome() {
+	if table.Lookup(symbolsmodel.Key{ID: 2}).IsSome() {
 		t.Fatal("unexpected third declaration")
 	}
-	old := table.Lookup(Key{})
-	newTable := table.Insert(Key{}, Binding{Name: "new"})
-	if old.UnwrapOr(Binding{}).Name != table.Lookup(Key{}).UnwrapOr(Binding{}).Name ||
-		newTable.Lookup(Key{}).UnwrapOr(Binding{}).Name != "new" {
+	old := table.Lookup(symbolsmodel.Key{})
+	newTable := table.Insert(symbolsmodel.Key{}, symbolsmodel.Binding{Name: "new"})
+	if old.UnwrapOr(symbolsmodel.Binding{}).Name != table.Lookup(symbolsmodel.Key{}).UnwrapOr(symbolsmodel.Binding{}).Name ||
+		newTable.Lookup(symbolsmodel.Key{}).UnwrapOr(symbolsmodel.Binding{}).Name != "new" {
 		t.Fatal("table insertion did not preserve original value")
 	}
 }
@@ -46,7 +47,7 @@ func TestDuplicateDeclaration(t *testing.T) {
 		t.Fatal(parsed.Error())
 	}
 	result := Run(parsed.Value().UnwrapOr(syntax.Program{}))
-	if failure := result.Error().UnwrapOr(CompileError{}); failure.Stage != "symbols" || failure.Message != "duplicate declaration" {
+	if failure := result.Error().UnwrapOr(symbolsmodel.CompileError{}); failure.Stage != "symbols" || failure.Message != "duplicate declaration" {
 		t.Fatalf("duplicate declaration error = %+v", failure)
 	}
 }

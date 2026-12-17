@@ -4,6 +4,8 @@ package tooling
 
 import (
 	"encoding/json"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model"
 	"go/parser"
 	"go/token"
 	"os"
@@ -207,14 +209,14 @@ func TestGeneratedIRChain(t *testing.T) {
 
 func TestLowerRejectsIncompatibleListResult(t *testing.T) {
 	f := gosetta.NewLowerPassFactory[struct{}, mapping.CompileError](annotated.Spec(), second.Spec())
-	program, declaration, reference := f.For[annotated.Program](), f.For[annotated.Declare](), f.For[annotated.Reference]()
+	program, declaration, reference := f.For[annotatedmodel.Program](), f.For[annotatedmodel.Declare](), f.For[annotatedmodel.Reference]()
 	spec := f.Pass(
-		program.Build(second.MakeProgram, program.Child[lean.List[string]](annotated.Program.UseEntries)),
-		declaration.Field(annotated.Declare.UseName),
-		reference.Field(annotated.Reference.UseName),
+		program.Build(second.MakeProgram, program.Child[lean.List[string]](annotatedmodel.Program.UseEntries)),
+		declaration.Field(annotatedmodel.Declare.UseName),
+		reference.Field(annotatedmodel.Reference.UseName),
 	)
 	ctx := desugarContext()
-	ctx.Dependencies["annotated"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[annotated.Program]().PkgPath()}
+	ctx.Dependencies["annotated"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[annotatedmodel.Program]().PkgPath()}
 	ctx.Dependencies["second"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[second.Program]().PkgPath()}
 	if _, err := spec.Generate(ctx); err == nil || !strings.Contains(err.Error(), "string") {
 		t.Fatalf("expected a list element type diagnostic, got %v", err)
@@ -240,7 +242,7 @@ func TestLowerNestedBuildAndCallWithDependencies(t *testing.T) {
 		unless.Child[core.Expr](surface.Unless.UseBody),
 	)
 	ctx := desugarContext()
-	ctx.Dependencies["declared"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[declared.AttributeIndex]().PkgPath()}
+	ctx.Dependencies["declared"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[declaredmodel.AttributeIndex]().PkgPath()}
 	files, err := spec.Generate(ctx)
 	if err != nil {
 		t.Fatal(err)

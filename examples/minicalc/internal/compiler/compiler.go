@@ -3,11 +3,16 @@ package compiler
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation"
@@ -24,24 +29,24 @@ func Compile(source lean.ByteArray) lean.Result[ir.Program, syntax.CompileError]
 	if err := collected.Error(); err.IsSome() {
 		return fail(err)
 	}
-	bindings := resolved.Run(program, collected.Value().UnwrapOr(symbols.DefTable{}))
+	bindings := resolved.Run(program, collected.Value().UnwrapOr(symbolsmodel.DefTable{}))
 	if err := bindings.Error(); err.IsSome() {
 		return fail(err)
 	}
-	declarations := declared.Run(bindings.Value().UnwrapOr(resolved.Program{}))
+	declarations := declared.Run(bindings.Value().UnwrapOr(resolvedmodel.Program{}))
 	if err := declarations.Error(); err.IsSome() {
 		return fail(err)
 	}
-	output := declarations.Value().UnwrapOr(declared.Output{})
+	output := declarations.Value().UnwrapOr(declaredmodel.Output{})
 	annotations := inferred.Run(output.Program, output.Index)
 	if err := annotations.Error(); err.IsSome() {
 		return fail(err)
 	}
-	checked := validation.Run(annotations.Value().UnwrapOr(inferred.Program{}))
+	checked := validation.Run(annotations.Value().UnwrapOr(inferredmodel.Program{}))
 	if err := checked.Error(); err.IsSome() {
 		return fail(err)
 	}
-	result := lowered.Run(checked.Value().UnwrapOr(inferred.Program{}), lowered.Context{})
+	result := lowered.Run(checked.Value().UnwrapOr(inferredmodel.Program{}), loweredmodel.Context{})
 	if err := result.Error(); err.IsSome() {
 		return fail(err)
 	}

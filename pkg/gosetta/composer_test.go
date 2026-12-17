@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -200,6 +201,17 @@ func (MarkerToken) Kind() int { return 8 }
 
 func TestComposerDerivesParserImport(t *testing.T) {
 	root := testModule(t)
+	repo, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace := exec.CommandContext(t.Context(), "go", "work", "init", ".", repo)
+	workspace.Dir = root
+	workspace.Env = append(os.Environ(), "GOWORK=off")
+	if output, err := workspace.CombinedOutput(); err != nil {
+		t.Fatalf("create workspace: %v\n%s", err, output)
+	}
+	t.Setenv("GOWORK", filepath.Join(root, "go.work"))
 	composer := gosetta.NewComposerFactory().Composer(root, "compiler/internal")
 	syntax := gosetta.NewSyntaxFactory()
 	program := syntax.NonTerminal("Program")
@@ -218,8 +230,10 @@ func TestComposerDerivesParserImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	syntaxDir := filepath.Join(root, "compiler", "internal", "syntax")
-	if _, err := os.Stat(filepath.Join(syntaxDir, "ast_gen.go")); err != nil {
-		t.Fatal(err)
+	for _, file := range []string{"ast_gen.go", "lean.gen.go", "parser/spec_gen.lean"} {
+		if _, err := os.Stat(filepath.Join(syntaxDir, file)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	source, err := os.ReadFile(filepath.Join(syntaxDir, "parser", "parser_gen.go"))
 	if err != nil {

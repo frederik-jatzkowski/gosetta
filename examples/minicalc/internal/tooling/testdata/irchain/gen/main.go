@@ -23,11 +23,11 @@ func main() {
 	const fixture = "tooling/testdata/irchain/"
 	stages := append([]gosetta.Stage{tokens.Stage()}, syntax.Stages()...)
 	stages = append(stages, []gosetta.Stage{
-		{Name: fixture + "first", Package: "first", Builder: first.Spec(), LeanEnums: true},
+		{Name: fixture + "first", Package: "first", Builder: first.Spec()},
 		{Name: fixture + "second", Package: "second", Builder: second.Spec()},
 		{Name: fixture + "fromsource", Package: "fromsource", Builder: fromsource.Spec(), DependsOn: []string{"syntax", fixture + "first"}},
 		{Name: fixture + "bindings", Package: "bindings", Builder: bindings.Spec(), DependsOn: []string{fixture + "first"}},
-		{Name: fixture + "annotated", Package: "annotated", Builder: annotated.Spec(), DependsOn: []string{fixture + "first", fixture + "bindings"}, LeanEnums: true},
+		{Name: fixture + "annotated", Package: "annotated", Builder: annotated.Spec(), DependsOn: []string{fixture + "first", fixture + "bindings"}},
 		{Name: fixture + "checked", Package: "checked", Builder: checked.Spec(), DependsOn: []string{fixture + "annotated"}},
 		{Name: fixture + "mapped", Package: "mapped", Builder: mapped.Spec(), DependsOn: []string{fixture + "annotated", fixture + "second"}},
 		{Name: fixture + "spliced", Package: "spliced", Builder: spliced.Spec(), DependsOn: []string{fixture + "annotated", fixture + "second"}},

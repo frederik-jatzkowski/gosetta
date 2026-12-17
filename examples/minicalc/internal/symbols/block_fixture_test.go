@@ -26,7 +26,7 @@ func TestRecursiveBlockFixture(t *testing.T) {
 	for _, file := range []struct{ fixture, target string }{
 		{"tokens.go", "internal/tokens/spec.go"},
 		{"syntax.go", "internal/syntax/spec.go"},
-		{"symbols.go", "internal/symbols/spec.go"},
+		{"pass.go", "internal/symbols/pass.go"},
 		{"blocks_test.go", "internal/symbols/blocks_test.go"},
 		{"Termination.lean", "internal/symbols/Termination.lean"},
 	} {
@@ -37,7 +37,7 @@ func TestRecursiveBlockFixture(t *testing.T) {
 	fixtureGo(t, root, "run", "-tags=gosetta", "./examples/minicalc/tools/syntaxgen")
 	fixtureGo(t, root, "run", "-tags=gosetta", "./examples/minicalc/tools/symbolsgen")
 	fixtureGo(t, root, "test", "./examples/minicalc/internal/symbols", "-run", "^TestRecursiveBlocks")
-	fixtureGo(t, root, "tool", "go-lean", "verify", "./examples/minicalc/internal/symbols")
+	fixtureGo(t, root, "tool", "go-lean", "verify", "./examples/minicalc/internal/symbols/model")
 }
 
 func fixtureGo(t *testing.T, dir string, args ...string) string {
