@@ -1,0 +1,67 @@
+# Transform an AST
+
+A Transform pass takes an AST or IR and returns a tree of the same type.
+Use it for changes such as constant
+folding or simplifying a grouped expression.
+
+## Define a pass
+
+The [stack-machine compiler](stack-machine-compiler.md#5-fold-constant-additions)
+runs a Transform pass between type checking and lowering.
+
+~~~go
+func Spec() *gosetta.TransformSpec {
+	f := gosetta.NewTransformPassFactory(typed.Spec())
+	return f.Pass(
+		f.Driver(f.TopDown()),
+		f.Rules(f.Rewrite(constfoldmodel.FoldExpr)),
+	)
+}
+~~~
+
+`Driver` selects the traversal order. `Rules` associates each helper with the
+AST sort inferred from its argument. `FoldExpr` takes `typedmodel.Expr` and
+returns `lean.Option[typedmodel.Expr]`. Return `lean.Some(replacement)` when the
+rule matches and `lean.None[typedmodel.Expr]()` when it declines. The helper is
+a named, exported function in the stage's `model` package. Put multiple
+patterns for the same sort inside one helper.
+
+## Choose a traversal order
+
+| Driver | When the rule runs | On a match |
+| --- | --- | --- |
+| `f.TopDown()` | Before visiting the original children. | Return the replacement and skip that subtree for this sweep. |
+| `f.BottomUp()` | After visiting the children and rebuilding the node. | Return the replacement. Its subtree receives no further visits during this sweep. |
+
+With top-down traversal, a declined match still visits the original children.
+With bottom-up traversal, a declined match keeps the rebuilt node. A sort
+without a rule is rebuilt automatically. Reconstruction preserves child
+order and copies fields that are outside the traversal, such as a node's
+inferred type.
+
+For `add add 255 1 7`, one top-down sweep leaves `add 0 7`. The outer addition
+was visited before its inner addition folded. One bottom-up sweep produces
+`7` because the outer rule sees the folded operands.
+
+## Register and run the stage
+
+Register the pass with a direct dependency on the upstream stage.
+
+~~~go
+func Stage() gosetta.Stage {
+	return gosetta.Stage{
+		Name: "constfold", Package: "constfold",
+		Builder: Spec(), DependsOn: []string{"typed"},
+	}
+}
+~~~
+
+The generated `Run` returns a `gosetta.TransformStep[typedmodel.Program]`.
+`Value` is the output tree. `Changed` reports whether any helper returned
+`Some`, including a helper that returned an equivalent tree. Each `Run`
+performs one sweep.
+
+Composer also generates a Lean traversal model. The stack-machine example
+proves that folding preserves expression evaluation for both traversal
+orders. The modeled compiler connects its Go call to the selected traversal
+through a generated `matchesModel` contract.

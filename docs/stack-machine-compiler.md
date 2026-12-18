@@ -173,7 +173,27 @@ func Spec() *gosetta.IRSpec {
 The IR gives integer and Boolean pushes distinct payload types. Each
 program carries a list of these typed instructions.
 
-## 5. Lower and execute
+## 5. Fold constant additions
+
+The compiler runs one top-down [Transform pass](transform.md) after type checking.
+
+~~~go
+func Spec() *gosetta.TransformSpec {
+	f := gosetta.NewTransformPassFactory(typed.Spec())
+	return f.Pass(
+		f.Driver(f.TopDown()),
+		f.Rules(f.Rewrite(constfoldmodel.FoldExpr)),
+	)
+}
+~~~
+
+`FoldExpr` receives an expression and returns a replacement for additions of
+two byte literals. Top-down visits the original children when the rule declines.
+With `f.BottomUp()`, the rule sees the rebuilt expression after its children
+have run. Both strategies finish a node immediately after a replacement.
+The generated `Run` returns the typed program and whether any rewrite fired.
+
+## 6. Lower and execute
 
 ~~~go
 func Spec() *gosetta.LowerSpec {
@@ -243,7 +263,7 @@ The program rule appends `Halt`.
 | --- | --- |
 | `PushBool false`, `Not` | Compute the right operand of `and` as `true`. |
 | `PushU8 0` | Save the right operand of `eq`. |
-| `PushU8 1`, `PushU8 255`, `Add` | Compute the left operand of `eq` as `0` using byte arithmetic. |
+| `PushU8 0` | Push the folded left operand of `eq`. |
 | `Eq` | Compare the two zeroes and push `true`. |
 | `And`, `Halt` | Consume both booleans and return the single result. |
 
@@ -268,5 +288,6 @@ lake build
 ```
 
 The generated lexer and parser run as ordinary Go. The Lean build covers
-the AST, type annotation, lowering, stack IR, and VM, including termination
-of recursive AST walks. Go tests cover compilation and execution together.
+the AST, type annotation, folding, lowering, stack IR, and VM, including
+semantic preservation of folding under both traversal orders. Go tests cover
+compilation and execution together.

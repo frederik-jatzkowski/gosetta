@@ -9,6 +9,7 @@ roots = [
   'examples.minicalc.internal.inferred.inferred_proofs',
   'examples.minicalc.internal.lowered.lowered_proofs',
   'examples.stack_machine_compiler.internal.syntax.Termination',
+  'examples.stack_machine_compiler.internal.constfold.constfold_proofs',
   # BEGIN gosetta managed roots
   'examples.minicalc.internal.declared.pass_gen',
   'examples.minicalc.internal.inferred.pass_gen',
@@ -23,6 +24,7 @@ roots = [
   'examples.minicalc.internal.tooling.testdata.irchain.mapped.pass_gen',
   'examples.minicalc.internal.tooling.testdata.irchain.spliced.pass_gen',
   'examples.minicalc.internal.validation.pass_gen',
+  'examples.stack_machine_compiler.internal.constfold.pass_gen',
   'examples.stack_machine_compiler.internal.lowered.pass_gen',
   'examples.stack_machine_compiler.internal.syntax.parser.spec_gen',
   'examples.stack_machine_compiler.internal.typed.pass_gen',
@@ -49,6 +51,7 @@ roots = [
   'examples.minicalc.internal.validation.contract.contract_proofs',
   'examples.minicalc.internal.validation.contract.contract_verify',
   'examples.minicalc.internal.validation.model.validationmodel',
+  'examples.stack_machine_compiler.internal.constfold.model.constfoldmodel',
   'examples.stack_machine_compiler.internal.ir.ir',
   'examples.stack_machine_compiler.internal.lowered.model.loweredmodel',
   'examples.stack_machine_compiler.internal.model.model',

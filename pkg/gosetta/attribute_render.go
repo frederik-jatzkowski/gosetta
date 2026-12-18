@@ -90,6 +90,10 @@ func prepareAttr(ctx StageContext, upstream treeSpec, nodes []reflect.Type) (*at
 }
 
 func prepareTreePass(ctx StageContext, upstream treeSpec, nodes []reflect.Type, leanModel bool) (*attrRender, error) {
+	return prepareTreePassFor(ctx, upstream, nodes, leanModel, false)
+}
+
+func prepareTreePassFor(ctx StageContext, upstream treeSpec, nodes []reflect.Type, leanModel, sortRules bool) (*attrRender, error) {
 	if upstream == nil || len(nodes) == 0 {
 		return nil, fmt.Errorf("pass requires an upstream AST and at least one rule")
 	}
@@ -119,15 +123,22 @@ func prepareTreePass(ctx StageContext, upstream treeSpec, nodes []reflect.Type, 
 		return nil, err
 	}
 	r.root, r.sorts = root, sorts
-	variants := map[string]bool{}
+	ruleTargets := map[string]bool{}
 	for _, sort := range sorts {
+		if sortRules {
+			ruleTargets[sort.name] = true
+			continue
+		}
 		for _, variant := range sort.variants {
-			variants[variant.name] = true
+			ruleTargets[variant.name] = true
 		}
 	}
 
 	for _, node := range nodes {
-		if !variants[node.Name()] {
+		if !ruleTargets[node.Name()] {
+			if sortRules {
+				return nil, fmt.Errorf("%s is not an upstream AST sort", node)
+			}
 			return nil, fmt.Errorf("%s is not an upstream AST variant", node)
 		}
 	}

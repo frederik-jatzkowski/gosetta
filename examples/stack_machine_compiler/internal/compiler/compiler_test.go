@@ -69,3 +69,23 @@ func TestRejectInvalidSource(t *testing.T) {
 		})
 	}
 }
+
+func TestCompileFoldsAddition(t *testing.T) {
+	result := Compile(lean.ByteArrayFromBytes([]byte("add 255 1")))
+	if result.IsErr() {
+		t.Fatal(result.Error())
+	}
+	program := result.Value().UnwrapOr(ir.Program{})
+	ops := lean.FoldList(program.Ops, []ir.Op(nil), func(op ir.Op, ops []ir.Op) []ir.Op {
+		return append(ops, op)
+	})
+	if len(ops) != 2 {
+		t.Fatalf("got %d instructions, want 2", len(ops))
+	}
+	if push, ok := ops[0].Case().(ir.PushU8); !ok || push.Value != 0 {
+		t.Fatalf("first instruction = %v, want PushU8(0)", ops[0].Case())
+	}
+	if _, ok := ops[1].Case().(ir.Halt); !ok {
+		t.Fatalf("second instruction = %v, want Halt", ops[1].Case())
+	}
+}

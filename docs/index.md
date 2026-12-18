@@ -2,7 +2,8 @@
 
 Gosetta is a prototype tool suite for generating compilers from typed Go
 specifications. A project composes its own generators for lexing, parsing,
-name binding, analysis, validation, and lowering to a target IR.
+name binding, analysis, validation, [tree rewrites](transform.md), and
+lowering to a target IR.
 
 Follow [MiniCalc](minicalc.md) from source to execution, or walk through
 expression type checking and byte arithmetic in the
