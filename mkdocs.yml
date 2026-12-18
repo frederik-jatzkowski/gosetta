@@ -28,6 +28,8 @@ nav:
           - Validate an AST: validation.md
           - Transform an AST: transform.md
           - Lower an AST to an IR: lowering.md
+      - Graphs:
+          - Define a graph IR: graphs.md
   - Examples:
       - MiniCalc: minicalc.md
       - Stack-machine compiler: stack-machine-compiler.md

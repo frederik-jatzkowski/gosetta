@@ -11,6 +11,7 @@ roots = [
   'examples.stack_machine_compiler.internal.syntax.Termination',
   'examples.stack_machine_compiler.internal.constfold.constfold_proofs',
   # BEGIN gosetta managed roots
+  'examples.minicalc.internal.analysis.deadcode.internal.defgraph.spec_gen',
   'examples.minicalc.internal.declared.pass_gen',
   'examples.minicalc.internal.inferred.pass_gen',
   'examples.minicalc.internal.lowered.pass_gen',
