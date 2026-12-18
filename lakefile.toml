@@ -6,12 +6,14 @@ moreLeanArgs = ["-DwarningAsError=true"]
 name = "GoLeanProofs"
 srcDir = "."
 roots = [
+  'examples.minicalc.internal.analysis.deadcode.internal.project.model.termination',
   'examples.minicalc.internal.inferred.inferred_proofs',
   'examples.minicalc.internal.lowered.lowered_proofs',
   'examples.stack_machine_compiler.internal.syntax.Termination',
   'examples.stack_machine_compiler.internal.constfold.constfold_proofs',
   # BEGIN gosetta managed roots
   'examples.minicalc.internal.analysis.deadcode.internal.defgraph.spec_gen',
+  'examples.minicalc.internal.analysis.deadcode.internal.project.pass_gen',
   'examples.minicalc.internal.declared.pass_gen',
   'examples.minicalc.internal.inferred.pass_gen',
   'examples.minicalc.internal.lowered.pass_gen',
@@ -31,6 +33,8 @@ roots = [
   'examples.stack_machine_compiler.internal.typed.pass_gen',
   # END gosetta managed roots
   # BEGIN go-lean managed roots
+  'examples.minicalc.internal.analysis.deadcode.internal.defgraph.model.defgraphmodel',
+  'examples.minicalc.internal.analysis.deadcode.internal.project.model.projectmodel',
   'examples.minicalc.internal.declared.model.declaredmodel',
   'examples.minicalc.internal.inferred.model.inferredmodel',
   'examples.minicalc.internal.ir.ir',

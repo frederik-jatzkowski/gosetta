@@ -30,6 +30,7 @@ nav:
           - Lower an AST to an IR: lowering.md
       - Graphs:
           - Define a graph IR: graphs.md
+          - Project a tree into a graph: graph-projection.md
   - Examples:
       - MiniCalc: minicalc.md
       - Stack-machine compiler: stack-machine-compiler.md

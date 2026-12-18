@@ -178,30 +178,39 @@ func (s *GraphIRSpec) generate(ctx StageContext, model *leanPassModel) ([]Source
 		return nil, err
 	}
 	if model == nil {
-		model = &leanPassModel{ctx: ctx}
-		if len(ctx.Dependencies) != 0 {
-			output, err := filepath.Abs(ctx.OutputDir)
-			if err != nil {
-				return nil, err
-			}
-			for dir := output; ; dir = filepath.Dir(dir) {
-				if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-					module, err := modulePath(dir)
-					if err != nil {
-						return nil, err
-					}
-					model.module = module
-					break
-				}
-				if filepath.Dir(dir) == dir {
-					return nil, fmt.Errorf("no Go module for graph stage %s", ctx.ImportPath)
-				}
-			}
+		var err error
+		model, err = loadGraphStageModel(ctx)
+		if err != nil {
+			return nil, err
 		}
 	}
 	leanFile, err := s.renderGraphLean(model)
 	if err != nil {
 		return nil, err
 	}
-	return []SourceFile{s.renderGraphGo(ctx), leanFile}, nil
+	files := []SourceFile{s.renderGraphGo(ctx), leanFile}
+	if emission, ok := s.renderGraphEmissions(ctx); ok {
+		files = append(files, emission)
+	}
+	return files, nil
+}
+
+func loadGraphStageModel(ctx StageContext) (*leanPassModel, error) {
+	model := &leanPassModel{ctx: ctx}
+	if len(ctx.Dependencies) == 0 {
+		return model, nil
+	}
+	output, err := filepath.Abs(ctx.OutputDir)
+	if err != nil {
+		return nil, err
+	}
+	for dir := output; ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			model.module, err = modulePath(dir)
+			return model, err
+		}
+		if filepath.Dir(dir) == dir {
+			return nil, fmt.Errorf("no Go module for graph stage %s", ctx.ImportPath)
+		}
+	}
 }
