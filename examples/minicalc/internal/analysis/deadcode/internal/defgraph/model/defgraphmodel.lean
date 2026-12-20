@@ -20,4 +20,30 @@ def «ReadsEdge$UseFrom» («local:0» : _root_.GoLean.«github.com/frederik-jat
 def «ReadsEdge$UseTo» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«ReadsEdge») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«Key» :=
   («local:0»).«field:To»
 
+structure «GraphError» where
+  «field:Stage» : (_root_.List _root_.UInt8)
+  «field:Message» : (_root_.List _root_.UInt8)
+
+abbrev «BindingIndex» : Type := _root_.UInt64
+
+structure «Graph» where
+  «field:BindingsData» : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«Binding»)
+  «field:ReadsData» : (_root_.Array (_root_.Array _root_.UInt64))
+  «field:ResultUsesData» : (_root_.Array _root_.UInt64)
+
+def «Graph$Bindings» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«Graph») : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«Binding») :=
+  («local:0»).«field:BindingsData»
+
+def «Graph$ReadsFrom» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«Graph») («local:1» : _root_.UInt64) : (_root_.Option (_root_.Array _root_.UInt64)) :=
+  ((«local:0»).«field:ReadsData»)[(«local:1»).toNat]?
+
+def «Graph$ResultUses» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«Graph») : (_root_.Array _root_.UInt64) :=
+  («local:0»).«field:ResultUsesData»
+
+def «EmptyGraph» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«Graph» :=
+  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«Graph».mk (#[] : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«Binding»)) (#[] : (_root_.Array (_root_.Array _root_.UInt64))) (#[] : (_root_.Array _root_.UInt64)))
+
+def «NewGraphError» («local:0» : (_root_.List _root_.UInt8)) («local:1» : (_root_.List _root_.UInt8)) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«GraphError» :=
+  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model».«GraphError».mk «local:0» «local:1»)
+
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model»

@@ -5,13 +5,13 @@ package project
 import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/project/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 // Spec projects a resolved MiniCalc tree into a binding dependency graph.
 func Spec() *gosetta.GraphProjectionSpec {
-	f := gosetta.NewGraphProjectionPassFactory(inferred.Spec(), defgraph.Spec(), defgraph.Stage().Name)
+	f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec(), defgraph.Stage().Name)
 	return f.Pass(
 		f.VerticesFrom("Binding", projectmodel.Bindings),
 		f.EdgesFrom("Reads", projectmodel.InitializerReads),
@@ -25,6 +25,6 @@ func Stage() gosetta.Stage {
 		Name:      "analysis/deadcode/internal/project",
 		Package:   "project",
 		Builder:   Spec(),
-		DependsOn: []string{"inferred", defgraph.Stage().Name},
+		DependsOn: []string{"optir", "structured", defgraph.Stage().Name},
 	}
 }

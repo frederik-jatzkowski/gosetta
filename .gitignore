@@ -20,3 +20,8 @@ __pycache__/
 !/examples/minicalc/internal/tooling/testdata/irchain/**/*_gen.go
 !/examples/minicalc/internal/tooling/testdata/irchain/**/*.gen.go
 !/examples/minicalc/internal/tooling/testdata/desugar/mapping/pass_gen.go
+!/examples/minicalc/internal/optir/ir_gen.go
+!/examples/minicalc/internal/optir/lean.gen.go
+!/examples/minicalc/internal/analysis/deadcode/internal/deadlet/pass_gen.go
+!/examples/minicalc/internal/analysis/deadcode/internal/reachability/pass_gen.go
+!/examples/minicalc/internal/analysis/deadcode/internal/reachability/model/types_gen.go

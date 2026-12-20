@@ -65,3 +65,16 @@ Composer also generates a Lean traversal model. The stack-machine example
 proves that folding preserves expression evaluation for both traversal
 orders. The modeled compiler connects its Go call to the selected traversal
 through a generated `matchesModel` contract.
+
+## Read a fact index
+
+Use `f.Index(producer.Spec(), stageName)` to declare an index dependency and
+`f.FromIndex(index, rewrite)` to bind it to a sort-level helper. The helper
+takes the typed index followed by the subtree and returns an optional
+replacement. Register the index producer as a direct stage dependency.
+Generated `Run` takes each referenced index after the tree, in order of its
+first use by a rule.
+
+MiniCalc uses this form to replace dead bindings with no-op statements.
+See the [graph analysis guide](graph-analysis.md) for the spec and index
+contract.

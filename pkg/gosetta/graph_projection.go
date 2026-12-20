@@ -23,6 +23,7 @@ type projectionFamily struct {
 	record     string
 	fields     []graphField
 	key        reflect.Type
+	from, to   *graphVertexDef
 }
 
 func (s *GraphIRSpec) projectionFamilies() []projectionFamily {
@@ -32,34 +33,36 @@ func (s *GraphIRSpec) projectionFamilies() []projectionFamily {
 		families = append(families, projectionFamily{
 			kind: projectionVertices, name: v.name, collection: graphCollection(v.name),
 			record: v.name, fields: v.allFields(),
+			from: v,
 		})
 	}
 	for _, edge := range s.edges {
 		families = append(families, projectionFamily{
 			kind: projectionEdges, name: edge.name, collection: edge.name, record: edge.name + "Edge",
 			fields: []graphField{{"From", edge.from.def.key.typ}, {"To", edge.to.def.key.typ}},
+			from:   edge.from.def, to: edge.to.def,
 		})
 	}
 	for _, root := range s.roots {
 		families = append(families, projectionFamily{
 			kind: projectionRoots, name: root.name, collection: root.name, key: root.vertex.def.key.typ,
+			to: root.vertex.def,
 		})
 	}
 	return families
 }
 
-func (s *GraphIRSpec) renderGraphEmissions(ctx StageContext) (SourceFile, bool) {
-	r := attrRender{ctx: ctx, imports: map[string]string{}}
+func (s *GraphIRSpec) renderGraphEmissions(ctx StageContext) SourceFile {
+	r := attrRender{ctx: ctx, imports: map[string]string{leanImport: "lean"}}
 	r.ctx.Package += "model"
 	r.ctx.ImportPath += "/model"
 	var out strings.Builder
 	fmt.Fprintf(&out, "package %s\n", r.ctx.Package)
-	count := 0
-	for _, family := range s.projectionFamilies() {
+	families := s.projectionFamilies()
+	for _, family := range families {
 		if family.record == "" {
 			continue
 		}
-		count++
 		fmt.Fprintf(&out, "\ntype %s struct {\n", family.record)
 		for _, field := range family.fields {
 			fmt.Fprintf(&out, "%s %s\n", field.name, r.typeName(field.typ))
@@ -70,9 +73,44 @@ func (s *GraphIRSpec) renderGraphEmissions(ctx StageContext) (SourceFile, bool) 
 				family.record, field.name, r.typeName(field.typ), field.name)
 		}
 	}
+	fmt.Fprintln(&out, "\ntype GraphError struct { Stage string; Message string }")
+	for _, vertex := range s.vertices {
+		fmt.Fprintf(&out, "type %sIndex uint\n", vertex.def.name)
+	}
+	fmt.Fprintln(&out, "type Graph struct {")
+	for _, family := range families {
+		fmt.Fprintf(&out, "%sData %s\n", family.collection, family.arrayType())
+	}
+	fmt.Fprintln(&out, "}")
+	for _, family := range families {
+		if family.kind == projectionEdges {
+			fmt.Fprintf(&out, "//golean:export\nfunc (g Graph) %sFrom(source %sIndex) lean.Option[lean.Array[%sIndex]] { return g.%sData.Get(uint(source)) }\n",
+				family.name, family.from.name, family.to.name, family.collection)
+		} else {
+			fmt.Fprintf(&out, "//golean:export\nfunc (g Graph) %s() %s { return g.%sData }\n",
+				family.collection, family.arrayType(), family.collection)
+		}
+	}
+	fmt.Fprintln(&out, "//golean:export\nfunc EmptyGraph() Graph { return Graph{")
+	for _, family := range families {
+		fmt.Fprintf(&out, "%sData: %s{},\n", family.collection, family.arrayType())
+	}
+	fmt.Fprintln(&out, "} }")
+	fmt.Fprintln(&out, "//golean:export\nfunc NewGraphError(stage, message string) GraphError { return GraphError{Stage: stage, Message: message} }")
 	file := r.file(out.String())[0]
 	file.Filename = "model/types_gen.go"
-	return file, count != 0
+	return file
+}
+
+func (f projectionFamily) arrayType() string {
+	switch f.kind {
+	case projectionVertices:
+		return "lean.Array[" + f.record + "]"
+	case projectionEdges:
+		return "lean.Array[lean.Array[" + f.to.name + "Index]]"
+	default:
+		return "lean.Array[" + f.to.name + "Index]"
+	}
 }
 
 // GraphProjectionSpec describes a tree walk that collects graph entries.

@@ -7,13 +7,13 @@ matching variants, and assembles the result using the
 
 ## Register collectors
 
-MiniCalc projects its inferred tree into a binding dependency graph. Each
+MiniCalc projects its structured optimization IR into a binding dependency graph. Each
 binding has a resolved `DefKey` from the front end.
 
 ~~~go
 func Spec() *gosetta.GraphProjectionSpec {
     f := gosetta.NewGraphProjectionPassFactory(
-        inferred.Spec(), defgraph.Spec(), defgraph.Stage().Name,
+        optir.Spec(), defgraph.Spec(), defgraph.Stage().Name,
     )
     return f.Pass(
         f.VerticesFrom("Binding", projectmodel.Bindings),
@@ -27,9 +27,9 @@ Each named collector takes a source variant and returns a modeled list. The
 rule names the graph family that receives its entries.
 
 ~~~go
-func Bindings(binding inferredmodel.LetStmt) lean.List[defgraphmodel.Binding]
-func InitializerReads(binding inferredmodel.LetStmt) lean.List[defgraphmodel.ReadsEdge]
-func FinalUses(program inferredmodel.ProgramNode) lean.List[symbolsmodel.Key]
+func Bindings(binding optir.Let) lean.List[defgraphmodel.Binding]
+func InitializerReads(binding optir.Let) lean.List[defgraphmodel.ReadsEdge]
+func FinalUses(program optir.Program) lean.List[symbolsmodel.Key]
 ~~~
 
 `Bindings` emits one vertex per declaration. `InitializerReads` emits an
@@ -78,14 +78,17 @@ projection stage's `model` package and export them to go-lean.
 Run the MiniCalc generators and model checks from the module root:
 
 ~~~console
+go run -tags=gosetta ./examples/minicalc/tools/irgen
 go run -tags=gosetta ./examples/minicalc/tools/graphgen
 go run -tags=gosetta ./examples/minicalc/tools/projectiongen
+go tool go-lean transpile ./examples/minicalc/internal/optir
+go tool go-lean transpile ./examples/minicalc/internal/structured/model
 go tool go-lean transpile ./examples/minicalc/internal/analysis/deadcode/...
 lake build
 ~~~
 
-The projection emits `pass_gen.go`, whose `Run` returns the graph or a
-construction error, and `pass_gen.lean`, which uses the translated
+The projection emits `pass_gen.go`, whose `Run` returns a
+`lean.Result[Graph, GraphError]`, and `pass_gen.lean`, which uses the translated
 collectors to define collection and linking. The generated
 `project_wellFormed` theorem proves that a successful Lean projection
 satisfies the graph schema's `WellFormed` predicate.

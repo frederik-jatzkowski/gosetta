@@ -221,169 +221,186 @@ The [Validation Pass](validation.md) compares each declared type with
 the type inferred for the initializer. On success it returns the same
 inferred tree for lowering.
 
-## 8. Define the target and lower into it
+## 8. Lower to structured IR
+
+After validation, MiniCalc lowers the source tree to a structured IR.
+The IR keeps resolved declaration keys, expressions, and a list of statements.
+It has a synthetic statement variant for optimization.
 
 ~~~go
-func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory()
-	program := f.Sort("Program")
-	op := f.Sort("Op")
-	return f.Spec(program,
-		f.Record(program, f.ListField("Ops", op)),
-		f.Enum(op,
-			f.Variant("Push", f.Field[int64]("Value")),
-			f.Variant("Load", f.Field[uint32]("Slot")),
-			f.Variant("Store", f.Field[uint32]("Slot")),
-			f.Variant("Add"),
-			f.Variant("Mul"),
-			f.Variant("Halt"),
-		),
-	)
+f.Enum(stmt,
+    f.Variant("Noop"),
+    f.Variant("Let",
+        f.Field[symbolsmodel.Key]("DefKey"),
+        f.SortField("Init", expr),
+    ),
+)
+~~~
+
+The first lowering emits a `Let` for each declaration, turns statement
+cells into a list, and lowers grouping to its inner expression. Because
+this runs after validation, an invalid initializer is diagnosed even if
+its binding would be dead.
+
+## 9. Find and replace dead bindings
+
+### Define the binding graph
+
+The `defgraph` package defines the graph's shape. A `Binding` vertex is keyed
+by its resolved declaration key. A `Reads` edge points from a binding to a
+binding its initializer reads. `ResultUses` holds the roots.
+
+~~~go
+// defgraph/spec.go
+func Spec() *gosetta.GraphIRSpec {
+    f := gosetta.NewGraphIRFactory()
+    binding := f.Vertex("Binding", f.Field[symbolsmodel.Key]("DefKey"))
+
+    return f.Spec(
+        f.Vertices(binding),
+        f.Edges(f.Edge("Reads", binding, binding)),
+        f.Roots(f.RootSet("ResultUses", binding)),
+    )
 }
 ~~~
 
-The IR schema generates a `Program` record with a list of typed stack
-operations. The [Lowering Pass](lowering.md) maps each source variant into
-that representation.
+### Project the structured IR
+
+The [projection](graph-projection.md) fills that schema. Each `Let` contributes
+a vertex and its initializer's edges. The program's final expression
+contributes the roots.
 
 ~~~go
-func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[Context, CompileError](inferred.Spec(), ir.Spec())
-	programNode := f.For[inferred.ProgramNode]()
-	emptyStatements := f.For[inferred.EmptyStatements]()
-	moreStatements := f.For[inferred.MoreStatements]()
-	letStmt := f.For[inferred.LetStmt]()
-	intLit := f.For[inferred.IntLit]()
-	varExpr := f.For[inferred.VarExpr]()
-	addExpr := f.For[inferred.AddExpr]()
-	mulExpr := f.For[inferred.MulExpr]()
-	groupExpr := f.For[inferred.GroupExpr]()
-	return f.Pass(
-		programNode.Build(ir.MakeProgram, programNode.Sequence(
-			programNode.Child[lean.List[ir.Op]](inferred.ProgramNode.UseStatements),
-			programNode.Child[lean.List[ir.Op]](inferred.ProgramNode.UseFinal),
-			programNode.Emit(emitHalt),
-		)),
-		emptyStatements.Sequence[ir.Op](),
-		moreStatements.Sequence(
-			moreStatements.Child[lean.List[ir.Op]](inferred.MoreStatements.UseHead),
-			moreStatements.Child[lean.List[ir.Op]](inferred.MoreStatements.UseTail),
-		),
-		letStmt.Sequence(letStmt.Child[lean.List[ir.Op]](inferred.LetStmt.UseInit), letStmt.Emit(storeSlot)),
-		intLit.Sequence(intLit.Emit(emitPush)),
-		varExpr.Sequence(varExpr.Emit(loadSlot)),
-		addExpr.Sequence(
-			addExpr.Child[lean.List[ir.Op]](inferred.AddExpr.UseLeft),
-			addExpr.Child[lean.List[ir.Op]](inferred.AddExpr.UseRight),
-			addExpr.Emit(emitAdd),
-		),
-		mulExpr.Sequence(
-			mulExpr.Child[lean.List[ir.Op]](inferred.MulExpr.UseLeft),
-			mulExpr.Child[lean.List[ir.Op]](inferred.MulExpr.UseRight),
-			mulExpr.Emit(emitMul),
-		),
-		groupExpr.Child[lean.List[ir.Op]](inferred.GroupExpr.UseInner),
-	)
+// project/spec.go
+func Spec() *gosetta.GraphProjectionSpec {
+    f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec(), defgraph.Stage().Name)
+    return f.Pass(
+        f.VerticesFrom("Binding", projectmodel.Bindings),
+        f.EdgesFrom("Reads", projectmodel.InitializerReads),
+        f.RootsFrom("ResultUses", projectmodel.FinalUses),
+    )
 }
 ~~~
 
-The mapping lowers an initializer before storing it in a slot, and lowers
-both operands before emitting an arithmetic operation. The handwritten
-`loadSlot` and `storeSlot` helpers turn a definition key into an IR slot.
-Grouping passes through its lowered child.
+### Analyze reachability and apply the facts
 
-The sample emits:
+The [reachability analysis](graph-analysis.md) registers one algorithm
+against the binding graph schema. The generated stage calls `Compute` and
+builds an index from its entries.
+
+~~~go
+func Spec() *gosetta.GraphAnalysisSpec {
+    f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec(), defgraph.Stage().Name)
+    return f.Pass(algorithm.Compute)
+}
+~~~
+
+`Compute` follows `Reads` edges from `ResultUses` and returns one entry per
+binding. Each entry uses the original `DefKey` so the transform can look up
+the fact directly from a `Let` statement.
+
+~~~go
+// reachability/model/entry.go
+type Entry struct {
+    Key  symbolsmodel.Key
+    Fact bool
+}
+~~~
+
+The bottom-up transform declares that index as a dependency:
+
+~~~go
+f := gosetta.NewTransformPassFactory(optir.Spec())
+live := f.Index(reachability.Spec(), reachability.Stage().Name)
+return f.Pass(
+    f.Driver(f.BottomUp()),
+    f.Rules(f.FromIndex(live, deadletmodel.ReplaceDeadLet)),
+)
+~~~
+
+`ReplaceDeadLet` matches `Let` directly. A false fact produces a
+`Noop`. A missing fact defaults to live and keeps the binding.
+
+~~~go
+// Inside ReplaceDeadLet, after matching node as optir.Let.
+if !live.Lookup(node.DefKey).UnwrapOr(true) {
+    return lean.Some(optir.MakeNoop())
+}
+~~~
 
 ~~~text
-Push 10
-Store 0
-Load 0
-Push 20
-Add
+let spare: int = 99;
+let seed: int = 2;
+let unused: int = spare * 7;
+let answer: int = seed + 3;
+answer
+~~~
+
+Both `spare` and `unused` are dead. The dependency from `unused` to
+`spare` has no path from the final expression. In the optimized IR the
+statement list is:
+
+~~~text
+Noop
+Let #1 = 2
+Noop
+Let #3 = #1 + 3
+Final = #3
+~~~
+
+## 10. Lower to stack IR and execute
+
+The final [lowering pass](lowering.md) emits stack operations for each
+structured statement. The `Noop` rule emits an empty sequence. Surviving
+declaration keys remain the slot numbers.
+
+~~~go
+noop := f.For[optir.Noop]()
+// Include this rule in f.Pass:
+noop.Sequence[ir.Op]()
+~~~
+
+For the dead-binding example, the compiler test checks these exact operations:
+
+~~~text
+Push 2
 Store 1
 Load 1
-Push 2
-Mul
+Push 3
+Add
+Store 3
+Load 3
 Halt
 ~~~
 
-## 9. Compile and execute
+Neither dead initializer contributes instructions. The VM pushes constants,
+uses `Store` and `Load` to move values between the stack and local slots,
+and returns `5` at `Halt`.
 
-~~~go
-// Compile translates source into executable stack IR.
-func Compile(source lean.ByteArray) lean.Result[ir.Program, syntax.CompileError] {
-	parsed := parser.Parse(source)
-	if err := parsed.Error(); err.IsSome() {
-		return fail(err)
-	}
-	program := parsed.Value().UnwrapOr(syntax.Program{})
-	collected := symbols.Run(program)
-	if err := collected.Error(); err.IsSome() {
-		return fail(err)
-	}
-	bindings := resolved.Run(program, collected.Value().UnwrapOr(symbols.DefTable{}))
-	if err := bindings.Error(); err.IsSome() {
-		return fail(err)
-	}
-	declarations := declared.Run(bindings.Value().UnwrapOr(resolved.Program{}))
-	if err := declarations.Error(); err.IsSome() {
-		return fail(err)
-	}
-	output := declarations.Value().UnwrapOr(declared.Output{})
-	annotations := inferred.Run(output.Program, output.Index)
-	if err := annotations.Error(); err.IsSome() {
-		return fail(err)
-	}
-	checked := validation.Run(annotations.Value().UnwrapOr(inferred.Program{}))
-	if err := checked.Error(); err.IsSome() {
-		return fail(err)
-	}
-	result := lowered.Run(checked.Value().UnwrapOr(inferred.Program{}), lowered.Context{})
-	if err := result.Error(); err.IsSome() {
-		return fail(err)
-	}
-	return lean.Ok[ir.Program, syntax.CompileError](result.Value().UnwrapOr(ir.Program{}))
-}
-
-func fail[E ~struct{ Stage, Message string }](err lean.Option[E]) lean.Result[ir.Program, syntax.CompileError] {
-	var zero E
-	return lean.Err[ir.Program](syntax.CompileError(err.UnwrapOr(zero)))
-}
-~~~
-
-The handwritten driver passes each stage's successful result to its next
-consumer. The CLI passes the resulting `ir.Program` to the handwritten VM.
-`Store` pops a value into a local slot, `Load` pushes it back, and `Halt`
-returns the single value left on the stack.
+The compiler driver runs validation, structured lowering, the graph
+projection and reachability analysis, the dead-binding transform, and
+stack lowering. It passes a successful result to the next stage and
+returns the first diagnostic.
 
 ## Regenerate and verify
 
-The lowering tool registers the stages below and calls the shared
-[generator CLI](generation.md). The dependencies ensure validation and
-the target IR are generated before lowering.
-
-~~~go
-func Stages() []gosetta.Stage {
-    return append(validation.Stages(), ir.Stage(), gosetta.Stage{
-        Name: "lowered", Package: "lowered",
-        DependsOn: []string{"inferred", "validation", "ir", "syntax"},
-        Builder: Spec(),
-    })
-}
-~~~
-
-Run `irgen` after changing the target schema so the mapping can import the
-updated constructors. `lowergen` composes the whole pipeline. Earlier
-generators can rebuild through an individual stage, such as `syntaxgen`
-for tokens, AST, and parser.
+Run these commands from the module root:
 
 ~~~console
 go run -tags=gosetta ./examples/minicalc/tools/irgen
+go run -tags=gosetta ./examples/minicalc/tools/graphgen
 go run -tags=gosetta ./examples/minicalc/tools/lowergen
+go tool go-lean transpile ./examples/minicalc/internal/optir
+go tool go-lean transpile ./examples/minicalc/internal/structured/model
+go tool go-lean transpile ./examples/minicalc/internal/analysis/deadcode/...
+go tool go-lean transpile ./examples/minicalc/internal/lowered/model
 go test ./examples/minicalc/...
-go tool go-lean verify ./examples/minicalc/internal/lowered
+lake build
 ~~~
 
-The Lean checks include three local laws for definition lookup, literal
-inference, and literal lowering. See the [limitations](limitations.md)
-for the proof boundary.
+`irgen` regenerates the structured and stack schemas. `graphgen` regenerates
+the dependency graph schema. The [Composer](generation.md) in `lowergen`
+registers the compiler stages and their prerequisites. The Lean checks
+include local inference and lowering laws, graph projection
+well-formedness, and a caller that abstracts the reachability algorithm
+under its stated contract.

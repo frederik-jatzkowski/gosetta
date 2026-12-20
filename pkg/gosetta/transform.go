@@ -31,6 +31,8 @@ type transformDriver struct{ traversal transformTraversal }
 type transformRule struct {
 	sort   reflect.Type
 	helper any
+	index  IndexInput
+	input  reflect.Type
 }
 type transformRules struct{ entries []transformRule }
 
@@ -53,6 +55,14 @@ func (transformFactory) Driver(traversal transformTraversal) transformDriver {
 // as a rewrite. None declines the rewrite.
 func (transformFactory) Rewrite[S any](helper func(S) lean.Option[S]) transformRule {
 	return transformRule{sort: reflect.TypeFor[S](), helper: helper}
+}
+
+func (transformFactory) Index(spec indexProducer, stage string) IndexInput {
+	return IndexInput{stage: stage, spec: spec}
+}
+
+func (transformFactory) FromIndex[S, I any](input IndexInput, rewrite func(I, S) lean.Option[S]) transformRule {
+	return transformRule{sort: reflect.TypeFor[S](), helper: rewrite, index: input, input: reflect.TypeFor[I]()}
 }
 
 func (transformFactory) Rules(rules ...transformRule) transformRules {
@@ -80,6 +90,7 @@ func (p *TransformSpec) generate(ctx StageContext, model *leanPassModel) ([]Sour
 		return nil, err
 	}
 	goRules, leanRules := map[string]string{}, map[string]string{}
+	arguments := transformArguments{}
 	for _, rule := range p.rules.entries {
 		name := rule.sort.Name()
 		if _, exists := goRules[name]; exists {
@@ -102,10 +113,20 @@ func (p *TransformSpec) generate(ctx StageContext, model *leanPassModel) ([]Sour
 				return nil, err
 			}
 		}
+		if rule.input != nil {
+			input, err := arguments.bind(r, rule)
+			if err != nil {
+				return nil, err
+			}
+			goRules[name] += "(" + input + ", "
+			leanRules[name] += " " + input
+		} else {
+			goRules[name] += "("
+		}
 	}
-	files := p.renderGo(r, goRules, model)
+	files := p.renderGo(r, goRules, model, arguments)
 	if model != nil {
-		leanFile, err := model.transform(r, leanRules, p.driver.traversal)
+		leanFile, err := model.transform(r, leanRules, p.driver.traversal, arguments)
 		if err != nil {
 			return nil, err
 		}
@@ -114,22 +135,65 @@ func (p *TransformSpec) generate(ctx StageContext, model *leanPassModel) ([]Sour
 	return files, nil
 }
 
-func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *leanPassModel) []SourceFile {
+type transformArguments struct {
+	names  []string
+	types  []reflect.Type
+	stages []string
+}
+
+func (a *transformArguments) bind(r *attrRender, rule transformRule) (string, error) {
+	location, ok := r.ctx.Dependencies[rule.index.stage]
+	if !ok || rule.index.spec == nil {
+		return "", fmt.Errorf("invalid transform index dependency %q", rule.index.stage)
+	}
+	info, _, name, err := rule.index.spec.indexInfo()
+	if err != nil {
+		return "", err
+	}
+	path := rule.input.PkgPath()
+	if info.key == nil || rule.input.Name() != name || (path != location.ImportPath && path != location.ImportPath+"/model") {
+		return "", fmt.Errorf("transform index %q has incompatible type %s", rule.index.stage, rule.input)
+	}
+	for i, stage := range a.stages {
+		if stage == rule.index.stage {
+			if a.types[i] != rule.input {
+				return "", fmt.Errorf("conflicting transform index types for %q", stage)
+			}
+			return a.names[i], nil
+		}
+	}
+	arg := fmt.Sprintf("index%d", len(a.names))
+	a.names = append(a.names, arg)
+	a.types = append(a.types, rule.input)
+	a.stages = append(a.stages, rule.index.stage)
+	return arg, nil
+}
+
+func (a transformArguments) goArgs(r *attrRender) (params, args string) {
+	for i, name := range a.names {
+		params += ", " + name + " " + r.typeName(a.types[i])
+		args += ", " + name
+	}
+	return params, args
+}
+
+func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *leanPassModel, arguments transformArguments) []SourceFile {
 	var out strings.Builder
 	fmt.Fprintf(&out, "package %s\n", r.ctx.Package)
 	step := r.qualifier("github.com/frederik-jatzkowski/gosetta/pkg/transform") + "Step"
+	params, args := arguments.goArgs(r)
 	for _, sort := range r.sorts {
 		result := step + "[ast." + sort.name + "]"
-		fmt.Fprintf(&out, "\nfunc walk%s(input ast.%s) %s {\n", sort.name, sort.name, result)
+		fmt.Fprintf(&out, "\nfunc walk%s(input ast.%s%s) %s {\n", sort.name, sort.name, params, result)
 		rule := rules[sort.name]
 		if p.driver.traversal == transformTopDown && rule != "" {
 			renderTransformMatch(&out, rule, "input", result)
 		}
 		if p.driver.traversal == transformBottomUp && rule != "" {
-			fmt.Fprintf(&out, "rebuilt := rebuild%s(input)\n", sort.name)
+			fmt.Fprintf(&out, "rebuilt := rebuild%s(input%s)\n", sort.name, args)
 			renderTransformMatch(&out, rule, "rebuilt.Value", result)
 			out.WriteString("return rebuilt\n}\n")
-			fmt.Fprintf(&out, "\nfunc rebuild%s(input ast.%s) %s {\n", sort.name, sort.name, result)
+			fmt.Fprintf(&out, "\nfunc rebuild%s(input ast.%s%s) %s {\n", sort.name, sort.name, params, result)
 		}
 		if sort.enum {
 			out.WriteString("switch node := input.Case().(type) {\n")
@@ -140,7 +204,7 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *
 			if sort.enum {
 				fmt.Fprintf(&out, "case ast.%s:\n", variant.name)
 			}
-			renderTransformVariant(&out, sort, variant, result)
+			renderTransformVariant(&out, sort, variant, result, args)
 		}
 		if sort.enum {
 			fmt.Fprintf(&out, "}\nreturn %s{Value: input}\n", result)
@@ -149,28 +213,29 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *
 	}
 	for _, sort := range transformListSorts(r.sorts) {
 		typ := "lean.List[ast." + sort + "]"
-		fmt.Fprintf(&out, `func walk%sList(input %s) %s[%s] {
+		fmt.Fprintf(&out, `func walk%sList(input %s%s) %s[%s] {
  reversed := lean.FoldList(input, %s[%s]{}, func(node ast.%s, acc %s[%s]) %s[%s] {
-  child := walk%s(node)
+  child := walk%s(node%s)
   return %s[%s]{Value: lean.Cons(child.Value, acc.Value), Changed: acc.Changed || child.Changed}
  })
  return %s[%s]{Value: lean.FoldList(reversed.Value, %s{}, lean.Cons[ast.%s]), Changed: reversed.Changed}
 }
-`, sort, typ, step, typ, step, typ, sort, step, typ, step, typ, sort, step, typ, step, typ, typ, sort)
+`, sort, typ, params, step, typ, step, typ, sort, step, typ, step, typ, sort, args, step, typ, step, typ, typ, sort)
 	}
 	root := "ast." + r.root
-	fmt.Fprintf(&out, "\n// Run transforms one tree.\nfunc Run(program %s) %s[%s] { return walk%s(program) }\n", root, step, root, r.root)
+	fmt.Fprintf(&out, "\n// Run transforms one tree.\nfunc Run(program %s%s) %s[%s] { return walk%s(program%s) }\n", root, params, step, root, r.root, args)
 	if model != nil {
-		fmt.Fprintf(&out, "\n// Apply returns the transformed tree.\n//\n//golean:assume matchesModel : ∀ program, Apply program = (%s.Run program).1\nfunc Apply(program %s) %s { return Run(program).Value }\n", model.namespace(), root, root)
+		leanArgs := leanArgs(arguments.names)
+		fmt.Fprintf(&out, "\n// Apply returns the transformed tree.\n//\n//golean:assume matchesModel : ∀ program%s, Apply program%s = (%s.Run program%s).1\nfunc Apply(program %s%s) %s { return Run(program%s).Value }\n", leanArgs, leanArgs, model.namespace(), leanArgs, root, params, root, args)
 	}
 	return r.file(out.String())
 }
 
 func renderTransformMatch(out *strings.Builder, rule, input, result string) {
-	fmt.Fprintf(out, "replacement := %s(%s)\nif replacement.IsSome() { return %s{Value: replacement.UnwrapOr(%s), Changed: true} }\n", rule, input, result, input)
+	fmt.Fprintf(out, "replacement := %s%s)\nif replacement.IsSome() { return %s{Value: replacement.UnwrapOr(%s), Changed: true} }\n", rule, input, result, input)
 }
 
-func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVariant, result string) {
+func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVariant, result, args string) {
 	var changed []string
 	for _, field := range variant.fields {
 		if field.sort == "" {
@@ -181,7 +246,7 @@ func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVar
 			walker += "List"
 		}
 		child := "child" + field.name
-		fmt.Fprintf(out, "%s := %s(node.%s)\nnode.%s = %s.Value\n", child, walker, field.name, field.name, child)
+		fmt.Fprintf(out, "%s := %s(node.%s%s)\nnode.%s = %s.Value\n", child, walker, field.name, args, field.name, child)
 		changed = append(changed, child+".Changed")
 	}
 	value := "node"

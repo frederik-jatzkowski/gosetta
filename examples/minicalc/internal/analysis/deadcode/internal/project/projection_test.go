@@ -5,64 +5,68 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/project"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
 
 func TestProjection(t *testing.T) {
 	x, y, z := key(0), key(1), key(2)
-	refs := inferredmodel.NewExprAddExpr(inferredmodel.AddExpr{Left: ref(x), Right: ref(y)})
-	repeated := inferredmodel.NewExprMulExpr(inferredmodel.MulExpr{Left: refs, Right: ref(x)})
-	group := inferredmodel.NewExprGroupExpr(inferredmodel.GroupExpr{Inner: ref(z)})
-	tree := program(group, binding(x, inferredmodel.Expr{}), binding(y, ref(x)), binding(z, repeated))
-
-	graph, err := project.Run(tree)
-	if err != nil {
-		t.Fatal(err)
+	refs := optir.MakeTimes(optir.MakePlus(optir.MakeReference(x), optir.MakeReference(y)), optir.MakeReference(x))
+	tree := program(optir.MakeReference(z), optir.MakeLet(x, optir.MakeLiteral(1)),
+		optir.MakeLet(y, optir.MakeReference(x)), optir.MakeLet(z, refs))
+	result := project.Run(tree)
+	if result.IsErr() {
+		t.Fatal(result.Error().UnwrapOr(defgraph.GraphError{}))
 	}
-	vertices := []defgraph.Binding{{DefKey: x}, {DefKey: y}, {DefKey: z}}
-	edges := []defgraph.ReadsEdge{{From: y, To: x}, {From: z, To: x}, {From: z, To: y}, {From: z, To: x}}
-	if !slices.Equal(graph.Bindings(), vertices) || !slices.Equal(graph.Reads(), edges) ||
-		!slices.Equal(graph.ResultUses(), []symbolsmodel.Key{z}) {
-		t.Fatalf("unexpected graph: vertices %v, edges %v, roots %v", graph.Bindings(), graph.Reads(), graph.ResultUses())
+	graph := result.Value().UnwrapOr(defgraph.Graph{})
+	if got := arrayValues(graph.Bindings()); !slices.Equal(got, []defgraph.Binding{{DefKey: x}, {DefKey: y}, {DefKey: z}}) {
+		t.Fatalf("bindings = %v", got)
+	}
+	for i, want := range [][]defgraph.BindingIndex{{}, {0}, {0, 1, 0}} {
+		row := graph.ReadsFrom(defgraph.BindingIndex(i))
+		if !row.IsSome() || !slices.Equal(arrayValues(row.UnwrapOr(lean.Array[defgraph.BindingIndex]{})), want) {
+			t.Fatalf("neighbors of %d = %v, want %v", i, row, want)
+		}
+	}
+	if graph.ReadsFrom(3).IsSome() || !slices.Equal(arrayValues(graph.ResultUses()), []defgraph.BindingIndex{2}) {
+		t.Fatal("incorrect roots or bounds check")
 	}
 }
 
 func TestProjectionLinking(t *testing.T) {
 	x, y := key(0), key(1)
-	literal := inferredmodel.Expr{}
+	literal := optir.MakeLiteral(1)
 	for _, test := range []struct {
 		name string
-		tree inferredmodel.Program
+		tree optir.Program
 		err  string
 	}{
 		{"constant", program(literal), ""},
-		{"forward edge", program(literal, binding(x, ref(y)), binding(y, literal)), ""},
-		{"unknown endpoint", program(literal, binding(x, ref(y))), "Reads target key"},
-		{"unknown root", program(ref(x)), "ResultUses root key"},
-		{"duplicate binding", program(literal, binding(x, literal), binding(x, literal)), "duplicate Binding key"},
+		{"forward edge", program(literal, optir.MakeLet(x, optir.MakeReference(y)), optir.MakeLet(y, literal)), ""},
+		{"unknown endpoint", program(literal, optir.MakeLet(x, optir.MakeReference(y))), "Reads target key"},
+		{"unknown root", program(optir.MakeReference(x)), "ResultUses root key"},
+		{"duplicate binding", program(literal, optir.MakeLet(x, literal), optir.MakeLet(x, literal)), "duplicate Binding key"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			graph, err := project.Run(test.tree)
+			result := project.Run(test.tree)
 			if test.err != "" {
-				if err == nil || !strings.Contains(err.Error(), test.err) {
-					t.Fatalf("got %v, want error containing %q", err, test.err)
-				}
-				if len(graph.Bindings())+len(graph.Reads())+len(graph.ResultUses()) != 0 {
-					t.Fatal("returned a partial graph")
+				if failure := result.Error().UnwrapOr(defgraph.GraphError{}); !strings.Contains(failure.Message, test.err) {
+					t.Fatalf("got %v, want error containing %q", failure, test.err)
 				}
 				return
 			}
-			if err != nil {
-				t.Fatal(err)
+			if result.IsErr() {
+				t.Fatal(result.Error().UnwrapOr(defgraph.GraphError{}))
 			}
-			if test.name == "constant" && len(graph.Bindings())+len(graph.Reads())+len(graph.ResultUses()) != 0 {
+			graph := result.Value().UnwrapOr(defgraph.Graph{})
+			if test.name == "constant" && graph.Bindings().Size()+graph.ResultUses().Size() != 0 {
 				t.Fatal("constant expression produced graph entries")
 			}
-			if test.name == "forward edge" && !slices.Equal(graph.Reads(), []defgraph.ReadsEdge{{From: x, To: y}}) {
-				t.Fatalf("forward edges = %v", graph.Reads())
+			if test.name == "forward edge" && !slices.Equal(arrayValues(graph.ReadsFrom(0).UnwrapOr(lean.Array[defgraph.BindingIndex]{})), []defgraph.BindingIndex{1}) {
+				t.Fatal("forward edge was not resolved")
 			}
 		})
 	}
@@ -70,18 +74,19 @@ func TestProjectionLinking(t *testing.T) {
 
 func key(id uint32) symbolsmodel.Key { return symbolsmodel.Key{ID: id} }
 
-func ref(key symbolsmodel.Key) inferredmodel.Expr {
-	return inferredmodel.NewExprVarExpr(inferredmodel.VarExpr{DefKey: key})
-}
-
-func binding(key symbolsmodel.Key, init inferredmodel.Expr) inferredmodel.Stmt {
-	return inferredmodel.NewStmtLetStmt(inferredmodel.LetStmt{DefKey: key, Init: init})
-}
-
-func program(final inferredmodel.Expr, stmts ...inferredmodel.Stmt) inferredmodel.Program {
-	var list inferredmodel.Statements
+func program(final optir.Expr, stmts ...optir.Stmt) optir.Program {
+	var list lean.List[optir.Stmt]
 	for i := len(stmts) - 1; i >= 0; i-- {
-		list = inferredmodel.NewStatementsMoreStatements(inferredmodel.MoreStatements{Head: stmts[i], Tail: list})
+		list = lean.Cons(stmts[i], list)
 	}
-	return inferredmodel.NewProgramProgramNode(inferredmodel.ProgramNode{Statements: list, Final: final})
+	return optir.MakeProgram(list, final)
+}
+
+func arrayValues[T any](items lean.Array[T]) []T {
+	var zero T
+	result := make([]T, 0, items.Size())
+	for i := uint(0); i < items.Size(); i++ {
+		result = append(result, items.Get(i).UnwrapOr(zero))
+	}
+	return result
 }

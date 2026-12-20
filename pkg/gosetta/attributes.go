@@ -34,10 +34,14 @@ type attrRule struct {
 // TableInput names a definition table dependency.
 type TableInput struct{ stage string }
 
-// IndexInput names an attribute index dependency.
+type indexProducer interface {
+	indexInfo() (attrIndex, reflect.Type, string, error)
+}
+
+// IndexInput names a fact index dependency.
 type IndexInput struct {
 	stage string
-	spec  *AttrSpec
+	spec  indexProducer
 }
 
 type attrFactory[A any] struct {
@@ -62,7 +66,7 @@ func (f attrFactory[A]) Pass(rules ...attributeRule) *AttrSpec {
 	return spec
 }
 func (attrFactory[A]) For[S any]() attrVariantFactory[A, S] { return attrVariantFactory[A, S]{} }
-func (attrFactory[A]) Index(spec *AttrSpec, stage string) IndexInput {
+func (attrFactory[A]) Index(spec indexProducer, stage string) IndexInput {
 	return IndexInput{stage: stage, spec: spec}
 }
 func (r attrVariantFactory[A, S]) value(rule attrRule) attributeValue[S] {

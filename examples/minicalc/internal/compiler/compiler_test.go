@@ -52,3 +52,32 @@ func TestGroupingWithEmptyStatements(t *testing.T) {
 		t.Fatalf("execution = %v, want 9", executed)
 	}
 }
+
+func TestCompileEliminatesDeadBindings(t *testing.T) {
+	source := lean.ByteArrayFromBytes([]byte("let spare: int = 99; let seed: int = 2; let unused: int = spare * 7; let answer: int = seed + 3; answer"))
+	compiled := compiler.Compile(source)
+	if compiled.IsErr() {
+		t.Fatal(compiled.Error().UnwrapOr(syntax.CompileError{}))
+	}
+	program := compiled.Value().UnwrapOr(ir.Program{})
+	actual := lean.FoldList(program.Ops, []ir.Op(nil), func(op ir.Op, ops []ir.Op) []ir.Op {
+		return append(ops, op)
+	})
+	want := []ir.Op{
+		ir.MakePush(2), ir.MakeStore(1), ir.MakeLoad(1), ir.MakePush(3),
+		ir.MakeAdd(), ir.MakeStore(3), ir.MakeLoad(3), ir.MakeHalt(),
+	}
+	if !reflect.DeepEqual(actual, want) {
+		t.Fatalf("operations = %v, want %v", actual, want)
+	}
+	if result := vm.Run(program); result.IsErr() || result.Value().UnwrapOr(0) != 5 {
+		t.Fatalf("execution = %v, want 5", result)
+	}
+}
+
+func TestCompileValidatesDeadInitializer(t *testing.T) {
+	compiled := compiler.Compile(lean.ByteArrayFromBytes([]byte("let unused: int = missing; 5")))
+	if failure := compiled.Error().UnwrapOr(syntax.CompileError{}); failure.Stage != "resolved" {
+		t.Fatalf("got %v, want unresolved initializer diagnostic", failure)
+	}
+}

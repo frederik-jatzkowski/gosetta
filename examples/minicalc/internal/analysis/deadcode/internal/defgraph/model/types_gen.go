@@ -3,23 +3,60 @@
 package defgraphmodel
 
 import (
-	dep0 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
+	lean "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	dep1 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
 
 type Binding struct {
-	DefKey dep0.Key
+	DefKey dep1.Key
 }
 
 //golean:export
-func (v Binding) UseDefKey() dep0.Key { return v.DefKey }
+func (v Binding) UseDefKey() dep1.Key { return v.DefKey }
 
 type ReadsEdge struct {
-	From dep0.Key
-	To   dep0.Key
+	From dep1.Key
+	To   dep1.Key
 }
 
 //golean:export
-func (v ReadsEdge) UseFrom() dep0.Key { return v.From }
+func (v ReadsEdge) UseFrom() dep1.Key { return v.From }
 
 //golean:export
-func (v ReadsEdge) UseTo() dep0.Key { return v.To }
+func (v ReadsEdge) UseTo() dep1.Key { return v.To }
+
+type GraphError struct {
+	Stage   string
+	Message string
+}
+type BindingIndex uint
+type Graph struct {
+	BindingsData   lean.Array[Binding]
+	ReadsData      lean.Array[lean.Array[BindingIndex]]
+	ResultUsesData lean.Array[BindingIndex]
+}
+
+//golean:export
+func (g Graph) Bindings() lean.Array[Binding] { return g.BindingsData }
+
+//golean:export
+func (g Graph) ReadsFrom(source BindingIndex) lean.Option[lean.Array[BindingIndex]] {
+	return g.ReadsData.Get(uint(source))
+}
+
+//golean:export
+func (g Graph) ResultUses() lean.Array[BindingIndex] { return g.ResultUsesData }
+
+//golean:export
+func EmptyGraph() Graph {
+	return Graph{
+		BindingsData:   lean.Array[Binding]{},
+		ReadsData:      lean.Array[lean.Array[BindingIndex]]{},
+		ResultUsesData: lean.Array[BindingIndex]{},
+	}
+}
+
+//golean:export
+func NewGraphError(stage, message string) GraphError {
+	return GraphError{Stage: stage, Message: message}
+}

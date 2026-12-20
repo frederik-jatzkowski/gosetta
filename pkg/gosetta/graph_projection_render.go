@@ -2,6 +2,7 @@ package gosetta
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -60,8 +61,8 @@ func renderProjectionGo(r *attrRender, graph StageLocation, rules map[string][]p
 		fmt.Fprintln(&out, "}")
 	}
 
-	fmt.Fprintf(&out, "\n// Run projects a source tree into a validated graph.\nfunc Run(program ast.%s) (%sGraph, error) {\nvar input %sGraphInput\ncollect%s(program, &input)\nreturn %sNewGraph(input)\n}\n",
-		r.root, target, target, r.root, target)
+	fmt.Fprintf(&out, "\n// Run projects a source tree into a validated graph.\nfunc Run(program ast.%s) lean.Result[%sGraph, %sGraphError] {\nvar input %sGraphInput\ncollect%s(program, &input)\nreturn %sNewGraph(input)\n}\n",
+		r.root, target, target, target, r.root, target)
 	return r.file(out.String())
 }
 
@@ -71,7 +72,9 @@ func renderProjectionLean(r *attrRender, model *leanPassModel, graph StageLocati
 		return SourceFile{}, fmt.Errorf("no Lean module location for input AST %s", r.ast)
 	}
 	graphModel := graph.ImportPath + "/model"
-	graphType := "_root_.Gosetta." + leanIdent(graph.ImportPath) + ".Graph"
+	graphType := leanGoName(graphModel, "Graph")
+	graphError := leanGoName(graphModel, "GraphError")
+	wellFormed := "_root_.Gosetta." + leanIdent(graph.ImportPath) + ".Graph.WellFormed"
 	collectionField := func(name string) string { return leanIdent("entries:" + name) }
 
 	var out strings.Builder
@@ -83,6 +86,8 @@ func renderProjectionLean(r *attrRender, model *leanPassModel, graph StageLocati
 	fmt.Fprintf(&out, "\nnamespace %s\n\nstructure Collections where\n", model.namespace())
 
 	var empty, joined, graphFields []string
+	var link strings.Builder
+	indexType := fmt.Sprintf("UInt%d", strconv.IntSize)
 	for _, family := range families {
 		field := collectionField(family.collection)
 		typ := leanGoName(graphModel, family.record)
@@ -94,12 +99,20 @@ func renderProjectionLean(r *attrRender, model *leanPassModel, graph StageLocati
 		joined = append(joined, "left."+field+" ++ right."+field)
 
 		value := "entries." + field
-		if family.record != "" {
-			var fields []string
-			for _, recordField := range family.fields {
-				fields = append(fields, "entry."+leanIdent("field:"+recordField.name))
-			}
-			value += ".map (fun entry => ⟨" + strings.Join(fields, ", ") + "⟩)"
+		switch family.kind {
+		case projectionVertices:
+			value += ".toArray"
+		case projectionEdges:
+			fmt.Fprintf(&link, "  let %s ← %s.mapM fun edge => do\n", family.collection, value)
+			fmt.Fprintf(&link, "    let src ← resolve %s edge.%s\n    let dst ← resolve %s edge.%s\n    pure (src, dst)\n",
+				projectionKeys(family.from, collectionField), leanIdent("field:From"),
+				projectionKeys(family.to, collectionField), leanIdent("field:To"))
+			fmt.Fprintf(&link, "  let %s := ((List.range entries.%s.length).map fun i => (%s.filterMap fun (src, dst) =>\n    if src.toNat = i then some dst else none).toArray).toArray\n",
+				family.collection, collectionField(graphCollection(family.from.name)), family.collection)
+			value = family.collection
+		case projectionRoots:
+			fmt.Fprintf(&link, "  let %s ← %s.mapM (resolve %s)\n", family.collection, value, projectionKeys(family.to, collectionField))
+			value = family.collection + ".toArray"
 		}
 		graphFields = append(graphFields, value)
 	}
@@ -119,13 +132,21 @@ func renderProjectionLean(r *attrRender, model *leanPassModel, graph StageLocati
 	}
 	fmt.Fprintln(&out, "end")
 
-	fmt.Fprintf(&out, "\ndef graphOfCollections (entries : Collections) : %s :=\n  ⟨%s⟩\n", graphType, strings.Join(graphFields, ", "))
-	fmt.Fprintf(&out, "\ninductive ProjectionError where\n  | invalidGraph\n\nnoncomputable def link (entries : Collections) : Except ProjectionError %s := by\n  classical\n  exact if (graphOfCollections entries).WellFormed then .ok (graphOfCollections entries) else .error .invalidGraph\n", graphType)
-	fmt.Fprintf(&out, "\nnoncomputable def project (program : %s) : Except ProjectionError %s :=\n  link (collect%s program)\n",
-		leanGoName(r.ast, r.root), graphType, r.root)
-	fmt.Fprintf(&out, "\ntheorem project_wellFormed {program : %s} {graph : %s}\n    (success : project program = .ok graph) : graph.WellFormed := by\n  unfold project link at success\n  split at success\n  · cases success\n    assumption\n  · cases success\n\nend %s\n",
-		leanGoName(r.ast, r.root), graphType, model.namespace())
+	fmt.Fprintf(&out, "\ndef invalidGraph : %s := ⟨[103, 114, 97, 112, 104], []⟩\n", graphError)
+	if link.Len() != 0 {
+		fmt.Fprintf(&out, "\nnoncomputable def resolve {K : Type} (keys : List K) (key : K) : Except %s %s := by\n  classical\n  exact match keys.findIdx? (fun candidate => decide (candidate = key)) with\n    | some i => if (%s.ofNat i).toNat = i then .ok (%s.ofNat i) else .error invalidGraph\n    | none => .error invalidGraph\n", graphError, indexType, indexType, indexType)
+	}
+	fmt.Fprintf(&out, "\nnoncomputable def assemble (entries : Collections) : Except %s %s := do\n%s  pure ⟨%s⟩\n", graphError, graphType, link.String(), strings.Join(graphFields, ", "))
+	fmt.Fprintf(&out, "\nnoncomputable def link (entries : Collections) : Except %s %s := by\n  classical\n  exact match assemble entries with\n    | .error e => .error e\n    | .ok graph => if %s graph then .ok graph else .error invalidGraph\n", graphError, graphType, wellFormed)
+	fmt.Fprintf(&out, "\nnoncomputable def project (program : %s) : Except %s %s :=\n  link (collect%s program)\n",
+		leanGoName(r.ast, r.root), graphError, graphType, r.root)
+	fmt.Fprintf(&out, "\ntheorem project_wellFormed {program : %s} {graph : %s}\n    (success : project program = .ok graph) : %s graph := by\n  unfold project link at success\n  split at success\n  · cases success\n  · split at success\n    · cases success\n      assumption\n    · cases success\n\nend %s\n",
+		leanGoName(r.ast, r.root), graphType, wellFormed, model.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
+}
+
+func projectionKeys(vertex *graphVertexDef, field func(string) string) string {
+	return "(entries." + field(graphCollection(vertex.name)) + ".map (fun v => v." + leanIdent("field:"+vertex.key.name) + "))"
 }
 
 func renderProjectionLeanCase(out *strings.Builder, sort attrSort, variant attrVariant, rules []projectionCollector, collectionField func(string) string) {

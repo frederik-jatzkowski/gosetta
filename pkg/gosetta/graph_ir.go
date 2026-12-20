@@ -81,8 +81,18 @@ func graphCollection(name string) string {
 
 func (s *GraphIRSpec) validate() error {
 	names := map[string]bool{}
-	goNames := map[string]bool{"Graph": true, "GraphInput": true, "NewGraph": true}
+	goNames := map[string]bool{"Graph": true, "GraphInput": true, "GraphError": true, "NewGraph": true, "EmptyGraph": true, "NewGraphError": true}
 	collections := map[string]bool{}
+	members := map[string]bool{}
+	registerMember := func(collection, accessor string) error {
+		for _, member := range []string{collection + "Data", accessor} {
+			if members[member] {
+				return fmt.Errorf("duplicate generated graph member %q", member)
+			}
+			members[member] = true
+		}
+		return nil
+	}
 	register := func(name, collection string) error {
 		if !token.IsIdentifier(name) || !token.IsExported(name) || names[name] {
 			return fmt.Errorf("invalid or duplicate graph declaration %q", name)
@@ -113,6 +123,12 @@ func (s *GraphIRSpec) validate() error {
 		if err := registerType(v.name); err != nil {
 			return err
 		}
+		if err := registerType(v.name + "Index"); err != nil {
+			return err
+		}
+		if err := registerMember(graphCollection(v.name), graphCollection(v.name)); err != nil {
+			return err
+		}
 		vertices[vertex] = true
 		fields := map[string]bool{}
 		for i, field := range v.allFields() {
@@ -140,12 +156,18 @@ func (s *GraphIRSpec) validate() error {
 		if err := registerType(edge.name + "Edge"); err != nil {
 			return err
 		}
+		if err := registerMember(edge.name, edge.name+"From"); err != nil {
+			return err
+		}
 		if !vertices[edge.from] || !vertices[edge.to] {
 			return fmt.Errorf("edge %s refers to an undeclared vertex family", edge.name)
 		}
 	}
 	for _, root := range s.roots {
 		if err := register(root.name, root.name); err != nil {
+			return err
+		}
+		if err := registerMember(root.name, root.name); err != nil {
 			return err
 		}
 		if !vertices[root.vertex] {
@@ -189,17 +211,11 @@ func (s *GraphIRSpec) generate(ctx StageContext, model *leanPassModel) ([]Source
 		return nil, err
 	}
 	files := []SourceFile{s.renderGraphGo(ctx), leanFile}
-	if emission, ok := s.renderGraphEmissions(ctx); ok {
-		files = append(files, emission)
-	}
-	return files, nil
+	return append(files, s.renderGraphEmissions(ctx)), nil
 }
 
 func loadGraphStageModel(ctx StageContext) (*leanPassModel, error) {
 	model := &leanPassModel{ctx: ctx}
-	if len(ctx.Dependencies) == 0 {
-		return model, nil
-	}
 	output, err := filepath.Abs(ctx.OutputDir)
 	if err != nil {
 		return nil, err

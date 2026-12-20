@@ -4,20 +4,16 @@ package defgraph
 
 import (
 	fmt "fmt"
+	lean "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	model "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model"
 	dep2 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
-	slices "slices"
 )
 
-type Binding struct {
-	DefKey dep2.Key
-}
-
-func (v Binding) UseDefKey() dep2.Key { return v.DefKey }
-
-type ReadsEdge struct {
-	From dep2.Key
-	To   dep2.Key
-}
+type Graph = model.Graph
+type GraphError = model.GraphError
+type Binding = model.Binding
+type BindingIndex = model.BindingIndex
+type ReadsEdge = model.ReadsEdge
 
 // GraphInput contains keyed vertices, edges, and root sets.
 type GraphInput struct {
@@ -26,38 +22,49 @@ type GraphInput struct {
 	ResultUses []dep2.Key
 }
 
-// Graph is a validated graph. Its zero value is empty.
-type Graph struct{ data GraphInput }
-
-// NewGraph validates and copies the input.
-func NewGraph(input GraphInput) (Graph, error) {
-	keys0 := make(map[dep2.Key]struct{}, len(input.Bindings))
-	for _, vertex := range input.Bindings {
+// NewGraph resolves keyed links and builds the adjacency arrays.
+func NewGraph(input GraphInput) lean.Result[Graph, GraphError] {
+	keys0 := make(map[dep2.Key]BindingIndex, len(input.Bindings))
+	for i, vertex := range input.Bindings {
 		key := vertex.DefKey
 		if _, exists := keys0[key]; exists {
-			return Graph{}, fmt.Errorf("duplicate Binding key %v", key)
+			return invalidGraph("duplicate Binding key %v", key)
 		}
-		keys0[key] = struct{}{}
+		keys0[key] = BindingIndex(i)
 	}
+	rows0 := make([][]BindingIndex, len(input.Bindings))
 	for _, edge := range input.Reads {
-		if _, exists := keys0[edge.From]; !exists {
-			return Graph{}, fmt.Errorf("Reads source key %v is undeclared", edge.From)
+		from, found := keys0[edge.From]
+		if !found {
+			return invalidGraph("Reads source key %v is undeclared", edge.From)
 		}
-		if _, exists := keys0[edge.To]; !exists {
-			return Graph{}, fmt.Errorf("Reads target key %v is undeclared", edge.To)
+		to, found := keys0[edge.To]
+		if !found {
+			return invalidGraph("Reads target key %v is undeclared", edge.To)
 		}
+		rows0[from] = append(rows0[from], to)
 	}
+	roots0 := make([]BindingIndex, 0, len(input.ResultUses))
 	for _, key := range input.ResultUses {
-		if _, exists := keys0[key]; !exists {
-			return Graph{}, fmt.Errorf("ResultUses root key %v is undeclared", key)
+		index, found := keys0[key]
+		if !found {
+			return invalidGraph("ResultUses root key %v is undeclared", key)
 		}
+		roots0 = append(roots0, index)
 	}
-	return Graph{data: GraphInput{
-		Bindings:   slices.Clone(input.Bindings),
-		Reads:      slices.Clone(input.Reads),
-		ResultUses: slices.Clone(input.ResultUses),
-	}}, nil
+	return lean.Ok[Graph, GraphError](Graph{
+		BindingsData:   lean.ArrayFromSlice(input.Bindings),
+		ReadsData:      neighborArrays(rows0),
+		ResultUsesData: lean.ArrayFromSlice(roots0),
+	})
 }
-func (g Graph) Bindings() []Binding    { return slices.Clone(g.data.Bindings) }
-func (g Graph) Reads() []ReadsEdge     { return slices.Clone(g.data.Reads) }
-func (g Graph) ResultUses() []dep2.Key { return slices.Clone(g.data.ResultUses) }
+func invalidGraph(message string, key any) lean.Result[Graph, GraphError] {
+	return lean.Err[Graph](GraphError{Stage: "graph", Message: fmt.Sprintf(message, key)})
+}
+func neighborArrays[I any](rows [][]I) lean.Array[lean.Array[I]] {
+	neighbors := make([]lean.Array[I], len(rows))
+	for i, row := range rows {
+		neighbors[i] = lean.ArrayFromSlice(row)
+	}
+	return lean.ArrayFromSlice(neighbors)
+}

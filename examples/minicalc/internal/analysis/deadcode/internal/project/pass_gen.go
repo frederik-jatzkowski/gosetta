@@ -7,33 +7,26 @@ import (
 	dep4 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph"
 	dep5 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model"
 	dep3 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/project/model"
-	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model"
+	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir"
 	dep2 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
 
 func collectProgram(input ast.Program, result *dep4.GraphInput) {
-	switch node := input.Case().(type) {
-	case ast.ProgramNode:
-		collectStatements(node.Statements, result)
-		collectExpr(node.Final, result)
-		result.ResultUses = lean.FoldList(dep3.FinalUses(node), result.ResultUses, func(entry dep2.Key, entries []dep2.Key) []dep2.Key {
-			return append(entries, entry)
-		})
-	}
-}
-
-func collectStatements(input ast.Statements, result *dep4.GraphInput) {
-	switch node := input.Case().(type) {
-	case ast.EmptyStatements:
-	case ast.MoreStatements:
-		collectStmt(node.Head, result)
-		collectStatements(node.Tail, result)
-	}
+	node := input
+	lean.FoldList(node.Statements, result, func(child ast.Stmt, output *dep4.GraphInput) *dep4.GraphInput {
+		collectStmt(child, output)
+		return output
+	})
+	collectExpr(node.Final, result)
+	result.ResultUses = lean.FoldList(dep3.FinalUses(node), result.ResultUses, func(entry dep2.Key, entries []dep2.Key) []dep2.Key {
+		return append(entries, entry)
+	})
 }
 
 func collectStmt(input ast.Stmt, result *dep4.GraphInput) {
 	switch node := input.Case().(type) {
-	case ast.LetStmt:
+	case ast.Noop:
+	case ast.Let:
 		collectExpr(node.Init, result)
 		result.Bindings = lean.FoldList(dep3.Bindings(node), result.Bindings, func(entry dep5.Binding, entries []dep4.Binding) []dep4.Binding {
 			return append(entries, dep4.Binding(entry))
@@ -46,21 +39,19 @@ func collectStmt(input ast.Stmt, result *dep4.GraphInput) {
 
 func collectExpr(input ast.Expr, result *dep4.GraphInput) {
 	switch node := input.Case().(type) {
-	case ast.IntLit:
-	case ast.VarExpr:
-	case ast.AddExpr:
+	case ast.Literal:
+	case ast.Reference:
+	case ast.Plus:
 		collectExpr(node.Left, result)
 		collectExpr(node.Right, result)
-	case ast.MulExpr:
+	case ast.Times:
 		collectExpr(node.Left, result)
 		collectExpr(node.Right, result)
-	case ast.GroupExpr:
-		collectExpr(node.Inner, result)
 	}
 }
 
 // Run projects a source tree into a validated graph.
-func Run(program ast.Program) (dep4.Graph, error) {
+func Run(program ast.Program) lean.Result[dep4.Graph, dep4.GraphError] {
 	var input dep4.GraphInput
 	collectProgram(program, &input)
 	return dep4.NewGraph(input)

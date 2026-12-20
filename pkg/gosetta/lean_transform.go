@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-func (m leanPassModel) transform(r *attrRender, rules map[string]string, strategy transformTraversal) (SourceFile, error) {
+func (m leanPassModel) transform(r *attrRender, rules map[string]string, strategy transformTraversal, arguments transformArguments) (SourceFile, error) {
 	astModule := m.dependencyModule(r.ast)
 	if astModule == "" {
 		return SourceFile{}, fmt.Errorf("no Lean module location for input AST %s", r.ast)
@@ -16,36 +16,55 @@ func (m leanPassModel) transform(r *attrRender, rules map[string]string, strateg
 	if len(rules) != 0 {
 		fmt.Fprintln(&out, "import", m.moduleName(m.importPath(), m.ctx.Package+"model"))
 	}
+	var params string
+	imported := map[string]bool{}
+	for i, typ := range arguments.types {
+		module := m.dependencyModule(typ.PkgPath())
+		if module == "" {
+			return SourceFile{}, fmt.Errorf("no Lean module location for transform index %s", typ)
+		}
+		if !imported[module] {
+			fmt.Fprintln(&out, "import", module)
+			imported[module] = true
+		}
+		params += fmt.Sprintf(" (%s : %s)", arguments.names[i], leanGoName(typ.PkgPath(), typ.Name()))
+	}
+	args := leanArgs(arguments.names)
 	fmt.Fprintf(&out, "\nnamespace %s\n\n", m.namespace())
-	renderLeanTransform(&out, r, rules, "topDown", true)
-	renderLeanTransform(&out, r, rules, "bottomUp", false)
+	renderLeanTransform(&out, r, rules, "topDown", true, params, args)
+	renderLeanTransform(&out, r, rules, "bottomUp", false, params, args)
 	selected := "topDown"
 	if strategy == transformBottomUp {
 		selected = "bottomUp"
 	}
-	fmt.Fprintf(&out, "def Run := %s%s\n\nend %s\n", selected, r.root, m.namespace())
+	if len(arguments.names) == 0 {
+		fmt.Fprintf(&out, "def Run := %s%s\n", selected, r.root)
+	} else {
+		fmt.Fprintf(&out, "def Run (program : %s)%s := %s%s%s program\n", leanGoName(r.ast, r.root), params, selected, r.root, args)
+	}
+	fmt.Fprintf(&out, "\nend %s\n", m.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
 }
 
-func renderLeanTransform(out *strings.Builder, r *attrRender, rules map[string]string, prefix string, topDown bool) {
+func renderLeanTransform(out *strings.Builder, r *attrRender, rules map[string]string, prefix string, topDown bool, params, args string) {
 	fmt.Fprintln(out, "mutual")
 	for _, sort := range r.sorts {
 		typ := leanGoName(r.ast, sort.name)
-		fmt.Fprintf(out, "def %s%s : %s → %s × Bool\n", prefix, sort.name, typ, typ)
+		fmt.Fprintf(out, "def %s%s%s : %s → %s × Bool\n", prefix, sort.name, params, typ, typ)
 		for _, variant := range sort.variants {
-			renderLeanTransformCase(out, sort, variant, rules[sort.name], typ, prefix, topDown)
+			renderLeanTransformCase(out, sort, variant, rules[sort.name], typ, prefix, topDown, args)
 		}
 		fmt.Fprintln(out)
 	}
 	for _, sort := range transformListSorts(r.sorts) {
 		typ := leanGoName(r.ast, sort)
-		fmt.Fprintf(out, "def %[1]s%[2]sList : List %[3]s → List %[3]s × Bool\n  | [] => ([], false)\n  | head :: tail =>\n    let (value, changed) := %[1]s%[2]s head\n    let (values, tailChanged) := %[1]s%[2]sList tail\n    (value :: values, changed || tailChanged)\n\n", prefix, sort, typ)
+		fmt.Fprintf(out, "def %[1]s%[2]sList%[4]s : List %[3]s → List %[3]s × Bool\n  | [] => ([], false)\n  | head :: tail =>\n    let (value, changed) := %[1]s%[2]s%[5]s head\n    let (values, tailChanged) := %[1]s%[2]sList%[5]s tail\n    (value :: values, changed || tailChanged)\n\n", prefix, sort, typ, params, args)
 	}
 	fmt.Fprintln(out, "end")
 	fmt.Fprintln(out)
 }
 
-func renderLeanTransformCase(out *strings.Builder, sort attrSort, variant attrVariant, rule, typ, prefix string, topDown bool) {
+func renderLeanTransformCase(out *strings.Builder, sort attrSort, variant attrVariant, rule, typ, prefix string, topDown bool, args string) {
 	fields := make([]string, len(variant.fields))
 	for i := range fields {
 		fields[i] = fmt.Sprintf("field%d", i)
@@ -72,7 +91,7 @@ func renderLeanTransformCase(out *strings.Builder, sort attrSort, variant attrVa
 			walker += "List"
 		}
 		value, dirty := fmt.Sprintf("value%d", i), fmt.Sprintf("changed%d", i)
-		fmt.Fprintf(out, "%slet (%s, %s) := %s %s\n", indent, value, dirty, walker, fields[i])
+		fmt.Fprintf(out, "%slet (%s, %s) := %s%s %s\n", indent, value, dirty, walker, args, fields[i])
 		fields[i] = value
 		changed = append(changed, dirty)
 	}

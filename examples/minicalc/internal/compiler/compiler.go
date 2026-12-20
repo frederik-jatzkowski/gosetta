@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred"
@@ -9,8 +10,11 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
@@ -46,7 +50,15 @@ func Compile(source lean.ByteArray) lean.Result[ir.Program, syntax.CompileError]
 	if err := checked.Error(); err.IsSome() {
 		return fail(err)
 	}
-	result := lowered.Run(checked.Value().UnwrapOr(inferredmodel.Program{}), loweredmodel.Context{})
+	prepared := structured.Run(checked.Value().UnwrapOr(inferredmodel.Program{}), structuredmodel.Context{})
+	if err := prepared.Error(); err.IsSome() {
+		return fail(err)
+	}
+	optimized := deadcode.Optimize(prepared.Value().UnwrapOr(optir.Program{}))
+	if err := optimized.Error(); err.IsSome() {
+		return fail(err)
+	}
+	result := lowered.Run(optimized.Value().UnwrapOr(optir.Program{}), loweredmodel.Context{})
 	if err := result.Error(); err.IsSome() {
 		return fail(err)
 	}

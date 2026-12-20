@@ -12,6 +12,8 @@ only the tokens. The syntax tool also regenerates the AST and parser.
 go run -tags=gosetta ./examples/minicalc/tools/tokensgen
 go run -tags=gosetta ./examples/minicalc/tools/syntaxgen
 go run -tags=gosetta ./examples/minicalc/tools/validationgen
+go run -tags=gosetta ./examples/minicalc/tools/irgen
+go run -tags=gosetta ./examples/minicalc/tools/graphgen
 go run -tags=gosetta ./examples/minicalc/tools/lowergen
 go build ./examples/minicalc/...
 go test ./...
@@ -19,9 +21,10 @@ go test -tags=gosetta ./...
 ~~~
 
 `validationgen` regenerates the pipeline through initializer validation.
-`lowergen` also regenerates the target IR and lowering stage. After changing
-the target schema, run `irgen` first so the mapping can import the new
-constructors.
+`irgen` generates the structured and stack IR schemas. `graphgen` generates
+the binding dependency graph schema. Run them before `lowergen` so the
+projection, analysis, transform, and lowering specs can import the generated
+types and constructors.
 
 To set up a generator in another project, use the
 [composer and CLI handler](generation.md) in your own executable.

@@ -36,23 +36,21 @@ func Spec() *gosetta.IRSpec {
 Pass one expression for each concrete source variant to `Pass`. Use `For[Variant]()` to bind selectors and helpers to that source variant. Nest an expression inside another expression to supply a value.
 
 ```go
-f := gosetta.NewLowerPassFactory[Context, CompileError](inferred.Spec(), ir.Spec())
-program := f.For[inferred.ProgramNode]()
-empty := f.For[inferred.EmptyStatements]()
-literal := f.For[inferred.IntLit]()
-group := f.For[inferred.GroupExpr]()
+f := gosetta.NewLowerPassFactory[Context, CompileError](optir.Spec(), ir.Spec())
+program := f.For[optir.Program]()
+noop := f.For[optir.Noop]()
+literal := f.For[optir.Literal]()
 
 // Excerpt from f.Pass(...).
 rootRule := program.Build(ir.MakeProgram,
     program.Sequence(
-        program.Child[lean.List[ir.Op]](inferred.ProgramNode.UseStatements),
-        program.Child[lean.List[ir.Op]](inferred.ProgramNode.UseFinal),
+        program.Splice[ir.Op](optir.Program.UseStatements),
+        program.Child[lean.List[ir.Op]](optir.Program.UseFinal),
         program.Emit(emitHalt),
     ),
 )
-emptyRule := empty.Sequence[ir.Op]()
+noopRule := noop.Sequence[ir.Op]()
 literalRule := literal.Sequence(literal.Emit(emitPush))
-groupRule := group.Child[lean.List[ir.Op]](inferred.GroupExpr.UseInner)
 ```
 
 `Sequence` concatenates its steps from left to right. `Emit` calls a helper that receives the context and original source variant and returns one item in a `lean.Result`. The item type is inferred from typed steps. An empty sequence supplies its item type explicitly. A standalone sequence supplies the rule's result, and a nested sequence supplies one list argument.

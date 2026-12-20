@@ -4,17 +4,17 @@ package projectmodel
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	defgraphmodel "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model"
-	inferredmodel "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir"
 	symbolsmodel "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
 
 //golean:export
-func Bindings(binding inferredmodel.LetStmt) lean.List[defgraphmodel.Binding] {
+func Bindings(binding optir.Let) lean.List[defgraphmodel.Binding] {
 	return lean.Cons(defgraphmodel.Binding{DefKey: binding.DefKey}, lean.List[defgraphmodel.Binding]{})
 }
 
 //golean:export
-func InitializerReads(binding inferredmodel.LetStmt) lean.List[defgraphmodel.ReadsEdge] {
+func InitializerReads(binding optir.Let) lean.List[defgraphmodel.ReadsEdge] {
 	refs := references(binding.Init, lean.List[symbolsmodel.Key]{})
 	reversed := lean.FoldList(refs, lean.List[symbolsmodel.Key]{}, prependReference)
 	state := lean.FoldList(reversed, readState{From: binding.DefKey, Edges: lean.List[defgraphmodel.ReadsEdge]{}}, prependRead)
@@ -22,7 +22,7 @@ func InitializerReads(binding inferredmodel.LetStmt) lean.List[defgraphmodel.Rea
 }
 
 //golean:export
-func FinalUses(program inferredmodel.ProgramNode) lean.List[symbolsmodel.Key] {
+func FinalUses(program optir.Program) lean.List[symbolsmodel.Key] {
 	return references(program.Final, lean.List[symbolsmodel.Key]{})
 }
 
@@ -41,20 +41,18 @@ func prependRead(key symbolsmodel.Key, state readState) readState {
 }
 
 //golean:termination:by sizeOf expr
-func references(expr inferredmodel.Expr, rest lean.List[symbolsmodel.Key]) lean.List[symbolsmodel.Key] {
+func references(expr optir.Expr, rest lean.List[symbolsmodel.Key]) lean.List[symbolsmodel.Key] {
 	switch node := expr.Case().(type) {
-	case inferredmodel.IntLit:
+	case optir.Literal:
 		return rest
-	case inferredmodel.VarExpr:
+	case optir.Reference:
 		return lean.Cons(node.DefKey, rest)
-	case inferredmodel.AddExpr:
+	case optir.Plus:
 		right := references(node.Right, rest)
 		return references(node.Left, right)
-	case inferredmodel.MulExpr:
+	case optir.Times:
 		right := references(node.Right, rest)
 		return references(node.Left, right)
-	case inferredmodel.GroupExpr:
-		return references(node.Inner, rest)
 	}
 	return rest
 }

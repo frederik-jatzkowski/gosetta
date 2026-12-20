@@ -491,15 +491,15 @@ func (a *lowerAnalysis) lowerInput(arg lowerArg) (string, string, error) {
 		if handle.spec == nil {
 			return "", "", fmt.Errorf("invalid index dependency")
 		}
-		info, err := attrIndexOf(handle.spec)
+		info, _, indexType, err := handle.spec.indexInfo()
 		if err != nil {
 			return "", "", err
 		}
 		if info.key == nil {
-			return "", "", fmt.Errorf("dependency has no attribute index")
+			return "", "", fmt.Errorf("dependency has no fact index")
 		}
 		stage = handle.stage
-		typ = "AttributeIndex"
+		typ = indexType
 	}
 	input, err := a.dependency(stage, typ)
 	if err != nil {

@@ -26,24 +26,40 @@ func attrIndexOf(p *AttrSpec) (attrIndex, error) {
 		if index.key != nil && index.key != typ {
 			return index, fmt.Errorf("index uses different key types")
 		}
-		index.key = typ
-		switch typ.Kind() {
-		case reflect.String, reflect.Uint32, reflect.Uint64, reflect.Int64:
-			if typ.PkgPath() != "" {
-				return index, fmt.Errorf("unsupported index key %s", typ)
-			}
-			index.scalar = typ.String()
-		case reflect.Struct:
-			field, ok := typ.FieldByName("ID")
-			if !ok || field.Type != reflect.TypeFor[uint32]() || typ.NumField() != 1 {
-				return index, fmt.Errorf("unsupported index key %s", typ)
-			}
-			index.scalar, index.id = "uint32", ".ID"
-		default:
-			return index, fmt.Errorf("unsupported index key %s", typ)
+		index, err = indexKey(typ)
+		if err != nil {
+			return index, err
 		}
 	}
 	return index, nil
+}
+
+func indexKey(typ reflect.Type) (attrIndex, error) {
+	index := attrIndex{key: typ}
+	switch typ.Kind() {
+	case reflect.String, reflect.Uint32, reflect.Uint64, reflect.Int64:
+		if typ.PkgPath() != "" {
+			return index, fmt.Errorf("unsupported index key %s", typ)
+		}
+		index.scalar = typ.String()
+	case reflect.Struct:
+		field, ok := typ.FieldByName("ID")
+		if !ok || field.Type != reflect.TypeFor[uint32]() || typ.NumField() != 1 {
+			return index, fmt.Errorf("unsupported index key %s", typ)
+		}
+		index.scalar, index.id = "uint32", ".ID"
+	default:
+		return index, fmt.Errorf("unsupported index key %s", typ)
+	}
+	return index, nil
+}
+
+func (p *AttrSpec) indexInfo() (attrIndex, reflect.Type, string, error) {
+	if p == nil {
+		return attrIndex{}, nil, "", fmt.Errorf("invalid attribute index dependency")
+	}
+	index, err := attrIndexOf(p)
+	return index, p.typ, "AttributeIndex", err
 }
 
 func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]SourceFile, error) {
@@ -308,12 +324,15 @@ func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules
 			expr = "entered." + input + ".ResolveAt(node." + field + ",entered.Clock)"
 		}
 	case "index":
-		if rule.index.spec == nil || rule.index.spec.typ != p.typ {
+		if rule.index.spec == nil {
 			return "", false, false, fmt.Errorf("index payload must have type %s", p.typ)
 		}
-		idx, err := attrIndexOf(rule.index.spec)
+		idx, fact, indexType, err := rule.index.spec.indexInfo()
 		if err != nil {
 			return "", false, false, err
+		}
+		if fact != p.typ {
+			return "", false, false, fmt.Errorf("index payload must have type %s", p.typ)
 		}
 		field, typ, err := attrSelector(rule.node, rule.input)
 		if err != nil {
@@ -322,7 +341,7 @@ func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules
 		if idx.key != typ {
 			return "", false, false, fmt.Errorf("index key selector has incompatible type %s", typ)
 		}
-		input, err := r.dependency(rule.index.stage, "AttributeIndex")
+		input, err := r.dependency(rule.index.stage, indexType)
 		if err != nil {
 			return "", false, false, err
 		}

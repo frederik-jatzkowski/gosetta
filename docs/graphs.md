@@ -46,17 +46,27 @@ sets. Edge endpoints and roots use their declared families' key types.
 result := symbolsmodel.Key{ID: 0}
 dependency := symbolsmodel.Key{ID: 1}
 
-graph, err := defgraph.NewGraph(defgraph.GraphInput{
+built := defgraph.NewGraph(defgraph.GraphInput{
     Bindings:   []defgraph.Binding{{DefKey: result}, {DefKey: dependency}},
     Reads:      []defgraph.ReadsEdge{{From: result, To: dependency}},
     ResultUses: []symbolsmodel.Key{result},
 })
+if built.IsErr() {
+    return built
+}
+graph := built.Value().UnwrapOr(defgraph.Graph{})
+neighbors := graph.ReadsFrom(0)
 ~~~
 
 `NewGraph` rejects duplicate vertex keys within a family and undeclared edge
 endpoints or roots. It accepts cycles and repeated edges or roots. The
-constructor copies the input slices. Accessors such as `graph.Reads()` return
-copies in input order.
+constructor returns a `lean.Result[Graph, GraphError]`. It assigns vertex
+indices in input order and builds one immutable array of neighbor arrays
+per edge family. `ReadsFrom` returns the destination indices for one
+binding. It returns an empty row for a binding with no outgoing edges and
+`None` for an invalid index. Each row preserves the input order and
+repetition of its edges. `Bindings()` returns the vertex array, and
+`ResultUses()` returns the indices in the named root set.
 
 ## Generate Go and Lean
 
@@ -67,11 +77,13 @@ generator from the module root:
 
 ~~~console
 go run -tags=gosetta ./examples/minicalc/tools/graphgen
+go tool go-lean transpile ./examples/minicalc/internal/analysis/deadcode/internal/defgraph/model
 lake build
 ~~~
 
-The stage emits `graph_gen.go` and `spec_gen.lean`. The Lean model represents
-the graph as finite vertex, edge, and root collections. It defines membership
-relations such as `Graph.HasReads` and a `Graph.WellFormed` predicate for
-unique keys and valid endpoints and roots. These definitions let proofs refer
-to the graph and its invariants independently of Go's representation.
+The stage emits `graph_gen.go`, modeled graph types in `model/types_gen.go`,
+and `spec_gen.lean`. The Lean specification defines keyed relationships such
+as `Graph.HasReads` over the translated adjacency arrays. Its
+`Graph.WellFormed` predicate checks unique keys, one row per source vertex,
+and in-bounds destinations and roots. The same graph value can go directly
+to a [graph analysis](graph-analysis.md).

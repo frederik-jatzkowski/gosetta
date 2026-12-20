@@ -4,62 +4,39 @@ package lowered
 
 import (
 	lean "github.com/frederik-jatzkowski/go-lean/pkg/lean"
-	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model"
 	dep3 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir"
 	dep4 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model"
+	ast "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir"
 )
 
 func prependLowered0(value dep3.Op, acc lean.List[dep3.Op]) lean.List[dep3.Op] {
 	return lean.Cons(value, acc)
 }
 func lowerProgram(input ast.Program, context dep4.Context) lean.Result[dep3.Program, dep4.CompileError] {
-	switch node := input.Case().(type) {
-	case ast.ProgramNode:
-		step0 := lowerStatements(node.Statements, lean.List[dep3.Op]{}, context)
-		if !step0.IsOk() {
-			return lean.Err[dep3.Program](step0.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
-		}
-		step1 := step0.Value().UnwrapOr(lean.List[dep3.Op]{})
-		step2 := lowerExpr(node.Final, step1, context)
-		if !step2.IsOk() {
-			return lean.Err[dep3.Program](step2.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
-		}
-		step3 := step2.Value().UnwrapOr(lean.List[dep3.Op]{})
-		step4 := dep4.EmitHalt(context, node)
-		if !step4.IsOk() {
-			return lean.Err[dep3.Program](step4.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
-		}
-		step5 := step4.Value().UnwrapOr(dep3.Op{})
-		step6 := lean.Cons(step5, step3)
-		step7 := dep3.MakeProgram(lean.FoldList(step6, lean.List[dep3.Op]{}, prependLowered0))
-		return lean.Ok[dep3.Program, dep4.CompileError](step7)
+	node := input
+	step1 := lean.FoldListUntil(node.Statements, lowerProgramList0State{Values: lean.List[dep3.Op]{}, Context: context, Failure: lean.None[dep4.CompileError]()}, lowerProgramList0Step).State
+	if step1.Failure.IsSome() {
+		return lean.Err[dep3.Program](step1.Failure.UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
 	}
-	return lean.Err[dep3.Program](dep4.CompileError{Stage: "lowered", Message: "unknown AST variant"})
-}
-
-//golean:termination:by sizeOf input
-func lowerStatements(input ast.Statements, seed lean.List[dep3.Op], context dep4.Context) lean.Result[lean.List[dep3.Op], dep4.CompileError] {
-	switch node := input.Case().(type) {
-	case ast.EmptyStatements:
-		return lean.Ok[lean.List[dep3.Op], dep4.CompileError](seed)
-	case ast.MoreStatements:
-		step0 := lowerStmt(node.Head, seed, context)
-		if !step0.IsOk() {
-			return lean.Err[lean.List[dep3.Op]](step0.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
-		}
-		step1 := step0.Value().UnwrapOr(lean.List[dep3.Op]{})
-		step2 := lowerStatements(node.Tail, step1, context)
-		if !step2.IsOk() {
-			return lean.Err[lean.List[dep3.Op]](step2.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
-		}
-		step3 := step2.Value().UnwrapOr(lean.List[dep3.Op]{})
-		return lean.Ok[lean.List[dep3.Op], dep4.CompileError](step3)
+	step2 := lowerExpr(node.Final, step1.Values, context)
+	if !step2.IsOk() {
+		return lean.Err[dep3.Program](step2.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
 	}
-	return lean.Err[lean.List[dep3.Op]](dep4.CompileError{Stage: "lowered", Message: "unknown AST variant"})
+	step3 := step2.Value().UnwrapOr(lean.List[dep3.Op]{})
+	step4 := dep4.EmitHalt(context, node)
+	if !step4.IsOk() {
+		return lean.Err[dep3.Program](step4.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
+	}
+	step5 := step4.Value().UnwrapOr(dep3.Op{})
+	step6 := lean.Cons(step5, step3)
+	step7 := dep3.MakeProgram(lean.FoldList(step6, lean.List[dep3.Op]{}, prependLowered0))
+	return lean.Ok[dep3.Program, dep4.CompileError](step7)
 }
 func lowerStmt(input ast.Stmt, seed lean.List[dep3.Op], context dep4.Context) lean.Result[lean.List[dep3.Op], dep4.CompileError] {
 	switch node := input.Case().(type) {
-	case ast.LetStmt:
+	case ast.Noop:
+		return lean.Ok[lean.List[dep3.Op], dep4.CompileError](seed)
+	case ast.Let:
 		step0 := lowerExpr(node.Init, seed, context)
 		if !step0.IsOk() {
 			return lean.Err[lean.List[dep3.Op]](step0.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
@@ -79,7 +56,7 @@ func lowerStmt(input ast.Stmt, seed lean.List[dep3.Op], context dep4.Context) le
 //golean:termination:by sizeOf input
 func lowerExpr(input ast.Expr, seed lean.List[dep3.Op], context dep4.Context) lean.Result[lean.List[dep3.Op], dep4.CompileError] {
 	switch node := input.Case().(type) {
-	case ast.IntLit:
+	case ast.Literal:
 		step0 := dep4.EmitPush(context, node)
 		if !step0.IsOk() {
 			return lean.Err[lean.List[dep3.Op]](step0.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
@@ -87,7 +64,7 @@ func lowerExpr(input ast.Expr, seed lean.List[dep3.Op], context dep4.Context) le
 		step1 := step0.Value().UnwrapOr(dep3.Op{})
 		step2 := lean.Cons(step1, seed)
 		return lean.Ok[lean.List[dep3.Op], dep4.CompileError](step2)
-	case ast.VarExpr:
+	case ast.Reference:
 		step0 := dep4.LoadSlot(context, node)
 		if !step0.IsOk() {
 			return lean.Err[lean.List[dep3.Op]](step0.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
@@ -95,7 +72,7 @@ func lowerExpr(input ast.Expr, seed lean.List[dep3.Op], context dep4.Context) le
 		step1 := step0.Value().UnwrapOr(dep3.Op{})
 		step2 := lean.Cons(step1, seed)
 		return lean.Ok[lean.List[dep3.Op], dep4.CompileError](step2)
-	case ast.AddExpr:
+	case ast.Plus:
 		step0 := lowerExpr(node.Left, seed, context)
 		if !step0.IsOk() {
 			return lean.Err[lean.List[dep3.Op]](step0.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
@@ -113,7 +90,7 @@ func lowerExpr(input ast.Expr, seed lean.List[dep3.Op], context dep4.Context) le
 		step5 := step4.Value().UnwrapOr(dep3.Op{})
 		step6 := lean.Cons(step5, step3)
 		return lean.Ok[lean.List[dep3.Op], dep4.CompileError](step6)
-	case ast.MulExpr:
+	case ast.Times:
 		step0 := lowerExpr(node.Left, seed, context)
 		if !step0.IsOk() {
 			return lean.Err[lean.List[dep3.Op]](step0.Error().UnwrapOr(dep4.CompileError{Stage: "lowered", Message: "missing lowering failure"}))
@@ -131,10 +108,23 @@ func lowerExpr(input ast.Expr, seed lean.List[dep3.Op], context dep4.Context) le
 		step5 := step4.Value().UnwrapOr(dep3.Op{})
 		step6 := lean.Cons(step5, step3)
 		return lean.Ok[lean.List[dep3.Op], dep4.CompileError](step6)
-	case ast.GroupExpr:
-		return lowerExpr(node.Inner, seed, context)
 	}
 	return lean.Err[lean.List[dep3.Op]](dep4.CompileError{Stage: "lowered", Message: "unknown AST variant"})
+}
+
+type lowerProgramList0State struct {
+	Values  lean.List[dep3.Op]
+	Context dep4.Context
+	Failure lean.Option[dep4.CompileError]
+}
+
+func lowerProgramList0Step(value ast.Stmt, acc lowerProgramList0State) lean.FoldControl[lowerProgramList0State] {
+	next := lowerStmt(value, acc.Values, acc.Context)
+	if !next.IsOk() {
+		return lean.FoldControl[lowerProgramList0State]{State: lowerProgramList0State{Values: acc.Values, Context: acc.Context, Failure: next.Error()}, Stop: true}
+	}
+	values := next.Value().UnwrapOr(acc.Values)
+	return lean.FoldControl[lowerProgramList0State]{State: lowerProgramList0State{Values: values, Context: acc.Context, Failure: lean.None[dep4.CompileError]()}, Stop: false}
 }
 
 //golean:assume matchesModel : ∀ program context, Run program context = Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered».Run program context

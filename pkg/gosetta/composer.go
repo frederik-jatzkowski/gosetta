@@ -120,7 +120,7 @@ func (c *Composer) Generate(through string) error {
 			Package: stage.Package, OutputDir: output, ImportPath: path.Join(module, filepath.ToSlash(dir)),
 		}
 		switch stage.Builder.(type) {
-		case *AttrSpec, *DefSpec, *ValidationSpec, *LowerSpec:
+		case *AttrSpec, *DefSpec, *ValidationSpec, *LowerSpec, *GraphAnalysisSpec:
 			modeledStages[stage.Name] = true
 		}
 	}
