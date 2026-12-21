@@ -124,6 +124,9 @@ func main() {
 
 ## Target machine
 
+The target architecture and microcode are based on
+[Dominik Kuenkele's 8-bit breadboard computer](https://gitlab.dominik-kuenkele.de/Dominik/8bit-breadboard).
+
 The SAP-1 target is an 8-bit accumulator CPU with a shared bus and 16 bytes
 of shared code and data RAM at addresses `0x0`–`0xF`. Each instruction and
 each data variable or constant occupies one byte.
