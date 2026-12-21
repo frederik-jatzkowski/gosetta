@@ -1,0 +1,21 @@
+package rewritemodel
+
+import (
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model"
+)
+
+//golean:export
+func RewriteLiteral(expr inferredmodel.Expr) lean.Option[inferredmodel.Expr] {
+	switch node := expr.Case().(type) {
+	case inferredmodel.IntLit:
+		if node.Value == 4 {
+			return lean.Some(inferredmodel.NewExprIntLit(inferredmodel.IntLit{Value: 17, InferredType: node.InferredType}))
+		}
+	case inferredmodel.VarExpr:
+	case inferredmodel.AddExpr:
+	case inferredmodel.MulExpr:
+	case inferredmodel.GroupExpr:
+	}
+	return lean.None[inferredmodel.Expr]()
+}

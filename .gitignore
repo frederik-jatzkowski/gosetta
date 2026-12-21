@@ -34,6 +34,8 @@ __pycache__/
 /examples/minicalc/internal/tooling/testdata/irchain/mapped/model/mappedmodel.lean
 /examples/minicalc/internal/tooling/testdata/irchain/second/second.lean
 /examples/minicalc/internal/tooling/testdata/irchain/spliced/model/splicedmodel.lean
+/examples/minicalc/internal/tooling/testdata/optional/predicate/predicate.lean
+/examples/minicalc/internal/tooling/testdata/optional/rewrite/model/rewritemodel.lean
 /examples/minicalc/internal/validation/contract/contract.lean
 /examples/minicalc/internal/validation/contract/contract_verify.lean
 /examples/minicalc/internal/validation/model/validationmodel.lean

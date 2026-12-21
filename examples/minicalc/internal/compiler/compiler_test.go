@@ -78,6 +78,13 @@ func TestCompileEliminatesDeadBindings(t *testing.T) {
 	if result := vm.Run(program); result.IsErr() || result.Value().UnwrapOr(0) != 5 {
 		t.Fatalf("execution = %v, want 5", result)
 	}
+	unoptimized := compiler.Compile(build.Settings{OptimizationLevel: 1}, source)
+	if unoptimized.IsErr() {
+		t.Fatal(unoptimized.Error().UnwrapOr(build.Diagnostics{}))
+	}
+	if result := vm.Run(unoptimized.Value().UnwrapOr(ir.Program{})); result.IsErr() || result.Value().UnwrapOr(0) != 5 {
+		t.Fatalf("execution with optimization disabled = %v, want 5", result)
+	}
 }
 
 func TestCompileValidatesDeadInitializer(t *testing.T) {

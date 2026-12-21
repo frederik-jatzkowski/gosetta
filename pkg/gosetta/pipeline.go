@@ -11,6 +11,46 @@ type pipelineStep interface{ pipelineStep() }
 
 type pipelineFactory[S, D any] struct{ compiler compilerBinding }
 type analysisPipelineFactory[S, D any] struct{ compiler compilerBinding }
+type optionalPipelineFactory[S, D any] struct{ compiler compilerBinding }
+
+// NewOptionalPipelineFactory constructs independently generated conditional pipelines.
+func NewOptionalPipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) optionalPipelineFactory[S, D] {
+	return optionalPipelineFactory[S, D]{compiler: compiler}
+}
+
+// OptionalPipelineSpec conditionally runs its steps and returns the input tree type.
+type OptionalPipelineSpec[S, D any] struct {
+	specSource
+	options optionalPipeline
+	steps   []pipelineStep
+}
+
+// Optional defines a conditional pipeline owned by the calling package.
+func (f optionalPipelineFactory[S, D]) Optional(input treeSpec, enabled func(S) bool, steps ...pipelineStep) *OptionalPipelineSpec[S, D] {
+	return &OptionalPipelineSpec[S, D]{
+		specSource: captureSpecSource().withCompiler(f.compiler),
+		options:    optionalPipeline{input: input, enabled: enabled},
+		steps:      append([]pipelineStep(nil), steps...),
+	}
+}
+
+func (*OptionalPipelineSpec[S, D]) pipelineStep()                       {}
+func (*OptionalPipelineSpec[S, D]) isAnalysis() bool                    { return false }
+func (p *OptionalPipelineSpec[S, D]) optionalDetails() optionalPipeline { return p.options }
+func (p *OptionalPipelineSpec[S, D]) pipelineDetails() (reflect.Type, []pipelineStep) {
+	return reflect.TypeFor[S](), p.steps
+}
+
+// Generate writes the Go and Lean drivers for this optional pipeline.
+func (p *OptionalPipelineSpec[S, D]) Generate() error { return generateOwned(p) }
+
+func (p *OptionalPipelineSpec[S, D]) render(ctx stageContext) ([]SourceFile, error) {
+	return nil, fmt.Errorf("optional pipeline %s requires a Go and Lean module", ctx.ImportPath)
+}
+
+func (p *OptionalPipelineSpec[S, D]) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
+	return buildPipeline(p, model)
+}
 
 // NewPipelineFactory constructs pipelines sharing the compiler's settings type.
 func NewPipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) pipelineFactory[S, D] {

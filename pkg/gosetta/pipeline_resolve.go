@@ -53,6 +53,7 @@ type pipelineResolver struct {
 	analysis   bool
 	external   []pipelineValue
 	results    []pipelineValue
+	optional   *optionalDriver
 }
 
 func pipelineOwners(steps []pipelineStep, settings, diagnostic reflect.Type) ([]specLocation, error) {

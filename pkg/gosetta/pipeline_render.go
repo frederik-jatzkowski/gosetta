@@ -19,9 +19,42 @@ func buildPipeline(spec interface {
 		return nil, err
 	}
 	settings, steps := spec.pipelineDetails()
-	resolver, output, err := resolvePipeline(location, settings, model.ctx.Compiler.Diagnostic, steps, spec.isAnalysis())
+	var optional *optionalDriver
+	var input treeSpec
+	var declared pipelineTree
+	var extra []specLocation
+	if description, ok := spec.(optionalPipelineDescription); ok {
+		options := description.optionalDetails()
+		input = options.input
+		predicate, err := resolveOptionalPredicate(options.enabled, settings)
+		if err != nil {
+			return nil, err
+		}
+		declared, err = describePipelineTree(input)
+		if err != nil {
+			return nil, err
+		}
+		optional = &optionalDriver{predicate: predicate}
+		extra = append(extra, specLocation{StageLocation: stageLocation{ImportPath: predicate.pkg}})
+	}
+	resolver, output, err := resolvePipeline(location, settings, model.ctx.Compiler.Diagnostic, steps, spec.isAnalysis(), extra...)
 	if err != nil {
 		return nil, err
+	}
+	if optional != nil {
+		if !declared.matches(resolver.input.typ) {
+			return nil, fmt.Errorf("optional pipeline starts with %s, expected %s.%s", resolver.input.typ, declared.pkg, declared.root)
+		}
+		pkg, err := resolver.loader.Import(optional.predicate.pkg)
+		if err != nil {
+			return nil, err
+		}
+		optional.predicate.packageName = pkg.Name()
+		optional.projection, err = optionalProjection(input, declared, output.typ, steps)
+		if err != nil {
+			return nil, err
+		}
+		resolver.optional = optional
 	}
 	files := renderGoPipeline(model.ctx, settings, resolver, output)
 	lean, err := renderLeanPipeline(*model, settings, resolver, output)
@@ -31,7 +64,7 @@ func buildPipeline(spec interface {
 	return append(files, lean), nil
 }
 
-func resolvePipeline(location specLocation, settings, diagnostic reflect.Type, steps []pipelineStep, analysis bool) (*pipelineResolver, pipelineValue, error) {
+func resolvePipeline(location specLocation, settings, diagnostic reflect.Type, steps []pipelineStep, analysis bool, extra ...specLocation) (*pipelineResolver, pipelineValue, error) {
 	owners, err := pipelineOwners(steps, settings, diagnostic)
 	if err != nil {
 		return nil, pipelineValue{}, err
@@ -60,7 +93,7 @@ func resolvePipeline(location specLocation, settings, diagnostic reflect.Type, s
 			}
 		}
 	}
-	loader, err := loadPipelinePackages(location.root, owners)
+	loader, err := loadPipelinePackages(location.root, append(owners, extra...))
 	if err != nil {
 		return nil, pipelineValue{}, err
 	}
@@ -82,6 +115,12 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 	var body strings.Builder
 	fmt.Fprintf(&body, "package %s\n\n", ctx.Package)
 	outputType := typeName(output.typ)
+	if resolver.optional != nil {
+		outputType = typeName(resolver.input.typ)
+		if projection := resolver.optional.projection; projection != nil {
+			projection.renderGo(&body, &render)
+		}
+	}
 	if resolver.analysis {
 		outputType = "Results"
 		for i, input := range resolver.external {
@@ -105,6 +144,9 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 		fmt.Fprintf(&body, ", %s %s", input.goRef, typeName(input.typ))
 	}
 	fmt.Fprintf(&body, ") lean.Result[%s, gosetta.Diagnostics] {\n", outputType)
+	if resolver.optional != nil {
+		fmt.Fprintf(&body, "if !%s(settings) { return lean.Ok[%s, gosetta.Diagnostics](input) }\n", resolver.optional.predicate.goName(&render), outputType)
+	}
 	for i, call := range resolver.calls {
 		var args []string
 		if call.settings {
@@ -140,6 +182,9 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 		}
 	}
 	result := output.goRef
+	if resolver.optional != nil && resolver.optional.projection != nil {
+		result = "projectTree" + resolver.optional.projection.to.root + "(" + result + ")"
+	}
 	if resolver.analysis {
 		var fields []string
 		for i, value := range resolver.results {
@@ -218,6 +263,14 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		}
 		imports[model.moduleName(call.owner.ImportPath, stem)] = true
 	}
+	if resolver.optional != nil {
+		predicate := resolver.optional.predicate
+		imports[model.moduleName(predicate.pkg, predicate.packageName)] = true
+		if projection := resolver.optional.projection; projection != nil {
+			imports[model.moduleName(projection.from.pkg, projection.from.moduleStem)] = true
+			imports[model.moduleName(projection.to.pkg, projection.to.moduleStem)] = true
+		}
+	}
 	var modules []string
 	for module := range imports {
 		modules = append(modules, module)
@@ -268,6 +321,13 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		}
 	}
 	outputType := leanPipelineType(output.typ)
+	if resolver.optional != nil {
+		settingsName = "settings"
+		outputType = leanPipelineType(resolver.input.typ)
+		if projection := resolver.optional.projection; projection != nil {
+			projection.renderLean(&body)
+		}
+	}
 	if resolver.analysis {
 		outputType = "Results"
 		fmt.Fprintln(&body, "structure Results where")
@@ -282,6 +342,9 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		fmt.Fprintf(&body, " (%s : %s)", input.lean, leanPipelineType(input.typ))
 	}
 	fmt.Fprintf(&body, " : Except %s %s := do\n", diagnostics, outputType)
+	if resolver.optional != nil {
+		fmt.Fprintf(&body, "  if !(%s settings) then return input\n", resolver.optional.predicate.leanName())
+	}
 	cursor := 0
 	for i, call := range resolver.calls {
 		callee := "Gosetta." + leanIdent(call.owner.ImportPath) + ".Run"
@@ -312,6 +375,9 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		}
 	}
 	result := output.lean
+	if resolver.optional != nil && resolver.optional.projection != nil {
+		result = "(projectTree" + resolver.optional.projection.to.root + " " + result + ")"
+	}
 	if resolver.analysis {
 		var fields []string
 		for _, value := range resolver.results {

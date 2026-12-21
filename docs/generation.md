@@ -56,6 +56,16 @@ return f.Pipeline(reachabilitypipeline.Spec(), deadlet.Spec())
 
 Call `reachabilitypipeline.Spec().Generate()` after generating its passes and before generating the enclosing pipeline. The enclosing driver calls the generated analysis driver with the current program and any earlier results the analysis requires. Here the analysis passes the projected graph to reachability, and the enclosing pipeline gives the original program and reachability index to the transform. Use direct producer specs where a dependency cannot be derived from the pass's upstream spec.
 
+An optional pipeline returns its declared input tree type. Its mandatory predicate is a named `//golean:export` function of type `func(Settings) bool` or a value-receiver method expression with that type.
+
+```go
+f := gosetta.NewOptionalPipelineFactory(build.Types())
+return f.Optional(optir.Spec(), build.Settings.ShouldEliminateDeadCode,
+    reachabilitypipeline.Spec(), deadlet.Spec())
+```
+
+Generate the optional spec before its enclosing pipeline. A skipped pipeline returns the incoming tree directly. When the enabled body returns an attributed descendant of the input, the driver keeps the final tree’s edits and removes the attributes added after the declared input. MiniCalc runs dead-code elimination at optimization level 2 or higher and defaults to level 2. Use `minicalc --optimization 1 <file>` or `minicalc -O 1 <file>` to skip it. The `--no-dead-code` flag caps the level at 1.
+
 Lowering initializes its own context. Pass a named initializer to the lowering spec before its rules. A failed stage returns diagnostics directly. Parent pipelines forward those diagnostics without running later steps.
 
 ## Runtime and Lean

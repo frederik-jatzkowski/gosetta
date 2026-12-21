@@ -1,12 +1,12 @@
 package deadcode_test
 
 import (
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
-
+	"reflect"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
@@ -32,5 +32,9 @@ func TestOptimizeReplacesDeadBindingWithNoop(t *testing.T) {
 	}
 	if node, ok := got[1].Case().(optir.Let); !ok || node.DefKey != live {
 		t.Fatalf("live binding changed: %v", got[1].Case())
+	}
+	skipped := deadcode.Run(build.Settings{OptimizationLevel: 1}, program)
+	if skipped.IsErr() || !reflect.DeepEqual(skipped.Value().UnwrapOr(optir.Program{}), program) {
+		t.Fatalf("disabled optimization changed the input: %v", skipped)
 	}
 }
