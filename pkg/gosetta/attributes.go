@@ -18,6 +18,8 @@ type treeSpec interface {
 // AttrSpec describes a tree-to-tree pass that attaches one attribute.
 type AttrSpec struct {
 	specSource
+	tree      *attrTree
+	indices   attrIndices
 	upstream  treeSpec
 	attribute string
 	typ       reflect.Type
@@ -31,7 +33,7 @@ type attrRule struct {
 	key     any
 	indexed bool
 	table   tableInput
-	index   indexInput
+	indices []indexRef
 }
 
 // tableInput names a definition table dependency.
@@ -53,27 +55,36 @@ type indexInput struct {
 
 type attrFactory[A any] struct {
 	upstream treeSpec
-	field    string
+	output   *AttrTreeSpec[A]
 }
-type attrVariantFactory[A, S any] struct{ upstream treeSpec }
+type attrVariantFactory[A, S any] struct{}
 type attributeRule interface{ attribute() attrRule }
 type attributeValue[S any] struct{ rule attrRule }
 type indexedAttribute[S any] struct{ rule attrRule }
+type indexRef struct{ producer indexProducer }
+type attrIndices []indexRef
+type attrRuleBlock []attributeRule
 
-// NewAttrPassFactory creates a factory for a pass that adds one attribute.
-func NewAttrPassFactory[A any](upstream treeSpec, field string) attrFactory[A] {
-	return attrFactory[A]{upstream, field}
+// NewAttrPassFactory creates rules for an attribute tree and its executable upstream.
+func NewAttrPassFactory[A any](output *AttrTreeSpec[A], upstream treeSpec) attrFactory[A] {
+	return attrFactory[A]{upstream, output}
 }
-func (f attrFactory[A]) Pass(rules ...attributeRule) *AttrSpec {
-	spec := &AttrSpec{specSource: captureSpecSource().withCompiler(f.upstream), upstream: f.upstream, attribute: f.field, typ: reflect.TypeFor[A]()}
+func (attrFactory[A]) IndexFrom(producer indexProducer) indexRef  { return indexRef{producer} }
+func (attrFactory[A]) Indices(inputs ...indexRef) attrIndices     { return inputs }
+func (attrFactory[A]) Rules(rules ...attributeRule) attrRuleBlock { return rules }
+func (f attrFactory[A]) Pass(inputs attrIndices, rules attrRuleBlock) *AttrSpec {
+	spec := &AttrSpec{specSource: captureSpecSource().withCompiler(f.upstream), upstream: f.upstream, indices: inputs, typ: reflect.TypeFor[A]()}
+	if f.output != nil {
+		spec.tree, spec.attribute = &f.output.attrTree, f.output.attribute
+	}
 	for _, rule := range rules {
 		value := rule.attribute()
 		spec.rules = append(spec.rules, &value)
 	}
 	return spec
 }
-func (f attrFactory[A]) For[S any]() attrVariantFactory[A, S] {
-	return attrVariantFactory[A, S]{upstream: f.upstream}
+func (attrFactory[A]) For[S any]() attrVariantFactory[A, S] {
+	return attrVariantFactory[A, S]{}
 }
 func (r attrVariantFactory[A, S]) value(rule attrRule) attributeValue[S] {
 	rule.node = reflect.TypeFor[S]()
@@ -82,24 +93,14 @@ func (r attrVariantFactory[A, S]) value(rule attrRule) attributeValue[S] {
 func (r attrVariantFactory[A, S]) Use(value A) attributeValue[S] {
 	return r.value(attrRule{op: "value", input: value})
 }
-func (r attrVariantFactory[A, S]) Compute[O any](fn func(O) A) attributeValue[S] {
-	return r.value(attrRule{op: "compute", input: fn})
-}
-func (r attrVariantFactory[A, S]) ComputeResult[O, D any](fn func(O) lean.Result[A, lean.List[D]]) attributeValue[S] {
-	return r.value(attrRule{op: "compute", input: fn})
-}
-func (r attrVariantFactory[A, S]) FromChild[C any](selector func(S) C) attributeValue[S] {
-	return r.value(attrRule{op: "child", input: selector})
+func (r attrVariantFactory[A, S]) Compute(fn any, inputs ...indexRef) attributeValue[S] {
+	return r.value(attrRule{op: "compute", input: fn, indices: inputs})
 }
 func (r attrVariantFactory[A, S]) FromDeclaration(table *DefSpec) attributeValue[S] {
 	return r.value(attrRule{op: "declaration", table: tableFrom(table)})
 }
 func (r attrVariantFactory[A, S]) FromReference(table *DefSpec, selector func(S) string) attributeValue[S] {
 	return r.value(attrRule{op: "reference", table: tableFrom(table), input: selector})
-}
-func (r attrVariantFactory[A, S]) FromIndex[K any](selector func(S) K) attributeValue[S] {
-	index, _ := r.upstream.(indexProducer)
-	return r.value(attrRule{op: "index", index: indexFrom(index), input: selector})
 }
 func (r attributeValue[S]) IndexBy[K any](selector func(S) K) indexedAttribute[S] {
 	r.rule.indexed, r.rule.key = true, selector

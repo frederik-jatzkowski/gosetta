@@ -14,6 +14,7 @@ With the Go version from the [quickstart](quickstart.md), run the
 checked-in compiler from the repository root:
 
 ~~~console
+task gosetta:generate
 go run ./examples/minicalc/cmd/minicalc ./examples/minicalc/testdata/reference.mc
 60
 ~~~
@@ -137,11 +138,11 @@ initializer can use an earlier declaration but cannot see its own binding.
 func Spec() *gosetta.AttrSpec {
 	bindings := symbols.Spec()
 
-	f := gosetta.NewAttrPassFactory[symbols.Key](syntax.Spec(), "DefKey")
-	return f.Pass(
+	f := gosetta.NewAttrPassFactory(resolvedtree.Spec(), syntax.Spec())
+	return f.Pass(f.Indices(), f.Rules(
 		f.For[syntax.LetStmt]().FromDeclaration(bindings),
 		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
-	)
+	))
 }
 ~~~
 
@@ -154,10 +155,10 @@ The binding table supplies scope and visibility at each occurrence.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType")
-	return f.Pass(
-		f.For[resolved.LetStmt]().ComputeResult(inferDeclaredType).IndexBy(resolved.LetStmt.UseDefKey),
-	)
+	f := gosetta.NewAttrPassFactory(declaredtree.Spec(), resolved.Spec())
+	return f.Pass(f.Indices(), f.Rules(
+		f.For[resolvedmodel.LetStmt]().Compute(declaredmodel.InferDeclaredType).IndexBy(resolvedmodel.LetStmt.UseDefKey),
+	))
 }
 ~~~
 
@@ -179,15 +180,16 @@ definition table continues to supply name bindings.
 ~~~go
 func Spec() *gosetta.AttrSpec {
 
-
-	f := gosetta.NewAttrPassFactory[types.Type](declared.Spec(), "InferredType")
-	return f.Pass(
-		f.For[declared.IntLit]().Use(types.Int),
-		f.For[declared.VarExpr]().FromIndex(declared.VarExpr.UseDefKey),
-		f.For[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner),
-		f.For[declared.AddExpr]().ComputeResult(inferAddExpr),
-		f.For[declared.MulExpr]().ComputeResult(inferMulExpr),
-	)
+	upstream := declared.Spec()
+	f := gosetta.NewAttrPassFactory(inferredtree.Spec(), upstream)
+	declaredTypes := f.IndexFrom(upstream)
+	return f.Pass(f.Indices(declaredTypes), f.Rules(
+		f.For[declaredmodel.IntLit]().Use(types.Int),
+		f.For[declaredmodel.VarExpr]().Compute(inferredmodel.InferVarExpr, declaredTypes),
+		f.For[declaredmodel.GroupExpr]().Compute(inferredmodel.InferGroupExpr),
+		f.For[declaredmodel.AddExpr]().Compute(inferredmodel.InferAddExpr),
+		f.For[declaredmodel.MulExpr]().Compute(inferredmodel.InferMulExpr),
+	))
 }
 ~~~
 

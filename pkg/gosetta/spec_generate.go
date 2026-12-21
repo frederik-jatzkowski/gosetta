@@ -3,7 +3,9 @@
 package gosetta
 
 import (
+	"bytes"
 	"fmt"
+	"go/format"
 	"os"
 	"path"
 	"path/filepath"
@@ -77,12 +79,14 @@ func dependenciesFor(spec ownedSpec) ([]specDependency, error) {
 		}
 	case *AttrSpec:
 		upstream = spec.upstream
+		for _, ref := range spec.indices {
+			if producer, ok := ref.producer.(ownedSpec); ok {
+				dependencies = append(dependencies, specDependency{spec: producer})
+			}
+		}
 		for _, rule := range spec.rules {
 			if rule.table.spec != nil {
 				dependencies = append(dependencies, specDependency{rule.table.stage, rule.table.spec})
-			}
-			if index, ok := rule.index.spec.(ownedSpec); ok {
-				dependencies = append(dependencies, specDependency{rule.index.stage, index})
 			}
 		}
 	case *DefSpec:
@@ -250,6 +254,20 @@ func generateOwned(spec ownedSpec) error {
 			update = gowriter.UpdatePassModel
 		}
 	}
+	attribute, attributePass := spec.(*AttrSpec)
+	if attributePass {
+		if attribute.tree == nil {
+			return fmt.Errorf("attribute pass requires an output tree")
+		}
+		owner, err := attribute.tree.stageLocation()
+		if err != nil {
+			return err
+		}
+		if owner.StageLocation != location.StageLocation {
+			return fmt.Errorf("attribute tree for %s must be declared in its tree package", location.ImportPath)
+		}
+		update = gowriter.UpdateAttributePass
+	}
 	var roots []string
 	render := func() ([]SourceFile, error) {
 		files, err := build()
@@ -273,6 +291,23 @@ func generateOwned(spec ownedSpec) error {
 		metadata, err := interfaceSource(location, files, interfaces, compiler)
 		if err != nil {
 			return nil, err
+		}
+		if attributePass {
+			for i, file := range files {
+				if file.Filename != "model/types_gen.go" {
+					continue
+				}
+				want, err := format.Source([]byte(file.Source))
+				if err != nil {
+					return nil, err
+				}
+				current, err := os.ReadFile(filepath.Join(location.OutputDir, file.Filename))
+				if err != nil || !bytes.Equal(bytes.ReplaceAll(current, []byte("\r\n"), []byte("\n")), want) {
+					return nil, fmt.Errorf("missing or stale attribute tree for %s: run its tree generator first", location.ImportPath)
+				}
+				files = append(files[:i], files[i+1:]...)
+				break
+			}
 		}
 		return append(files, metadata), nil
 	}

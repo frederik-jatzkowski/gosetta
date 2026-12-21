@@ -33,8 +33,10 @@ type attributeFixture struct{}
 
 func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
 	table := symbols.Spec()
-	f := gosetta.NewAttrPassFactory[symbolsmodel.Key](syntax.Spec(), "DefKey")
-	spec := f.Pass(f.For[syntax.VarExpr]().FromReference(table, syntax.VarExpr.UseName))
+	upstream := syntax.Spec()
+	tree := gosetta.NewAttrTreeFactory[symbolsmodel.Key]()
+	f := gosetta.NewAttrPassFactory(tree.From(upstream, "DefKey", tree.On[syntax.VarExpr]()), upstream)
+	spec := f.Pass(f.Indices(), f.Rules(f.For[syntax.VarExpr]().FromReference(table, syntax.VarExpr.UseName)))
 	files, err := specgen.Render(spec, attrContext())
 	if err != nil {
 		t.Fatal(err)
@@ -49,19 +51,26 @@ func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
 }
 
 func TestAttributeInvalidRules(t *testing.T) {
-	name := gosetta.NewAttrPassFactory[string](syntax.Spec(), "Name")
-	extra := gosetta.NewAttrPassFactory[uint32](syntax.Spec(), "Extra")
-	unsupported := gosetta.NewAttrPassFactory[[]string](syntax.Spec(), "Extra")
+	upstream := syntax.Spec()
+	nameTree := gosetta.NewAttrTreeFactory[string]()
+	name := gosetta.NewAttrPassFactory(nameTree.From(upstream, "Name", nameTree.On[syntax.VarExpr]()), upstream)
+	extraTree := gosetta.NewAttrTreeFactory[uint32]()
+	extra := gosetta.NewAttrPassFactory(extraTree.From(upstream, "Extra", extraTree.On[syntax.VarExpr]()), upstream)
+	unsupportedTree := gosetta.NewAttrTreeFactory[[]string]()
+	unsupported := gosetta.NewAttrPassFactory(unsupportedTree.From(upstream, "Extra", unsupportedTree.On[syntax.VarExpr]()), upstream)
+	mismatch := gosetta.NewAttrPassFactory(extraTree.From(upstream, "Extra", extraTree.On[syntax.VarExpr]()), desugarIR())
 	variable := extra.For[syntax.VarExpr]()
+
 	for _, tc := range []struct {
 		name, want string
 		pass       *gosetta.AttrSpec
 	}{
-		{"collision", "field collision", name.Pass(name.For[syntax.VarExpr]().Use("test"))},
-		{"duplicate", "duplicate", extra.Pass(variable.Use(1), variable.Use(2))},
-		{"uncovered child", "missing attribute", extra.Pass(extra.For[syntax.GroupExpr]().FromChild(syntax.GroupExpr.UseInner))},
-		{"unknown variant", "missing direct dependency for AST", extra.Pass(extra.For[build.Diagnostic]().Use(1))},
-		{"invalid attribute type", "unsupported attribute type", unsupported.Pass(unsupported.For[syntax.VarExpr]().Use([]string{"value"}))},
+		{"collision", "field collision", name.Pass(name.Indices(), name.Rules(name.For[syntax.VarExpr]().Use("test")))},
+		{"duplicate", "duplicate", extra.Pass(extra.Indices(), extra.Rules(variable.Use(1), variable.Use(2)))},
+		{"missing rule", "exactly one rule", extra.Pass(extra.Indices(), extra.Rules())},
+		{"upstream mismatch", "does not match executable upstream", mismatch.Pass(mismatch.Indices(), mismatch.Rules(mismatch.For[syntax.VarExpr]().Use(1)))},
+		{"unknown variant", "no matching target", extra.Pass(extra.Indices(), extra.Rules(extra.For[build.Diagnostic]().Use(1)))},
+		{"invalid attribute type", "unsupported attribute type", unsupported.Pass(unsupported.Indices(), unsupported.Rules(unsupported.For[syntax.VarExpr]().Use([]string{"value"})))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := specgen.Render(tc.pass, attrContext()); err == nil || !strings.Contains(err.Error(), tc.want) {

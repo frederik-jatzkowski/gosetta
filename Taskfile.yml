@@ -8,6 +8,7 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/syntax.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/parser.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/ir.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/typed_tree.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/typed.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/constfold.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/lowered.go
@@ -19,8 +20,11 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/syntax.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/parser.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/symbols.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolved_tree.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolved.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/declared_tree.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/declared.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/inferred_tree.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/inferred.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/validation.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/optir.go
@@ -39,4 +43,20 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/middle.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/backend.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/compiler.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/ir.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/prerequisites.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/annotated_tree.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/main.go
       - go tool go-lean transpile ./...
+      - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...
+
+  test:
+    deps: [gosetta:generate]
+    cmds:
+      - go test ./...
+      - go test -tags gosetta ./...
+
+  verify:
+    deps: [gosetta:generate]
+    cmds:
+      - lake build

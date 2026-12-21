@@ -101,9 +101,8 @@ attributes, and validation between two lowerings. Regenerate and check it from
 the module root.
 
 ```console
-go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen
+task gosetta:generate
 go test ./examples/minicalc/internal/tooling/testdata/irchain
-go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...
 lake build
 ```
 

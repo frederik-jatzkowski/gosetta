@@ -121,7 +121,7 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 				outputArgs = append(outputArgs, value)
 			}
 			if rule := rules[v.name]; rule != nil {
-				if err := m.attributeRule(&out, r, p, v, rule, fields, outputArgs, index); err != nil {
+				if err := m.attributeRule(&out, r, p, rule, fields, outputArgs, index); err != nil {
 					return SourceFile{}, fmt.Errorf("%s: %w", v.name, err)
 				}
 				outputArgs = append(outputArgs, "annotation")
@@ -160,7 +160,7 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
 }
 
-func (m leanPassModel) attributeRule(out *strings.Builder, r *attrRender, p *AttrSpec, v attrVariant, rule *attrRule, fields map[string]string, rebuilt []string, index attrIndex) error {
+func (m leanPassModel) attributeRule(out *strings.Builder, r *attrRender, p *AttrSpec, rule *attrRule, fields map[string]string, rebuilt []string, index attrIndex) error {
 	switch rule.op {
 	case "value":
 		fmt.Fprintln(out, "    let annotation : "+r.leanType(p.typ.Kind().String())+" := "+r.leanAttributeValue(reflect.ValueOf(rule.input)))
@@ -169,54 +169,27 @@ func (m leanPassModel) attributeRule(out *strings.Builder, r *attrRender, p *Att
 		if err != nil {
 			return err
 		}
-		_, fn, err := attrFunction(rule.input)
-		if err != nil {
-			return err
-		}
 		args := append(append([]string(nil), rebuilt...), r.leanAttributeValue(reflect.Zero(p.typ)))
-		op := ":="
-		if fn.Out(0) != p.typ {
-			op = "←"
-		}
-		fmt.Fprintf(out, "    let annotation %s %s (.mk%s)\n", op, helper, leanArgs(args))
-	case "child":
-		name, _, _ := attrSelector(rule.node, rule.input)
-		for i, field := range v.fields {
-			if field.name != name {
-				continue
+		var inputs []string
+		for _, ref := range rule.indices {
+			input, _, _, err := r.attributeIndexInput(ref)
+			if err != nil {
+				return err
 			}
-			for _, sort := range r.sorts {
-				if sort.name != field.sort {
-					continue
-				}
-				if sort.enum {
-					fmt.Fprintf(out, "    let annotation := match %s with\n", rebuilt[i])
-					for _, child := range sort.variants {
-						fmt.Fprintf(out, "      | .%s node => node.%s\n", leanIdent(child.name), leanIdent("field:"+p.attribute))
-					}
-				} else {
-					fmt.Fprintf(out, "    let annotation := %s.%s\n", rebuilt[i], leanIdent("field:"+p.attribute))
-				}
-			}
+			inputs = append(inputs, input)
 		}
-	case "index", "declaration", "reference":
+		fmt.Fprintf(out, "    let annotation ← %s (.mk%s)%s\n", helper, leanArgs(args), leanArgs(inputs))
+	case "declaration", "reference":
 		var path, method, typ, args string
-		if rule.op == "index" {
-			path = m.owner(rule.index.stage)
-			typ, method = "AttributeIndex", "AttributeIndex$Lookup"
+		path = m.owner(rule.table.stage)
+		typ, method, args = "DefTable", "DefTable$DeclarationAt", "entered"
+		if index.key != nil {
+			args += ".clock"
+		}
+		if rule.op == "reference" {
+			method = "DefTable$ResolveAt"
 			field, _, _ := attrSelector(rule.node, rule.input)
-			args = fields[field]
-		} else {
-			path = m.owner(rule.table.stage)
-			typ, method, args = "DefTable", "DefTable$DeclarationAt", "entered"
-			if index.key != nil {
-				args += ".clock"
-			}
-			if rule.op == "reference" {
-				method = "DefTable$ResolveAt"
-				field, _, _ := attrSelector(rule.node, rule.input)
-				args = fields[field] + " " + args
-			}
+			args = fields[field] + " " + args
 		}
 		input := r.inputs[r.qualifier(path)+typ]
 		fmt.Fprintf(out, "    let annotation ← match %s %s %s with\n      | some value => pure value\n      | none => failure %s\n",

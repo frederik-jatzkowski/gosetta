@@ -4,6 +4,7 @@ package gosetta
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
@@ -65,13 +66,22 @@ func (p *AttrSpec) indexInfo() (attrIndex, reflect.Type, string, error) {
 }
 
 func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]SourceFile, error) {
-	var out, declarations, walk, helpers strings.Builder
+	var out, declarations, walk, helpers, indexDeclarations strings.Builder
 	modelRender := *r
+	modelRender.imports = maps.Clone(r.imports)
 	if r.model != nil {
 		modelRender.ctx.Package += "model"
 	}
-	if err := modelRender.declarations(&declarations, p, rules); err != nil {
+	if err := modelRender.declarations(&declarations, p.attribute, p.typ, rules); err != nil {
 		return nil, err
+	}
+	if r.model == nil {
+		r.imports = modelRender.imports
+	}
+	for _, ref := range p.indices {
+		if _, _, _, err := r.attributeIndexInput(ref); err != nil {
+			return nil, err
+		}
 	}
 	r.imports[diagnosticsImport] = "gosetta"
 	failure := r.qualifier(diagnosticsImport) + "Diagnostics"
@@ -87,12 +97,13 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 		indexType = "AttributeIndex"
 		emptyIndex = "AttributeIndex{Values:lean.OrderedMap[" + index.scalar + "," + attribute + "]{}}"
 		resultType = "Output"
-		fmt.Fprintf(&declarations, "\ntype AttributeIndex struct { Values lean.OrderedMap[%s,%s] }\ntype Output struct { Program %s; Index AttributeIndex }\n", index.scalar, attribute, r.root)
-		fmt.Fprintf(&declarations, "//golean:export\nfunc (index AttributeIndex) Lookup(key %s) lean.Option[%s] {return index.Values.Find(key%s)}\n", r.typeName(index.key), attribute, index.id)
+		fmt.Fprintf(&indexDeclarations, "\ntype AttributeIndex struct { Values lean.OrderedMap[%s,%s] }\ntype Output struct { Program %s; Index AttributeIndex }\n", index.scalar, attribute, r.root)
+		fmt.Fprintf(&indexDeclarations, "//golean:export\nfunc (index AttributeIndex) Lookup(key %s) lean.Option[%s] {return index.Values.Find(key%s)}\n", r.typeName(index.key), attribute, index.id)
 	}
 	modelNames := map[string]bool{}
 	if r.model == nil {
 		out.WriteString(declarations.String())
+		out.WriteString(indexDeclarations.String())
 	} else {
 		fmt.Fprintf(&out, "package %s\n", r.ctx.Package)
 		if index.key != nil {
@@ -154,7 +165,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 			}
 			cases.WriteString(rebuildLists.String())
 			if rule := rules[v.name]; rule != nil {
-				expr, optional, fallible, err := r.ruleExpression(&helpers, p, rules, v, rule, fields)
+				expr, optional, fallible, err := r.ruleExpression(p, v, rule, fields)
 				if err != nil {
 					return nil, fmt.Errorf("%s: %w", v.name, err)
 				}
@@ -237,6 +248,13 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 		types := modelRender.file(declarations.String())[0]
 		types.Filename = "model/types_gen.go"
 		files = append(files, types, model)
+		if index.key != nil {
+			indexRender := *r
+			indexRender.ctx.Package += "model"
+			indexFile := indexRender.file("package " + indexRender.ctx.Package + "\n" + indexDeclarations.String())[0]
+			indexFile.Filename = "model/index_gen.go"
+			files = append(files, indexFile)
+		}
 	}
 	return files, nil
 }
@@ -257,7 +275,7 @@ func (r *attrRender) stateInputs() (args, fields, init, reuse string) {
 	return
 }
 
-func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules map[string]*attrRule, v attrVariant, rule *attrRule, fields []string) (expr string, optional, fallible bool, err error) {
+func (r *attrRender) ruleExpression(p *AttrSpec, v attrVariant, rule *attrRule, fields []string) (expr string, optional, fallible bool, err error) {
 	switch rule.op {
 	case "value":
 		value := reflect.ValueOf(rule.input)
@@ -277,30 +295,36 @@ func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules
 			return "", false, false, fmt.Errorf("unsupported constant %s", p.typ)
 		}
 		return r.typeName(p.typ) + "(" + expr + ")", false, false, nil
-	case "child":
-		expr, err = r.child(helpers, p, rules, v, rule.node, rule.input, 0)
 	case "compute":
-		var name string
-		var fn reflect.Type
-		name, fn, err = r.helper(rule.input)
+		name, fn, err := r.helper(rule.input)
 		if err != nil {
-			break
+			return "", false, false, err
 		}
 		pkg := r.ctx.ImportPath
 		if r.model != nil {
 			pkg = r.model.importPath()
 		}
-		if fn.IsVariadic() || fn.NumIn() != 1 || fn.NumOut() != 1 || fn.In(0).PkgPath() != pkg || fn.In(0).Name() != v.name || fn.In(0).Kind() != reflect.Struct {
-			return "", false, false, fmt.Errorf("helper %s must take the output variant %s and return one result", name, v.name)
-		}
-		if fn.Out(0) != p.typ {
-			if !r.result(fn.Out(0), p.typ) {
-				return "", false, false, fmt.Errorf("invalid return type for %s", name)
-			}
-			fallible = true
+		if fn.IsVariadic() || fn.NumIn() != 1+len(rule.indices) || fn.NumOut() != 1 ||
+			fn.In(0).PkgPath() != pkg || fn.In(0).Name() != v.name || fn.In(0).Kind() != reflect.Struct ||
+			fn.Out(0).PkgPath() != leanImport || !strings.HasPrefix(fn.Out(0).Name(), "Result[") ||
+			!r.result(fn.Out(0), p.typ) {
+			return "", false, false, fmt.Errorf("helper %s must take output variant %s followed by its selected indices and return the compiler result", name, v.name)
 		}
 		prepared := strings.Join(append(append([]string(nil), fields...), p.attribute+":"+r.zero(p.typ)), ",")
-		expr = name + "(" + v.name + "{" + prepared + "})"
+		args := []string{v.name + "{" + prepared + "}"}
+		for i, ref := range rule.indices {
+			input, pkg, typ, err := r.attributeIndexInput(ref)
+			if err != nil {
+				return "", false, false, err
+			}
+			param := fn.In(i + 1)
+			if param.PkgPath() != pkg || param.Name() != typ {
+				return "", false, false, fmt.Errorf("helper %s index argument %d must be %s.%s", name, i+1, pkg, typ)
+			}
+			args = append(args, "entered."+input)
+		}
+		expr = name + "(" + strings.Join(args, ",") + ")"
+		fallible = true
 	case "declaration", "reference":
 		dep, _ := dependencyLocation(r.ctx, rule.table.stage)
 		owner := dep.ImportPath
@@ -327,29 +351,7 @@ func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules
 			}
 			expr = "entered." + input + ".ResolveAt(node." + field + ",entered.Clock)"
 		}
-	case "index":
-		if rule.index.spec == nil {
-			return "", false, false, fmt.Errorf("index payload must have type %s", p.typ)
-		}
-		idx, fact, indexType, err := rule.index.spec.indexInfo()
-		if err != nil {
-			return "", false, false, err
-		}
-		if fact != p.typ {
-			return "", false, false, fmt.Errorf("index payload must have type %s", p.typ)
-		}
-		field, typ, err := attrSelector(rule.node, rule.input)
-		if err != nil {
-			return "", false, false, err
-		}
-		if idx.key != typ {
-			return "", false, false, fmt.Errorf("index key selector has incompatible type %s", typ)
-		}
-		input, err := r.dependency(rule.index.stage, indexType)
-		if err != nil {
-			return "", false, false, err
-		}
-		return "entered." + input + ".Lookup(node." + field + ")", true, false, nil
+
 	}
 	return expr, optional, fallible, err
 }

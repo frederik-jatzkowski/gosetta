@@ -72,26 +72,7 @@ func (p *IRSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
 }
 
 func (p *AttrSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
-	if p.upstream == nil || p.typ == nil {
-		return "", nil, fmt.Errorf("incomplete upstream attribute pass")
-	}
-	root, sorts, err := p.upstream.treeSchema(r)
-	if err != nil {
-		return "", nil, err
-	}
-	rules, err := attrRules(p)
-	if err != nil {
-		return "", nil, err
-	}
-	for i := range sorts {
-		for j := range sorts[i].variants {
-			variant := &sorts[i].variants[j]
-			if rules[variant.name] != nil {
-				variant.fields = append(variant.fields, attrField{name: p.attribute, typ: r.typeName(p.typ), value: p.typ})
-			}
-		}
-	}
-	return root, sorts, nil
+	return p.tree.treeSchema(r)
 }
 
 // Direct enum recursion is modeled structurally. Recursion through a list

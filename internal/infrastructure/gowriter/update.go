@@ -17,15 +17,25 @@ import (
 
 // Update holds an exclusive stage lock and installs formatted replacements.
 func Update(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error) (err error) {
-	return update(dir, packageName, generate, leanEnums, false)
+	return update(dir, packageName, generate, leanEnums, false, false, false)
 }
 
 // UpdatePassModel installs runtime and model outputs under the same stage lock.
 func UpdatePassModel(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error) error {
-	return update(dir, packageName, generate, leanEnums, true)
+	return update(dir, packageName, generate, leanEnums, true, false, false)
 }
 
-func update(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error, model bool) (err error) {
+// UpdateTree installs a stage's node declarations and enums under its stage lock.
+func UpdateTree(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error) error {
+	return update(dir, packageName, generate, leanEnums, true, true, false)
+}
+
+// UpdateAttributePass installs pass outputs while preserving the separately generated tree.
+func UpdateAttributePass(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error) error {
+	return update(dir, packageName, generate, leanEnums, true, false, true)
+}
+
+func update(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error, model, treeOnly, preserveTree bool) (err error) {
 	workspace := filepath.Join(dir, ".gosetta-lock")
 	if err := os.Mkdir(workspace, 0700); err != nil {
 		if errors.Is(err, fs.ErrExist) {
@@ -93,7 +103,7 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 			file.Filename = name
 			modelFiles = append(modelFiles, file)
 		}
-		if !seenLean {
+		if !seenLean && !treeOnly {
 			return fmt.Errorf("missing Lean pass model")
 		}
 		if err := prepare(enumDir, packageName+"model", modelFiles); err != nil {
@@ -175,6 +185,12 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 		}
 		for _, entry := range entries {
 			base := entry.Name()
+			if preserveTree && folder == "model" && (base == "types_gen.go" || base == leanEnumFile) {
+				continue
+			}
+			if treeOnly && (folder != "model" || base != "types_gen.go" && base != leanEnumFile) {
+				continue
+			}
 			name := filepath.Join(folder, base)
 			var header []byte
 			switch {

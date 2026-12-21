@@ -2,6 +2,8 @@ package compiler_test
 
 import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred"
 	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
 
 	"reflect"
@@ -82,5 +84,16 @@ func TestCompileValidatesDeadInitializer(t *testing.T) {
 	compiled := compiler.Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte("let unused: int = missing; 5")))
 	if failure := diagnosticstest.First(compiled.Error().UnwrapOr(build.Diagnostics{})); failure.Stage != "resolved" {
 		t.Fatalf("got %v, want unresolved initializer diagnostic", failure)
+	}
+}
+
+func TestTypeInferencePreservesMissingIndexDiagnostic(t *testing.T) {
+	program := declaredmodel.NewProgramProgramNode(declaredmodel.ProgramNode{
+		Final: declaredmodel.NewExprVarExpr(declaredmodel.VarExpr{Name: "x"}),
+	})
+	result := inferred.Run(program, declaredmodel.AttributeIndex{})
+	diagnostic := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
+	if diagnostic.Stage != "inferred" || diagnostic.Code != "attribute" || diagnostic.Message != "missing index" || diagnostic.Span.IsSome() {
+		t.Fatalf("unexpected missing-index diagnostic: %v", diagnostic)
 	}
 }

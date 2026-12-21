@@ -1,63 +1,56 @@
-# Annotate a tree
+# Attribute passes
 
-An Attribute Pass builds a fresh tree with one additional field on the
-variants selected by its rules. The upstream tree schema supplies the traversal
-and field shapes. Each pass preserves the earlier fields. A variant without a
-rule is rebuilt with its transformed children. Use a syntax, IR, or attribute
-spec as the input. For child lists, the helper receives the rebuilt elements
-in their original order.
+An attribute pass builds a fresh tree with one additional field on the
+selected variants and preserves earlier fields. A variant without a rule is
+rebuilt with its transformed children. The pass visits children left to
+right and returns the first failure.
 
-## Resolve names
+An attribute tree spec chooses which variants gain a field. In the stage's
+`tree` package, describe that shape using upstream node types:
 
 ```go
-func Spec() *gosetta.AttrSpec {
-	bindings := symbols.Spec()
-
-	f := gosetta.NewAttrPassFactory[symbols.Key](syntax.Spec(), "DefKey")
-	return f.Pass(
-		f.For[syntax.LetStmt]().FromDeclaration(bindings),
-		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
-	)
+func Spec() *gosetta.AttrTreeSpec[types.Type] {
+    f := gosetta.NewAttrTreeFactory[types.Type]()
+    return f.From(resolvedtree.Spec(), "DeclaredType",
+        f.On[resolvedmodel.LetStmt](),
+    )
 }
 ```
 
-The table producer spec identifies the definition table. A declaration lookup finds
-the binding assigned at that AST occurrence. A reference lookup also receives
-the name and applies the [Definition Pass's scope and visibility rules](definitions.md).
-
-## Compute and index attributes
+Generate that spec before compiling the pass and its helpers. The pass spec
+supplies a rule for every declared variant:
 
 ```go
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType")
-	return f.Pass(
-		f.For[resolved.LetStmt]().ComputeResult(inferDeclaredType).IndexBy(resolved.LetStmt.UseDefKey),
-	)
+    f := gosetta.NewAttrPassFactory(declaredtree.Spec(), resolved.Spec())
+    return f.Pass(
+        f.Indices(),
+        f.Rules(
+            f.For[resolvedmodel.LetStmt]().
+                Compute(declaredmodel.InferDeclaredType).
+                IndexBy(resolvedmodel.LetStmt.UseDefKey),
+        ),
+    )
 }
 ```
 
-`Compute` takes a helper returning the attribute value directly. `ComputeResult` takes a helper returning `lean.Result` with `build.Diagnostics`. Both helpers receive the rebuilt output variant. Its children already have their attributes and its own new attribute has the zero value until the helper returns.
+`Use` supplies a constant. `FromDeclaration` and `FromReference` query a
+definition table using the [scope and visibility rules](definitions.md).
+A `Compute` helper receives the rebuilt output variant
+with its children's attributes already populated. The current node's new
+field starts at its zero value. Return a `lean.Result` with the attribute
+value or the compiler's diagnostics. A helper can read a child's field
+directly or use a function that handles the child variants.
 
-Call `IndexBy` on a rule to store its value under a key read from the source variant. The index receives the entry after the rule succeeds. An indexed pass returns the annotated program and an index for downstream passes. `FromIndex(selector)` reads the index supplied by the attribute pass’s upstream spec through a generated key accessor.
+`IndexBy` stores a successful result under a key read from the input node.
+A downstream pass declares that dependency with `f.IndexFrom(producer)`
+in its `f.Indices(...)` block and passes the handle after the helper in
+`Compute(helper, index)`. The helper receives the concrete index after
+the node. With multiple indices, their order on the rule is the parameter
+order.
 
-Use `Use` for constant attribute values and `FromChild` to copy a child attribute. Resolve keys needed by a helper in an upstream pass.
+Use a [validation pass](validation.md) to check the tree after the required
+attributes are available.
 
-Children are visited left to right before the current node's attribute is
-computed. A helper can return a value or a `lean.Result` with `build.Diagnostics`. The pass returns the first failure.
-
-Use a [Validation Pass](validation.md) to check rules against the annotated
-tree once the required attributes are available.
-
-## eDSL reference
-
-| eDSL | Purpose |
-| --- | --- |
-| `NewAttrPassFactory[A](upstream, field)`, `Pass(rules...)` | Declare the new field and build its pass. |
-| `For[Variant]()` | Bind a rule factory to a concrete upstream variant. |
-| `Use(value)`, `Compute(helper)`, `ComputeResult(helper)` | Use a constant, an infallible computation, or a fallible computation. |
-| `FromChild(selector)` | Copy the child’s resolved attribute. |
-| `FromDeclaration(table)`, `FromReference(table, selector)` | Resolve the declaration or selected reference. |
-| `rule.IndexBy(selector)` | Index the rule’s successfully computed value. |
-| `FromIndex(selector)` | Refer to an upstream index and read an attribute by the selected key. |
-
-The pass evaluates rules bottom-up, visiting children left to right.
+See [MiniCalc](minicalc.md) for a consumer using the declared-type index
+and [Generation](generation.md) for the clean-checkout build order.

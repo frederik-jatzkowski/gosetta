@@ -13,6 +13,7 @@ Selected generated models and laws can be checked in Lean with go-lean.
 With [Go 1.27.1 or later](docs/quickstart.md), try the reference program:
 
 ```console
+task gosetta:generate
 go run ./examples/minicalc/cmd/minicalc ./examples/minicalc/testdata/reference.mc
 60
 ```

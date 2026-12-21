@@ -4,6 +4,7 @@ package gosetta
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -37,11 +38,11 @@ func TestFactoriesTakeRulesInArgumentOrder(t *testing.T) {
 }
 
 func TestAttributeIndexBelongsToItsRule(t *testing.T) {
-	f := NewAttrPassFactory[string](nil, "Extra")
+	f := NewAttrPassFactory[string](nil, nil)
 	variant := f.For[ruleFixture]()
 	plain := variant.Use("plain")
 	indexed := plain.IndexBy(ruleFixture.UseName)
-	pass := f.Pass(plain, indexed)
+	pass := f.Pass(f.Indices(), f.Rules(plain, indexed))
 	if len(pass.rules) != 2 || pass.rules[0].indexed || !pass.rules[1].indexed {
 		t.Fatal(pass.rules)
 	}
@@ -70,5 +71,64 @@ func TestLowerSequenceExplicitItem(t *testing.T) {
 	pass := f.Pass(func(ruleFixture) struct{} { return struct{}{} }, f.For[ruleFixture]().Sequence[string]())
 	if len(pass.rules) != 1 || len(pass.rules[0].expr.args) != 0 || pass.rules[0].expr.result != reflect.TypeFor[lean.List[string]]() {
 		t.Fatal(pass.rules)
+	}
+}
+
+type firstAttrIndex struct{}
+type secondAttrIndex struct{}
+
+type attrIndexFixture struct {
+	stage string
+	name  string
+}
+
+func (index attrIndexFixture) producerKey() string { return index.stage }
+func (index attrIndexFixture) indexInfo() (attrIndex, reflect.Type, string, error) {
+	return attrIndex{key: reflect.TypeFor[string]()}, reflect.TypeFor[string](), index.name, nil
+}
+
+func computeWithTwoIndices(node ruleFixture, _ secondAttrIndex, _ firstAttrIndex) lean.Result[string, lean.List[string]] {
+	return lean.Ok[string, lean.List[string]](node.Name)
+}
+
+func TestAttributeComputeIndexArguments(t *testing.T) {
+	f := NewAttrPassFactory[string](nil, nil)
+	first := f.IndexFrom(attrIndexFixture{"first", "firstAttrIndex"})
+	second := f.IndexFrom(attrIndexFixture{"second", "secondAttrIndex"})
+	variant := f.For[ruleFixture]()
+	pass := f.Pass(f.Indices(first, second), f.Rules(variant.Compute(computeWithTwoIndices, second, first)))
+	if err := pass.validateIndices(); err != nil {
+		t.Fatal(err)
+	}
+	pkg := reflect.TypeFor[ruleFixture]().PkgPath()
+	ctx := stageContext{
+		StageLocation: stageLocation{ImportPath: pkg},
+		Dependencies: map[string]stageLocation{
+			"first":  {ImportPath: pkg},
+			"second": {ImportPath: pkg},
+		},
+	}
+	ctx.Compiler.Diagnostics = reflect.TypeFor[lean.List[string]]()
+	renderer := &attrRender{ctx: ctx, imports: map[string]string{}, inputs: map[string]string{}}
+	for _, ref := range pass.indices {
+		if _, _, _, err := renderer.attributeIndexInput(ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+	node := attrVariant{name: "ruleFixture"}
+	expr, _, _, err := renderer.ruleExpression(pass, node, pass.rules[0], nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(expr, ",entered.Input1,entered.Input0)") {
+		t.Fatalf("unexpected index argument order in %s", expr)
+	}
+	reversed := variant.Compute(computeWithTwoIndices, first, second).attribute()
+	if _, _, _, err := renderer.ruleExpression(pass, node, &reversed, nil); err == nil || !strings.Contains(err.Error(), "index argument 1") {
+		t.Fatalf("expected incompatible index argument, got %v", err)
+	}
+	pass.indices = f.Indices(first)
+	if err := pass.validateIndices(); err == nil || !strings.Contains(err.Error(), "undeclared index") {
+		t.Fatalf("expected undeclared index, got %v", err)
 	}
 }

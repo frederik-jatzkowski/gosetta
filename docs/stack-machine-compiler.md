@@ -5,6 +5,7 @@ to gosetta's generated passes and typed stack instructions.
 Run the sample expression from the module root.
 
 ```console
+task gosetta:generate
 go run ./examples/stack_machine_compiler/cmd/stack-machine-compiler "and eq add 255 1 0 not false"
 Bool: true
 ```
@@ -116,18 +117,18 @@ The integer rule checks the literal's range. Operator helpers read the types fro
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.NewAttrPassFactory[types.Type](syntax.Spec(), "InferredType")
-	return f.Pass(
-		f.For[syntax.IntLit]().ComputeResult(typedmodel.InferIntLit),
+	f := gosetta.NewAttrPassFactory(typedtree.Spec(), syntax.Spec())
+	return f.Pass(f.Indices(), f.Rules(
+		f.For[syntax.IntLit]().Compute(typedmodel.InferIntLit),
 		f.For[syntax.TrueLit]().Use(types.Bool),
 		f.For[syntax.FalseLit]().Use(types.Bool),
-		f.For[syntax.AddExpr]().ComputeResult(typedmodel.InferAddExpr),
-		f.For[syntax.SubExpr]().ComputeResult(typedmodel.InferSubExpr),
-		f.For[syntax.EqExpr]().ComputeResult(typedmodel.InferEqExpr),
-		f.For[syntax.LtExpr]().ComputeResult(typedmodel.InferLtExpr),
-		f.For[syntax.AndExpr]().ComputeResult(typedmodel.InferAndExpr),
-		f.For[syntax.NotExpr]().ComputeResult(typedmodel.InferNotExpr),
-	)
+		f.For[syntax.AddExpr]().Compute(typedmodel.InferAddExpr),
+		f.For[syntax.SubExpr]().Compute(typedmodel.InferSubExpr),
+		f.For[syntax.EqExpr]().Compute(typedmodel.InferEqExpr),
+		f.For[syntax.LtExpr]().Compute(typedmodel.InferLtExpr),
+		f.For[syntax.AndExpr]().Compute(typedmodel.InferAndExpr),
+		f.For[syntax.NotExpr]().Compute(typedmodel.InferNotExpr),
+	))
 }
 
 ~~~

@@ -204,7 +204,7 @@ func resultFrom(typ, payload, diagnostics reflect.Type) bool {
 	return err == diagnostics && (payload == nil || unwrap(value) == payload)
 }
 
-func (r *attrRender) declarations(out *strings.Builder, p *AttrSpec, rules map[string]*attrRule) error {
+func (r *attrRender) declarations(out *strings.Builder, attribute string, typ reflect.Type, rules map[string]*attrRule) error {
 	for _, s := range r.sorts {
 		if !s.enum {
 			continue
@@ -225,11 +225,11 @@ func (r *attrRender) declarations(out *strings.Builder, p *AttrSpec, rules map[s
 			fields := append([]attrField(nil), v.fields...)
 			if rules[v.name] != nil {
 				for _, f := range fields {
-					if f.name == p.attribute || f.name == "Use"+p.attribute || "Use"+f.name == p.attribute {
-						return fmt.Errorf("variant %s: attribute field collision %s", v.name, p.attribute)
+					if f.name == attribute || f.name == "Use"+attribute || "Use"+f.name == attribute {
+						return fmt.Errorf("variant %s: attribute field collision %s", v.name, attribute)
 					}
 				}
-				fields = append(fields, attrField{name: p.attribute, typ: r.typeName(p.typ)})
+				fields = append(fields, attrField{name: attribute, typ: r.typeName(typ)})
 			}
 			fmt.Fprintf(out, "\ntype %s struct {\n", v.name)
 			for _, f := range fields {
@@ -242,39 +242,6 @@ func (r *attrRender) declarations(out *strings.Builder, p *AttrSpec, rules map[s
 		}
 	}
 	return nil
-}
-
-func (r *attrRender) child(out *strings.Builder, p *AttrSpec, rules map[string]*attrRule, v attrVariant, node reflect.Type, selector any, id int) (string, error) {
-	field, _, err := attrSelector(node, selector)
-	if err != nil {
-		return "", err
-	}
-	for _, f := range v.fields {
-		if f.name != field || f.sort == "" || f.list {
-			continue
-		}
-		for _, s := range r.sorts {
-			if s.name != f.sort {
-				continue
-			}
-			name := fmt.Sprintf("read%s%d", v.name, id)
-			for _, child := range s.variants {
-				if rules[child.name] == nil {
-					return "", fmt.Errorf("%s.%s: missing attribute on %s", v.name, field, child.name)
-				}
-			}
-			if !s.enum {
-				return "child" + field + ".Node." + p.attribute, nil
-			}
-			fmt.Fprintf(out, "\nfunc %s(child %s) %s { switch value:=child.Case().(type) {\n", name, s.name, r.typeName(p.typ))
-			for _, child := range s.variants {
-				fmt.Fprintf(out, "case %s: return value.%s\n", child.name, p.attribute)
-			}
-			fmt.Fprintf(out, "};return %s }\n", r.zero(p.typ))
-			return name + "(child" + field + ".Node)", nil
-		}
-	}
-	return "", fmt.Errorf("%s.%s is not a child", v.name, field)
 }
 
 func (p *AttrSpec) render(ctx stageContext) ([]SourceFile, error) {
@@ -292,9 +259,25 @@ func (p *AttrSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFil
 	if err != nil {
 		return nil, err
 	}
-	nodes := []reflect.Type{}
+	targets, err := p.tree.targetRules()
+	if err != nil {
+		return nil, err
+	}
+	if !sameAttrUpstream(p.tree.input, p.upstream) {
+		return nil, fmt.Errorf("attribute tree input does not match executable upstream")
+	}
+	if len(targets) != len(rules) {
+		return nil, fmt.Errorf("attribute targets must have exactly one rule each")
+	}
+	var nodes []reflect.Type
 	for _, rule := range p.rules {
+		if target := targets[rule.node.Name()]; target == nil || target.node != rule.node {
+			return nil, fmt.Errorf("attribute rule for %s has no matching target", rule.node)
+		}
 		nodes = append(nodes, rule.node)
+	}
+	if err := p.validateIndices(); err != nil {
+		return nil, err
 	}
 	r, err := prepareTreePass(ctx, p.upstream, nodes, model != nil)
 	if err != nil {

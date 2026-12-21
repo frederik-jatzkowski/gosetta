@@ -1,8 +1,8 @@
 # Generate passes and pipelines
 
-Run `task gosetta:generate` from the checkout to generate both example compilers in prerequisite order. The task runs each generator separately so dependent specs can import the generated Go types they use.
+Run `task gosetta:generate` from a clean checkout to generate both example compilers and their fixtures. Use `task test` for the Go tests or `task verify` for the Lean build. Both tasks generate their prerequisites.
 
-A generator is a named Go file under `tools/gosettagen`:
+A generator is a named Go file under `tools/gosettagen`. For example, `typed.go` runs the full attribute pass:
 
 ```go
 //go:build ignore
@@ -22,10 +22,11 @@ func main() {
 ```
 
 ```sh
+go run -tags gosetta,gosettagen ./tools/gosettagen/typed_tree.go
 go run -tags gosetta,gosettagen ./tools/gosettagen/typed.go
 ```
 
-`Generate` resolves the spec's package from its defining source file and writes that package's Go and Lean artifacts. A generator checks its prerequisites without regenerating them. Generated runtime drivers use the `!gosettagen` build constraint so an outdated driver does not prevent rebuilding its spec. Generated model types used by rule helpers must be available when Go compiles the helper package. Keep those types in version control.
+`Generate` resolves the spec's package from its defining source file and writes that package's Go and Lean artifacts. A generator checks its prerequisites without regenerating them. Generated runtime drivers use the `!gosettagen` build constraint so an outdated driver does not prevent rebuilding its spec. Run these commands from the example compiler directory after generating the stage’s prerequisites. The tree generator calls `typedtree.Spec().Generate()` first. It writes the output nodes and enums to `typed/model` so Go can compile helpers before running the full pass generator. The full generator writes the pass and any published index. Track the handwritten specs, helpers, and proofs. Generate the Go and Lean artifacts locally.
 
 ## Compose a compiler
 
