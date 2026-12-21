@@ -7,20 +7,86 @@ import (
 )
 
 type lowerer struct {
-	program  Program
-	next     label
-	bindings map[symbolsmodel.Key]slot
+	program     Program
+	next        label
+	bindings    map[symbolsmodel.Key]slot
+	config      selection
+	constants   map[uint8]slot
+	readOnly    map[slot]bool
+	accumulator instruction
+}
+
+type Level uint8
+
+const (
+	O0 Level = iota
+	O1
+	O2
+)
+
+type selection struct {
+	fold          bool
+	direct        bool
+	immediateLeft bool
 }
 
 // Lower selects SAP-1 instructions and leaves code and data addresses symbolic.
 func Lower(input typedir.Program) Program {
-	l := lowerer{bindings: make(map[symbolsmodel.Key]slot)}
+	return LowerAtLevel(input, O0)
+}
+
+func LowerAtLevel(input typedir.Program, level Level) Program {
+	if level == O0 {
+		return selectProgram(input, selection{}).program
+	}
+	local := selectProgram(input, selection{fold: true})
+	layout(&local.program, true)
+	compactData(&local.program, nil)
+	best := local.program
+	if level == O2 {
+		for _, immediateLeft := range []bool{false, true} {
+			for _, followFallthrough := range []bool{false, true} {
+				candidate := selectProgram(input, selection{fold: true, direct: true, immediateLeft: immediateLeft})
+				layout(&candidate.program, false)
+				optimizeStorage(&candidate.program, candidate.readOnly)
+				layout(&candidate.program, followFallthrough)
+				code, data := candidate.program.Size()
+				bestCode, bestData := best.Size()
+				if code+data < bestCode+bestData || code+data == bestCode+bestData && code < bestCode {
+					best = candidate.program
+				}
+			}
+		}
+	}
+	return best
+}
+
+func selectProgram(input typedir.Program, config selection) *lowerer {
+	l := &lowerer{
+		bindings:  make(map[symbolsmodel.Key]slot),
+		config:    config,
+		constants: make(map[uint8]slot),
+		readOnly:  make(map[slot]bool),
+	}
 	l.begin(l.newLabel())
-	l.statements(input.Statements)
+	entryInitializers := config.direct
+	lean.FoldListUntil(input.Statements, l, func(stmt typedir.Stmt, state *lowerer) lean.FoldControl[*lowerer] {
+		if entryInitializers {
+			if declaration, ok := stmt.Case().(typedir.Let); ok {
+				if value, ok := literalByte(foldExpression(declaration.Value)); ok {
+					state.bindings[declaration.DefKey] = state.allocate(value)
+					return lean.FoldControl[*lowerer]{State: state}
+				}
+			}
+			entryInitializers = false
+		}
+		state.statement(stmt)
+		return lean.FoldControl[*lowerer]{State: state, Stop: !state.open()}
+	})
 	if l.open() {
 		l.end(terminator{op: halt})
 	}
-	return l.program
+	return l
 }
 
 func (l *lowerer) newLabel() label {
@@ -31,6 +97,7 @@ func (l *lowerer) newLabel() label {
 
 func (l *lowerer) begin(at label) {
 	l.program.blocks = append(l.program.blocks, block{label: at})
+	l.accumulator = instruction{}
 }
 
 func (l *lowerer) current() *block {
@@ -44,6 +111,19 @@ func (l *lowerer) end(end terminator) { l.current().end = end }
 func (l *lowerer) goTo(target label) { l.end(terminator{op: jump, taken: target}) }
 
 func (l *lowerer) emit(inst instruction) {
+	if l.config.direct {
+		switch inst.op {
+		case loadImmediate, loadMemory:
+			if l.accumulator == inst {
+				return
+			}
+			l.accumulator = inst
+		case store:
+			l.accumulator = instruction{op: loadMemory, data: inst.data}
+		case add, sub:
+			l.accumulator = instruction{}
+		}
+	}
 	current := l.current()
 	current.code = append(current.code, inst)
 }
@@ -52,6 +132,26 @@ func (l *lowerer) allocate(value uint8) slot {
 	next := slot(len(l.program.data))
 	l.program.data = append(l.program.data, value)
 	return next
+}
+
+func (l *lowerer) constant(value uint8) slot {
+	if !l.config.fold {
+		return l.allocate(value)
+	}
+	if addr, ok := l.constants[value]; ok {
+		return addr
+	}
+	addr := l.allocate(value)
+	l.constants[value] = addr
+	l.readOnly[addr] = true
+	return addr
+}
+
+func (l *lowerer) expression(expr typedir.Expr) typedir.Expr {
+	if l.config.fold {
+		return foldExpression(expr)
+	}
+	return expr
 }
 
 func (l *lowerer) statements(input lean.List[typedir.Stmt]) {
@@ -64,15 +164,15 @@ func (l *lowerer) statements(input lean.List[typedir.Stmt]) {
 func (l *lowerer) statement(stmt typedir.Stmt) {
 	switch node := stmt.Case().(type) {
 	case typedir.Let:
-		l.value(node.Value)
+		l.value(l.expression(node.Value))
 		addr := l.allocate(0)
 		l.bindings[node.DefKey] = addr
 		l.emit(instruction{op: store, data: addr})
 	case typedir.Assign:
-		l.value(node.Value)
+		l.value(l.expression(node.Value))
 		l.emit(instruction{op: store, data: l.bindings[node.DefKey]})
 	case typedir.Print:
-		l.value(node.Value)
+		l.value(l.expression(node.Value))
 		l.emit(instruction{op: output})
 	case typedir.If:
 		l.ifThenElse(node)
@@ -85,7 +185,7 @@ func (l *lowerer) statement(stmt typedir.Stmt) {
 
 func (l *lowerer) ifThenElse(node typedir.If) {
 	yes, no, join := l.newLabel(), l.newLabel(), l.newLabel()
-	l.condition(node.Condition, yes, no)
+	l.condition(l.expression(node.Condition), yes, no)
 	l.begin(yes)
 	l.statements(node.Then)
 	thenContinues := l.open()
@@ -107,7 +207,7 @@ func (l *lowerer) while(node typedir.While) {
 	check, body, done := l.newLabel(), l.newLabel(), l.newLabel()
 	l.goTo(check)
 	l.begin(check)
-	l.condition(node.Condition, body, done)
+	l.condition(l.expression(node.Condition), body, done)
 	l.begin(body)
 	l.statements(node.Body)
 	if l.open() {
@@ -142,11 +242,14 @@ func (l *lowerer) literal(value uint8) {
 		l.emit(instruction{op: loadImmediate, immediate: value})
 		return
 	}
-	l.emit(instruction{op: loadMemory, data: l.allocate(value)})
+	l.emit(instruction{op: loadMemory, data: l.constant(value)})
 }
 
-// binary preserves the left value while evaluating the right into A.
 func (l *lowerer) binary(op opcode, left, right typedir.Expr) {
+	if l.config.direct && l.selectBinary(op, left, right) {
+		return
+	}
+	// Preserve the left value while evaluating the right into A.
 	l.value(left)
 	lhs := l.allocate(0)
 	l.emit(instruction{op: store, data: lhs})
@@ -155,6 +258,48 @@ func (l *lowerer) binary(op opcode, left, right typedir.Expr) {
 	l.emit(instruction{op: store, data: rhs})
 	l.emit(instruction{op: loadMemory, data: lhs})
 	l.emit(instruction{op: op, data: rhs})
+}
+
+func (l *lowerer) ramOperand(expr typedir.Expr) (slot, bool) {
+	if ref, ok := expr.Case().(typedir.Reference); ok {
+		return l.bindings[ref.DefKey], true
+	}
+	if value, ok := literalByte(expr); ok {
+		return l.constant(value), true
+	}
+	return 0, false
+}
+
+func (l *lowerer) selectBinary(op opcode, left, right typedir.Expr) bool {
+	_, leftRef := left.Case().(typedir.Reference)
+	_, rightRef := right.Case().(typedir.Reference)
+	leftValue, leftLiteral := literalByte(left)
+	rightValue, rightLiteral := literalByte(right)
+	if op == add {
+		switch {
+		case leftRef && rightLiteral && rightValue <= 15 && l.config.immediateLeft,
+			leftLiteral && leftValue <= 15 && rightRef && !l.config.immediateLeft,
+			leftRef && !rightRef && !rightLiteral,
+			leftLiteral && !rightRef && !rightLiteral && !l.config.immediateLeft:
+			left, right = right, left
+		}
+	}
+	if rhs, ok := l.ramOperand(right); ok {
+		l.value(left)
+		l.emit(instruction{op: op, data: rhs})
+		return true
+	}
+	// Expressions have no side effects. Evaluate a computed right operand
+	// first when loading the left afterward needs no spill.
+	if !leftRef && !leftLiteral {
+		return false
+	}
+	l.value(right)
+	rhs := l.allocate(0)
+	l.emit(instruction{op: store, data: rhs})
+	l.value(left)
+	l.emit(instruction{op: op, data: rhs})
+	return true
 }
 
 func (l *lowerer) booleanValue(expr typedir.Expr) {
@@ -170,6 +315,16 @@ func (l *lowerer) booleanValue(expr typedir.Expr) {
 }
 
 func (l *lowerer) condition(expr typedir.Expr, yes, no label) {
+	if l.config.fold {
+		if value, ok := expr.Case().(typedir.Boolean); ok {
+			if value.Value {
+				l.goTo(yes)
+			} else {
+				l.goTo(no)
+			}
+			return
+		}
+	}
 	switch node := expr.Case().(type) {
 	case typedir.And:
 		right := l.newLabel()
@@ -188,7 +343,7 @@ func (l *lowerer) condition(expr typedir.Expr, yes, no label) {
 		l.unsignedLess(node.Left, node.Right, yes, no)
 	default:
 		l.value(expr)
-		l.emit(instruction{op: sub, data: l.allocate(0)})
+		l.emit(instruction{op: sub, data: l.constant(0)})
 		l.end(terminator{op: jumpZero, taken: no, otherwise: yes})
 	}
 }

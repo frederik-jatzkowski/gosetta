@@ -1,24 +1,28 @@
 # SAP-1 compiler example specification
 
-## Compiler milestones
+## Running the compiler
 
 Run the prototype from the module root.
 
 ```console
 task gosetta:generate
-go run ./examples/sap1_compiler/cmd/sap1-compiler ./examples/sap1_compiler/testdata/reference.sap
+go run ./examples/sap1_compiler/cmd/sap1-compiler -O2 ./examples/sap1_compiler/testdata/reference.sap
 ```
 
-The prototype emits symbolic SAP-1 assembly with code labels and a
-data section for every valid source program, including programs that exceed
-16 bytes. Memory operands and jump targets can refer to symbols before
-physical addresses are assigned.
+The compiler emits symbolic assembly on stdout for every valid source
+program, including programs that exceed the 16-byte RAM budget. An explicit
+optimization flag reports the final instruction, data, and total byte
+counts on stderr, along with whether the total fits. The default invocation
+uses the `-O0` baseline and emits only the listing on success.
 
-A later hardware fit check validates that an assembled program can be loaded
-into the target's shared RAM. Subsequent optimizations reduce instruction
-count so more complex programs can fit. The first compiler's output provides
-the baseline for measuring those reductions. The example below emits 37
-instructions and 9 data bytes.
+| Level | Passes | Reference instructions | Reference data | Total |
+| --- | --- | ---: | ---: | ---: |
+| `-O0` | Baseline symbolic lowering with dedicated slots | 37 | 9 | 46 |
+| `-O1` | Constant folding, Boolean simplification, unreachable-block removal, constant pooling, and fallthrough | 29 | 8 | 37 |
+| `-O2` | Direct RAM operands, accumulator reuse, entry initialization, dead-store removal, and live-range-based slot reuse | 11 | 3 | 14 |
+
+`-O2` compares candidate layouts and literal choices using the combined
+instruction and data size. `-O3` is undefined.
 
 ## Source language
 
