@@ -18,7 +18,7 @@ func (TestSecondToken) Kind() int { return 2 }
 func (TestThirdToken) Kind() int  { return 3 }
 
 func TestPrecedenceGroupsTokens(t *testing.T) {
-	f := NewSyntaxFactory(nil)
+	f := Syntax().SyntaxFactory(nil)
 	expr := f.NonTerminal("Expr")
 	productions := f.Productions(
 		f.Production(expr, "First", f.Term[TestFirstToken]()),
@@ -50,7 +50,7 @@ func TestPrecedenceGroupsTokens(t *testing.T) {
 }
 
 func TestSyntaxRejectsMultiplePrecedenceBlocks(t *testing.T) {
-	f := NewSyntaxFactory(nil)
+	f := Syntax().SyntaxFactory(nil)
 	spec := f.Spec(f.NonTerminal("Expr"), f.Productions(), f.Precedence(), f.Precedence())
 	if _, err := spec.compileGrammar(); err == nil || !strings.Contains(err.Error(), "at most one precedence block") {
 		t.Fatalf("multiple precedence block error = %v", err)

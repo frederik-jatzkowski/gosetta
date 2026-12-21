@@ -26,7 +26,7 @@ func TestAnalysisSpecRequiresSelectedGraphAndModeledEntries(t *testing.T) {
 			graph: {Package: "defgraph", ImportPath: prefix + graph},
 		},
 	}
-	f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec())
+	f := gosetta.Graphs().AnalysisFactory(defgraph.Spec())
 	for _, test := range []struct {
 		spec *gosetta.GraphAnalysisSpec
 		err  string

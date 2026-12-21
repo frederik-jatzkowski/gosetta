@@ -11,7 +11,7 @@ import (
 )
 
 func Spec() *gosetta.OptionalPipelineSpec[build.Settings, build.Diagnostic] {
-	return gosetta.NewOptionalPipelineFactory(build.Types()).Optional(
+	return gosetta.Pipelines().OptionalFactory(build.Types()).Optional(
 		first.Spec(), build.Settings.ShouldEliminateDeadCode, listanalysis.Spec(), annotated.Spec(),
 	)
 }

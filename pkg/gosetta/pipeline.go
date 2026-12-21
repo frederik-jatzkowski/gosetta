@@ -13,8 +13,8 @@ type pipelineFactory[S, D any] struct{ compiler compilerBinding }
 type analysisPipelineFactory[S, D any] struct{ compiler compilerBinding }
 type optionalPipelineFactory[S, D any] struct{ compiler compilerBinding }
 
-// NewOptionalPipelineFactory constructs independently generated conditional pipelines.
-func NewOptionalPipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) optionalPipelineFactory[S, D] {
+// OptionalFactory constructs independently generated conditional pipelines.
+func (PipelineFactories) OptionalFactory[S, D, L any](compiler CompilerTypes[S, D, L]) optionalPipelineFactory[S, D] {
 	return optionalPipelineFactory[S, D]{compiler: compiler}
 }
 
@@ -52,13 +52,13 @@ func (p *OptionalPipelineSpec[S, D]) generate(ctx stageContext, model *leanPassM
 	return buildPipeline(p, model)
 }
 
-// NewPipelineFactory constructs pipelines sharing the compiler's settings type.
-func NewPipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) pipelineFactory[S, D] {
+// PipelineFactory constructs pipelines sharing the compiler's settings type.
+func (PipelineFactories) PipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) pipelineFactory[S, D] {
 	return pipelineFactory[S, D]{compiler: compiler}
 }
 
-// NewAnalysisPipelineFactory constructs independently generated analysis pipelines.
-func NewAnalysisPipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) analysisPipelineFactory[S, D] {
+// AnalysisFactory constructs independently generated analysis pipelines.
+func (PipelineFactories) AnalysisFactory[S, D, L any](compiler CompilerTypes[S, D, L]) analysisPipelineFactory[S, D] {
 	return analysisPipelineFactory[S, D]{compiler: compiler}
 }
 

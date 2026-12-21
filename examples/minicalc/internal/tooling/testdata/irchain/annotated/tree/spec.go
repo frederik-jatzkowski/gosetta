@@ -9,7 +9,7 @@ import (
 )
 
 func Spec() *gosetta.AttrTreeSpec[bindingsmodel.Key] {
-	f := gosetta.NewAttrTreeFactory[bindingsmodel.Key]()
+	f := gosetta.Attributes().TreeFactory[bindingsmodel.Key]()
 	return f.From(first.Spec(), "Key",
 		f.On[first.Declare](),
 		f.On[first.Reference](),

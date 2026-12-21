@@ -12,7 +12,7 @@ import (
 
 // Spec maps MiniCalc's structured IR into stack instructions.
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[loweredmodel.Context](optir.Spec(), ir.Spec())
+	f := gosetta.IR().LoweringFactory[loweredmodel.Context](optir.Spec(), ir.Spec())
 	program := f.For[optir.Program]()
 	noop := f.For[optir.Noop]()
 	binding := f.For[optir.Let]()

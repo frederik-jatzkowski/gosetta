@@ -13,7 +13,7 @@ import (
 
 // Spec emits binary operands right before left for the VM's pop order.
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[loweredmodel.Context](typed.Spec(), ir.Spec())
+	f := gosetta.IR().LoweringFactory[loweredmodel.Context](typed.Spec(), ir.Spec())
 	programNode := f.For[typedmodel.ProgramNode]()
 	intLit := f.For[typedmodel.IntLit]()
 	trueLit := f.For[typedmodel.TrueLit]()

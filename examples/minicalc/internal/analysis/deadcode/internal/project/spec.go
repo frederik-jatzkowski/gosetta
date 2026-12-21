@@ -11,7 +11,7 @@ import (
 
 // Spec projects a resolved MiniCalc tree into a binding dependency graph.
 func Spec() *gosetta.GraphProjectionSpec {
-	f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec())
+	f := gosetta.Graphs().ProjectionFactory(optir.Spec(), defgraph.Spec())
 	return f.Pass(
 		f.VerticesFrom("Binding", projectmodel.Bindings),
 		f.EdgesFrom("Reads", projectmodel.InitializerReads),

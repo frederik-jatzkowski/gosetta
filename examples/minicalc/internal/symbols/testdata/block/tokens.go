@@ -9,7 +9,7 @@ import (
 
 // Spec describes the MiniCalc lexer.
 func Spec() *gosetta.TokenSpec {
-	f := gosetta.NewTokenFactory(build.Types())
+	f := gosetta.Syntax().TokenFactory(build.Types())
 	return f.Spec(
 		f.Symbol("Let", "let"),
 		f.Pattern("TypeInt", "int", f.String("Name")),

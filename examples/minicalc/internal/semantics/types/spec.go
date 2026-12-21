@@ -10,6 +10,6 @@ import (
 )
 
 func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
-	f := gosetta.NewPipelineFactory(build.Types())
+	f := gosetta.Pipelines().PipelineFactory(build.Types())
 	return f.Pipeline(declared.Spec(), inferred.Spec())
 }

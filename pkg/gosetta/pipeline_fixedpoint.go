@@ -9,8 +9,8 @@ import (
 
 type fixedPointPipelineFactory[S, D any] struct{ compiler compilerBinding }
 
-// NewFixedPointPipelineFactory constructs independently generated iterative pipelines.
-func NewFixedPointPipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) fixedPointPipelineFactory[S, D] {
+// FixedPointFactory constructs independently generated iterative pipelines.
+func (PipelineFactories) FixedPointFactory[S, D, L any](compiler CompilerTypes[S, D, L]) fixedPointPipelineFactory[S, D] {
 	return fixedPointPipelineFactory[S, D]{compiler: compiler}
 }
 

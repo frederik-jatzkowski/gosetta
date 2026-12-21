@@ -9,5 +9,5 @@ import (
 )
 
 func Spec() *gosetta.ParserSpec {
-	return gosetta.NewSyntaxFactory(build.Types()).Parser(syntax.Spec())
+	return gosetta.Syntax().SyntaxFactory(build.Types()).Parser(syntax.Spec())
 }

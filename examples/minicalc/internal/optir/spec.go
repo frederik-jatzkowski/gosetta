@@ -10,7 +10,7 @@ import (
 
 // Spec defines the structured IR on which MiniCalc runs optimizations.
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory(build.Types())
+	f := gosetta.IR().Factory(build.Types())
 	program, stmt, expr := f.Sort("Program"), f.Sort("Stmt"), f.Sort("Expr")
 	return f.Spec(program,
 		f.Record(program, f.ListField("Statements", stmt), f.SortField("Final", expr)),

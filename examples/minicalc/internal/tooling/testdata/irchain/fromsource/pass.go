@@ -11,7 +11,7 @@ import (
 )
 
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[fromsourcemodel.Context](syntax.Spec(), first.Spec())
+	f := gosetta.IR().LoweringFactory[fromsourcemodel.Context](syntax.Spec(), first.Spec())
 	programNode := f.For[syntax.ProgramNode]()
 	emptyStatements := f.For[syntax.EmptyStatements]()
 	moreStatements := f.For[syntax.MoreStatements]()

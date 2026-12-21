@@ -13,7 +13,7 @@ import (
 
 func Spec() *gosetta.AttrSpec {
 	table := bindings.Spec()
-	f := gosetta.NewAttrPassFactory(annotatedtree.Spec(), first.Spec())
+	f := gosetta.Attributes().PassFactory(annotatedtree.Spec(), first.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[first.Declare]().FromDeclaration(table),
 		f.For[first.Reference]().FromReference(table, first.Reference.UseName),

@@ -15,7 +15,7 @@ type ruleFixture struct{ Name string }
 func (node ruleFixture) UseName() string { return node.Name }
 
 func TestFactoriesTakeRulesInArgumentOrder(t *testing.T) {
-	tokens := NewTokenFactory(nil)
+	tokens := Syntax().TokenFactory(nil)
 	first := tokens.Pattern("First", "a")
 	second := tokens.Pattern("Second", "b", tokens.String("Value"))
 	spec := tokens.Spec(second, first)
@@ -23,10 +23,10 @@ func TestFactoriesTakeRulesInArgumentOrder(t *testing.T) {
 		t.Fatal(spec.rules)
 	}
 
-	syntax := NewSyntaxFactory(nil)
+	syntax := Syntax().SyntaxFactory(nil)
 	root := syntax.NonTerminal("Root")
 	ast := syntax.Spec(root, syntax.Productions(syntax.Production(root, "Empty")))
-	definitions := NewDefPassFactory(ast)
+	definitions := Passes().DefinitionFactory(ast)
 	declaration := definitions.Declare(ruleFixture.UseName, definitions.VisibleAfter[ruleFixture]())
 	pass := definitions.Pass(definitions.Declarations(declaration), definitions.Scopes(definitions.IndependentScope[ruleFixture]()))
 	if len(pass.rules) != 1 || !pass.scopes[reflect.TypeFor[ruleFixture]()] {
@@ -38,7 +38,7 @@ func TestFactoriesTakeRulesInArgumentOrder(t *testing.T) {
 }
 
 func TestAttributeIndexBelongsToItsRule(t *testing.T) {
-	f := NewAttrPassFactory[string](nil, nil)
+	f := Attributes().PassFactory[string](nil, nil)
 	variant := f.For[ruleFixture]()
 	plain := variant.Use("plain")
 	indexed := plain.IndexBy(ruleFixture.UseName)
@@ -57,7 +57,7 @@ func secondRuleCheck(ruleFixture) lean.Result[bool, lean.List[string]] {
 }
 
 func TestValidationKeepsCheckOrder(t *testing.T) {
-	f := NewValidationPassFactory(nil)
+	f := Passes().ValidationFactory(nil)
 	pass := f.Pass(f.Check(firstRuleCheck), f.Check(secondRuleCheck))
 	if len(pass.checks) != 2 ||
 		reflect.ValueOf(pass.checks[0].helper).Pointer() != reflect.ValueOf(firstRuleCheck).Pointer() ||
@@ -67,7 +67,7 @@ func TestValidationKeepsCheckOrder(t *testing.T) {
 }
 
 func TestLowerSequenceExplicitItem(t *testing.T) {
-	f := NewLowerPassFactory[struct{}](nil, nil)
+	f := IR().LoweringFactory[struct{}](nil, nil)
 	pass := f.Pass(func(ruleFixture) struct{} { return struct{}{} }, f.For[ruleFixture]().Sequence[string]())
 	if len(pass.rules) != 1 || len(pass.rules[0].expr.args) != 0 || pass.rules[0].expr.result != reflect.TypeFor[lean.List[string]]() {
 		t.Fatal(pass.rules)
@@ -92,7 +92,7 @@ func computeWithTwoIndices(node ruleFixture, _ secondAttrIndex, _ firstAttrIndex
 }
 
 func TestAttributeComputeIndexArguments(t *testing.T) {
-	f := NewAttrPassFactory[string](nil, nil)
+	f := Attributes().PassFactory[string](nil, nil)
 	first := f.IndexFrom(attrIndexFixture{"first", "firstAttrIndex"})
 	second := f.IndexFrom(attrIndexFixture{"second", "secondAttrIndex"})
 	variant := f.For[ruleFixture]()

@@ -138,8 +138,8 @@ type projectionRule struct {
 	collector any
 }
 
-// NewGraphProjectionPassFactory creates a projection factory for a tree and graph stage.
-func NewGraphProjectionPassFactory(upstream treeSpec, graph *GraphIRSpec) graphProjectionFactory {
+// ProjectionFactory creates a projection factory for a tree and graph stage.
+func (GraphFactories) ProjectionFactory(upstream treeSpec, graph *GraphIRSpec) graphProjectionFactory {
 	return graphProjectionFactory{upstream, graph, graph.producerKey()}
 }
 

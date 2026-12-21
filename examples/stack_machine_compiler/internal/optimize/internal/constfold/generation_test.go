@@ -23,7 +23,7 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := gosetta.NewTransformPassFactory(typed.Spec())
+	f := gosetta.Passes().TransformFactory(typed.Spec())
 	rules := f.Rules(f.Rewrite(constfoldmodel.FoldExpr))
 	for _, test := range []struct {
 		name       string

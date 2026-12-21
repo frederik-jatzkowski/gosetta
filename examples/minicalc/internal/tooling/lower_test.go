@@ -30,7 +30,7 @@ import (
 )
 
 func desugarGrammar() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory(build.Types())
+	f := gosetta.Syntax().SyntaxFactory(build.Types())
 	expr := f.NonTerminal("Expr")
 	return f.Spec(expr, f.Productions(
 		f.Production(expr, "Literal", f.Payload[tokens.IntToken]("Value")),
@@ -40,7 +40,7 @@ func desugarGrammar() *gosetta.SyntaxSpec {
 }
 
 func desugarIR() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory(build.Types())
+	f := gosetta.IR().Factory(build.Types())
 	sort := f.Sort("Expr")
 	return f.Spec(sort, f.Enum(sort,
 		f.Variant("Empty"),
@@ -59,7 +59,7 @@ func desugarContext() specgen.Context {
 	return ctx
 }
 func TestLowerDesugaring(t *testing.T) {
-	syn := gosetta.NewSyntaxFactory(build.Types())
+	syn := gosetta.Syntax().SyntaxFactory(build.Types())
 	expr, items := syn.NonTerminal("Expr"), syn.NonTerminal("Items")
 	grammar := syn.Spec(expr, syn.Productions(
 		syn.Production(expr, "Literal", syn.Payload[tokens.IntToken]("Value")),
@@ -69,7 +69,7 @@ func TestLowerDesugaring(t *testing.T) {
 		syn.Production(items, "Item", syn.Payload[tokens.IntToken]("Value")),
 		syn.Production(items, "Pair", syn.Child(items, "Left"), syn.Term[tokens.AssignToken](), syn.Child(items, "Right")),
 	), syn.Precedence(syn.Right(syn.Term[tokens.AssignToken]())))
-	f := gosetta.NewLowerPassFactory[int64](grammar, desugarIR())
+	f := gosetta.IR().LoweringFactory[int64](grammar, desugarIR())
 	group, unless := f.For[surface.Group](), f.For[surface.Unless]()
 	block, pair := f.For[surface.Block](), f.For[surface.Pair]()
 	item := f.For[surface.Item]()
@@ -125,7 +125,7 @@ func TestLowerDesugaring(t *testing.T) {
 	}
 }
 func TestLowerRejectsConflictingResult(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[int64](desugarGrammar(), desugarIR())
+	f := gosetta.IR().LoweringFactory[int64](desugarGrammar(), desugarIR())
 	literal := f.For[surface.Literal]()
 	spec := f.Pass(mapping.InitialContext,
 		literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue)),
@@ -138,7 +138,7 @@ func TestLowerRejectsConflictingResult(t *testing.T) {
 }
 
 func TestLowerRejectsInvalidRules(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[int64](desugarGrammar(), desugarIR())
+	f := gosetta.IR().LoweringFactory[int64](desugarGrammar(), desugarIR())
 	literal, group, unless := f.For[surface.Literal](), f.For[surface.Group](), f.For[surface.Unless]()
 	value := literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue))
 	forward := group.Child[core.Expr](surface.Group.UseInner)
@@ -163,7 +163,7 @@ func TestLowerRejectsInvalidRules(t *testing.T) {
 }
 
 func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
-	syn := gosetta.NewSyntaxFactory(build.Types())
+	syn := gosetta.Syntax().SyntaxFactory(build.Types())
 	expr, unused := syn.NonTerminal("Expr"), syn.NonTerminal("Unused")
 	grammar := syn.Spec(expr, syn.Productions(
 		syn.Production(expr, "Literal", syn.Payload[tokens.IntToken]("Value")),
@@ -171,7 +171,7 @@ func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
 		syn.Production(expr, "Unless", syn.Child(expr, "Condition"), syn.Child(expr, "Body")),
 		syn.Production(unused, "UnusedNode"),
 	))
-	f := gosetta.NewLowerPassFactory[int64](grammar, desugarIR())
+	f := gosetta.IR().LoweringFactory[int64](grammar, desugarIR())
 	literal := f.For[surface.Literal]()
 	value := literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue))
 	group := f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner)
@@ -191,7 +191,7 @@ func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
 }
 
 func TestLowerRejectsRecursiveIRList(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[int64](desugarIR(), desugarIR())
+	f := gosetta.IR().LoweringFactory[int64](desugarIR(), desugarIR())
 	value := f.For[core.Value]()
 	spec := f.Pass(mapping.InitialCoreContext, value.Build(core.MakeValue, value.Field(core.Value.UseValue)))
 	if _, err := specgen.Render(spec, desugarContext()); err == nil || !strings.Contains(err.Error(), "recursive list walk") {
@@ -207,7 +207,7 @@ func TestGeneratedIRChain(t *testing.T) {
 }
 
 func TestLowerRejectsIncompatibleListResult(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[struct{}](annotated.Spec(), second.Spec())
+	f := gosetta.IR().LoweringFactory[struct{}](annotated.Spec(), second.Spec())
 	program, declaration, reference := f.For[annotatedmodel.Program](), f.For[annotatedmodel.Declare](), f.For[annotatedmodel.Reference]()
 	spec := f.Pass(InitialRecordContext,
 		program.Build(second.MakeProgram, program.Child[lean.List[string]](annotatedmodel.Program.UseEntries)),
@@ -223,7 +223,7 @@ func TestLowerRejectsIncompatibleListResult(t *testing.T) {
 }
 
 func TestLowerNestedBuildAndCallWithDependencies(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[int64](desugarGrammar(), desugarIR())
+	f := gosetta.IR().LoweringFactory[int64](desugarGrammar(), desugarIR())
 	table := symbols.Spec()
 	index := declared.Spec()
 	literal := f.For[surface.Literal]()

@@ -9,7 +9,7 @@ import (
 )
 
 func Spec() *gosetta.AttrTreeSpec[types.Type] {
-	f := gosetta.NewAttrTreeFactory[types.Type]()
+	f := gosetta.Attributes().TreeFactory[types.Type]()
 	return f.From(syntax.Spec(), "InferredType",
 		f.On[syntax.IntLit](),
 		f.On[syntax.TrueLit](),

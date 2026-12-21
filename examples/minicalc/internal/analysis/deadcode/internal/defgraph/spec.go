@@ -10,7 +10,7 @@ import (
 
 // Spec declares the MiniCalc binding dependency graph.
 func Spec() *gosetta.GraphIRSpec {
-	f := gosetta.NewGraphIRFactory(build.Types())
+	f := gosetta.Graphs().IRFactory(build.Types())
 	binding := f.Vertex("Binding", f.Field[symbolsmodel.Key]("DefKey"))
 
 	return f.Spec(

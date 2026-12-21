@@ -11,7 +11,7 @@ import (
 )
 
 func Spec() *gosetta.FixedPointPipelineSpec[build.Settings, build.Diagnostic] {
-	return gosetta.NewFixedPointPipelineFactory[build.Settings, build.Diagnostic, build.SourceSpan](build.Types()).FixedPoint(
+	return gosetta.Pipelines().FixedPointFactory[build.Settings, build.Diagnostic, build.SourceSpan](build.Types()).FixedPoint(
 		resolved.Spec(), predicate.RepeatLimit, sequence.Spec(),
 	)
 }

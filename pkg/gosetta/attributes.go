@@ -65,8 +65,8 @@ type indexRef struct{ producer indexProducer }
 type attrIndices []indexRef
 type attrRuleBlock []attributeRule
 
-// NewAttrPassFactory creates rules for an attribute tree and its executable upstream.
-func NewAttrPassFactory[A any](output *AttrTreeSpec[A], upstream treeSpec) attrFactory[A] {
+// PassFactory creates rules for an attribute tree and its executable upstream.
+func (AttributeFactories) PassFactory[A any](output *AttrTreeSpec[A], upstream treeSpec) attrFactory[A] {
 	return attrFactory[A]{upstream, output}
 }
 func (attrFactory[A]) IndexFrom(producer indexProducer) indexRef  { return indexRef{producer} }
@@ -148,8 +148,8 @@ type validationCheck struct {
 }
 type validationFactory struct{ upstream treeSpec }
 
-// NewValidationPassFactory creates a factory for checks over an upstream tree.
-func NewValidationPassFactory(upstream treeSpec) validationFactory {
+// ValidationFactory creates a factory for checks over an upstream tree.
+func (PassFactories) ValidationFactory(upstream treeSpec) validationFactory {
 	return validationFactory{upstream}
 }
 func (f validationFactory) Pass(checks ...validationCheck) *ValidationSpec {

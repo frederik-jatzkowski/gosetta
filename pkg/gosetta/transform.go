@@ -39,8 +39,8 @@ type transformRule struct {
 }
 type transformRules struct{ entries []transformRule }
 
-// NewTransformPassFactory creates a factory for a pass over an existing tree.
-func NewTransformPassFactory(upstream treeSpec) transformFactory {
+// TransformFactory creates a factory for a pass over an existing tree.
+func (PassFactories) TransformFactory(upstream treeSpec) transformFactory {
 	return transformFactory{upstream: upstream}
 }
 

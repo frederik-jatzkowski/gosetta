@@ -34,8 +34,8 @@ type attributeFixture struct{}
 func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
 	table := symbols.Spec()
 	upstream := syntax.Spec()
-	tree := gosetta.NewAttrTreeFactory[symbolsmodel.Key]()
-	f := gosetta.NewAttrPassFactory(tree.From(upstream, "DefKey", tree.On[syntax.VarExpr]()), upstream)
+	tree := gosetta.Attributes().TreeFactory[symbolsmodel.Key]()
+	f := gosetta.Attributes().PassFactory(tree.From(upstream, "DefKey", tree.On[syntax.VarExpr]()), upstream)
 	spec := f.Pass(f.Indices(), f.Rules(f.For[syntax.VarExpr]().FromReference(table, syntax.VarExpr.UseName)))
 	files, err := specgen.Render(spec, attrContext())
 	if err != nil {
@@ -52,13 +52,13 @@ func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
 
 func TestAttributeInvalidRules(t *testing.T) {
 	upstream := syntax.Spec()
-	nameTree := gosetta.NewAttrTreeFactory[string]()
-	name := gosetta.NewAttrPassFactory(nameTree.From(upstream, "Name", nameTree.On[syntax.VarExpr]()), upstream)
-	extraTree := gosetta.NewAttrTreeFactory[uint32]()
-	extra := gosetta.NewAttrPassFactory(extraTree.From(upstream, "Extra", extraTree.On[syntax.VarExpr]()), upstream)
-	unsupportedTree := gosetta.NewAttrTreeFactory[[]string]()
-	unsupported := gosetta.NewAttrPassFactory(unsupportedTree.From(upstream, "Extra", unsupportedTree.On[syntax.VarExpr]()), upstream)
-	mismatch := gosetta.NewAttrPassFactory(extraTree.From(upstream, "Extra", extraTree.On[syntax.VarExpr]()), desugarIR())
+	nameTree := gosetta.Attributes().TreeFactory[string]()
+	name := gosetta.Attributes().PassFactory(nameTree.From(upstream, "Name", nameTree.On[syntax.VarExpr]()), upstream)
+	extraTree := gosetta.Attributes().TreeFactory[uint32]()
+	extra := gosetta.Attributes().PassFactory(extraTree.From(upstream, "Extra", extraTree.On[syntax.VarExpr]()), upstream)
+	unsupportedTree := gosetta.Attributes().TreeFactory[[]string]()
+	unsupported := gosetta.Attributes().PassFactory(unsupportedTree.From(upstream, "Extra", unsupportedTree.On[syntax.VarExpr]()), upstream)
+	mismatch := gosetta.Attributes().PassFactory(extraTree.From(upstream, "Extra", extraTree.On[syntax.VarExpr]()), desugarIR())
 	variable := extra.For[syntax.VarExpr]()
 
 	for _, tc := range []struct {

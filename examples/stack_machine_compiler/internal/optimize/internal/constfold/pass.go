@@ -9,6 +9,6 @@ import (
 )
 
 func Spec() *gosetta.TransformSpec {
-	f := gosetta.NewTransformPassFactory(typed.Spec())
+	f := gosetta.Passes().TransformFactory(typed.Spec())
 	return f.Pass(f.Driver(f.TopDown()), f.Rules(f.Rewrite(constfoldmodel.FoldExpr)))
 }

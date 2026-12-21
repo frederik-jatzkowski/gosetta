@@ -9,6 +9,6 @@ import (
 )
 
 func Spec() *gosetta.GraphAnalysisSpec {
-	f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec())
+	f := gosetta.Graphs().AnalysisFactory(defgraph.Spec())
 	return f.Pass(algorithm.Compute)
 }

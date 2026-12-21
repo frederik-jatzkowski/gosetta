@@ -12,7 +12,7 @@ The operations form an enum with a different payload for each instruction.
 
 ```go
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory(build.Types())
+	f := gosetta.IR().Factory(build.Types())
 	program := f.Sort("Program")
 	op := f.Sort("Op")
 	return f.Spec(program,
@@ -36,7 +36,7 @@ func Spec() *gosetta.IRSpec {
 Pass a context initializer and one expression for each concrete source variant to `Pass`. Use `For[Variant]()` to bind selectors and helpers to that source variant. Nest an expression inside another expression to supply a value.
 
 ```go
-f := gosetta.NewLowerPassFactory[Context](optir.Spec(), ir.Spec())
+f := gosetta.IR().LoweringFactory[Context](optir.Spec(), ir.Spec())
 program := f.For[optir.Program]()
 noop := f.For[optir.Noop]()
 literal := f.For[optir.Literal]()
@@ -69,7 +69,7 @@ rule := unless.Build(makeUnless,
 
 ## Pass context
 
-Declare the context type on `NewLowerPassFactory[C]`. Pass a named `func(Program) C` initializer as the first argument to `Pass`. The generated `Run` initializes context internally.
+Declare the context type on `IR().LoweringFactory[C]`. Pass a named `func(Program) C` initializer as the first argument to `Pass`. The generated `Run` initializes context internally.
 
 ```go
 type Context struct{}
@@ -89,8 +89,8 @@ lowering pass. Put an earlier lowering and its consumer in the same pipeline
 to thread the earlier result into the next pass.
 
 ```go
-toCminor := gosetta.NewLowerPassFactory[Layout](clight.Spec(), cminor.Spec())
-toWasm := gosetta.NewLowerPassFactory[WasmContext](cminor.Spec(), wasm.Spec())
+toCminor := gosetta.IR().LoweringFactory[Layout](clight.Spec(), cminor.Spec())
+toWasm := gosetta.IR().LoweringFactory[WasmContext](cminor.Spec(), wasm.Spec())
 ```
 
 Fallible lowering helpers return shared diagnostics. The generated pipeline
@@ -120,10 +120,10 @@ Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewIRFactory(build.Types())`, `Sort(name)`, `Spec(root, declarations...)` | Name sorts and build the target schema. |
+| `IR().Factory(build.Types())`, `Sort(name)`, `Spec(root, declarations...)` | Name sorts and build the target schema. |
 | `Record(sort, fields...)`, `Enum(sort, variants...)`, `Variant(name, fields...)` | Define records and enum payloads. |
 | `Field[T](name)`, `SortField(name, sort)`, `ListField(name, sort)` | Declare value, sort, and list fields. |
-| `NewLowerPassFactory[C](upstream, ir)`, `Pass(initializer, rules...)`, `For[Variant]()` | Select the trees, context, and variant for lowering. |
+| `IR().LoweringFactory[C](upstream, ir)`, `Pass(initializer, rules...)`, `For[Variant]()` | Select the trees, context, and variant for lowering. |
 | `Build(fn, args...)`, `Compute(helper)`, `Call(helper, args...)` | Apply a constructor or invoke a helper. |
 | `Sequence[I](steps...)`, `Emit(fn)` | Concatenate steps or emit a singleton list. |
 | `Child[R](selector)`, `Splice[I](selector)`, `Field(selector)` | Lower a child, splice a list of child results, or read a field. |

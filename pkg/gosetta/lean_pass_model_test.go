@@ -72,7 +72,7 @@ import (
 )
 
 func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
- return gosetta.NewPipelineFactory(build.Types()).Pipeline(check.Spec())
+ return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(check.Spec())
 }
 `,
 		"generatepipeline/main.go": `//go:build gosetta
@@ -141,7 +141,7 @@ func (EndToken) Kind() int { return 4 }
 func (MoreToken) Kind() int { return 5 }
 
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory(build.Types())
+	f := gosetta.Syntax().SyntaxFactory(build.Types())
 	tree, link := f.NonTerminal("Tree"), f.NonTerminal("Link")
 	return f.Spec(tree, f.Productions(
 		f.Production(tree, "Leaf", f.Payload[NumberToken]("Value"), f.Payload[NameToken]("Name")),
@@ -162,7 +162,7 @@ import (
 )
 
 func Spec() *gosetta.ValidationSpec {
-	f := gosetta.NewValidationPassFactory(ast.Spec())
+	f := gosetta.Passes().ValidationFactory(ast.Spec())
 	return f.Pass(f.Check(checkmodel.Check))
 }
 `,
@@ -176,7 +176,7 @@ import (
 )
 
 func Spec() *gosetta.DefSpec {
-	f := gosetta.NewDefPassFactory(ast.Spec())
+	f := gosetta.Passes().DefinitionFactory(ast.Spec())
 	return f.Pass(f.Declarations(f.Declare(ast.Leaf.UseName, f.VisibleAfter[ast.Leaf]())),
 		f.Scopes(f.ShadowingScope[ast.Branch]()))
 }

@@ -32,10 +32,12 @@ go run -tags gosetta,gosettagen ./tools/gosettagen/typed.go
 
 ```go
 func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
-    f := gosetta.NewPipelineFactory(build.Types())
+    f := gosetta.Pipelines().PipelineFactory(build.Types())
     return f.Pipeline(frontend.Spec(), middle.Spec(), backend.Spec())
 }
 ```
+
+Pass the compiler types to the factory method. `PipelineFactory` infers the settings, diagnostic, and source span types from `build.Types()`.
 
 A pipeline threads each step's primary result to the next step. A nested pipeline runs like a pass and exposes its final primary result. Its generated entry point receives settings first and returns `lean.Result[Output, build.Diagnostics]`. Settings flow unchanged through the child pipeline calls.
 
@@ -43,7 +45,7 @@ Use an analysis pipeline when later steps need side results and the current prog
 
 ```go
 func Spec() *gosetta.AnalysisPipelineSpec[build.Settings, build.Diagnostic] {
-    f := gosetta.NewAnalysisPipelineFactory(build.Types())
+    f := gosetta.Pipelines().AnalysisFactory(build.Types())
     return f.Analysis(project.Spec(), reachability.Spec())
 }
 ```
@@ -59,12 +61,19 @@ Call `reachabilitypipeline.Spec().Generate()` after generating its passes and be
 An optional pipeline returns its declared input tree type. Its mandatory predicate is a named `//golean:export` function of type `func(Settings) bool` or a value-receiver method expression with that type.
 
 ```go
-f := gosetta.NewOptionalPipelineFactory(build.Types())
+f := gosetta.Pipelines().OptionalFactory(build.Types())
 return f.Optional(optir.Spec(), build.Settings.ShouldEliminateDeadCode,
     reachabilitypipeline.Spec(), deadlet.Spec())
 ```
 
 Generate the optional spec before its enclosing pipeline. A skipped pipeline returns the incoming tree directly. When the enabled body returns an attributed descendant of the input, the driver keeps the final tree’s edits and removes the attributes added after the declared input. MiniCalc runs dead-code elimination at optimization level 2 or higher and defaults to level 2. Use `minicalc --optimization 1 <file>` or `minicalc -O 1 <file>` to skip it. The `--no-dead-code` flag caps the level at 1.
+
+The stack-machine compiler uses a fixed-point pipeline for constant folding.
+
+```go
+f := gosetta.Pipelines().FixedPointFactory(build.Types())
+return f.FixedPoint(typed.Spec(), build.Settings.MaxOptimizationIterations, constfold.Spec())
+```
 
 Lowering initializes its own context. Pass a named initializer to the lowering spec before its rules. A failed stage returns diagnostics directly. Parent pipelines forward those diagnostics without running later steps.
 

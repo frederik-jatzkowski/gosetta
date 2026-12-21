@@ -9,7 +9,7 @@ import (
 )
 
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory(build.Types())
+	f := gosetta.Syntax().SyntaxFactory(build.Types())
 	program := f.NonTerminal("Program")
 	expr := f.NonTerminal("Expr")
 	return f.Spec(program, f.Productions(

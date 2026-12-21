@@ -13,7 +13,7 @@ MiniCalc opens one scope for the program and declares a name for each
 
 ```go
 func Spec() *gosetta.DefSpec {
-	f := gosetta.NewDefPassFactory(syntax.Spec())
+	f := gosetta.Passes().DefinitionFactory(syntax.Spec())
 	return f.Pass(f.Declarations(
 		f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
 	), f.Scopes(
@@ -44,7 +44,7 @@ unresolved reference when it resolves names.
 A grammar with blocks and function declarations could use:
 
 ```go
-f := gosetta.NewDefPassFactory(syntax.Spec())
+f := gosetta.Passes().DefinitionFactory(syntax.Spec())
 spec := f.Pass(
     f.Declarations(
         f.Declare(syntax.FunctionDecl.UseName, f.VisibleIn[syntax.Block]()),
@@ -86,7 +86,7 @@ go tool go-lean verify ./examples/minicalc/internal/symbols
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewDefPassFactory(upstream)`, `Pass(declarations, scopes...)` | Build a definition walk from declaration rules and an optional scopes block. |
+| `Passes().DefinitionFactory(upstream)`, `Pass(declarations, scopes...)` | Build a definition walk from declaration rules and an optional scopes block. |
 | `Declarations(rules...)`, `Scopes(rules...)` | Group the two classes of rules. |
 | `IndependentScope[Variant]()`, `ShadowingScope[Variant]()` | Open a scope with outer bindings hidden or accessible, respectively. |
 | `Declare(nameSelector, visibility)` | Select a declaration variant and its generated string accessor. |

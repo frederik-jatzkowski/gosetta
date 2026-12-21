@@ -9,7 +9,7 @@ import (
 )
 
 func TestIRRejectsInvalidReferencesAndDefaults(t *testing.T) {
-	f := NewIRFactory(nil)
+	f := IR().Factory(nil)
 	root, missing := f.Sort("Program"), f.Sort("Missing")
 	for _, tt := range []struct {
 		spec *IRSpec

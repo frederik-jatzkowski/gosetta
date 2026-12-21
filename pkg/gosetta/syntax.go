@@ -29,8 +29,8 @@ type syntaxFactory struct{ compiler compilerBinding }
 type productionsBlock struct{ rules []productionRule }
 type precedenceBlock struct{ levels []precedenceLevel }
 
-// NewSyntaxFactory creates a factory for syntax specs and their AST and parser builders.
-func NewSyntaxFactory(compiler compilerBinding) syntaxFactory {
+// SyntaxFactory creates a factory for syntax specs and their AST and parser builders.
+func (SyntaxFactories) SyntaxFactory(compiler compilerBinding) syntaxFactory {
 	return syntaxFactory{compiler: compiler}
 }
 

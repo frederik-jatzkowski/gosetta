@@ -52,8 +52,8 @@ type lowerFactory[C any] struct {
 }
 type lowerVariantFactory[C, S any] struct{}
 
-// NewLowerPassFactory creates a factory for lowering an upstream tree to an IR schema.
-func NewLowerPassFactory[C any](upstream treeSpec, ir *IRSpec) lowerFactory[C] {
+// LoweringFactory creates a factory for lowering an upstream tree to an IR schema.
+func (IRFactories) LoweringFactory[C any](upstream treeSpec, ir *IRSpec) lowerFactory[C] {
 	return lowerFactory[C]{upstream, ir}
 }
 

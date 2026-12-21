@@ -15,7 +15,7 @@ import (
 func Spec() *gosetta.AttrSpec {
 
 	upstream := declared.Spec()
-	f := gosetta.NewAttrPassFactory(inferredtree.Spec(), upstream)
+	f := gosetta.Attributes().PassFactory(inferredtree.Spec(), upstream)
 	declaredTypes := f.IndexFrom(upstream)
 	return f.Pass(f.Indices(declaredTypes), f.Rules(
 		f.For[declaredmodel.IntLit]().Use(types.Int),

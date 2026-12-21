@@ -47,8 +47,8 @@ func TestCompilerTypesValidateRequiredFields(t *testing.T) {
 }
 
 func TestPipelineRejectsDifferentAnalysisDiagnostics(t *testing.T) {
-	outer := NewPipelineFactory(NewCompilerTypes[testSettings](testDiagnosticConstructor))
-	inner := NewAnalysisPipelineFactory(NewCompilerTypes[testSettings](invalidDiagnosticConstructor))
+	outer := Pipelines().PipelineFactory(NewCompilerTypes[testSettings](testDiagnosticConstructor))
+	inner := Pipelines().AnalysisFactory(NewCompilerTypes[testSettings](invalidDiagnosticConstructor))
 	pipeline := outer.Pipeline(inner.Analysis())
 	config := configOf(pipeline)
 	if _, err := pipelineOwners(pipeline.steps, config.Settings, config.Diagnostic); err == nil || !strings.Contains(err.Error(), "incompatible compiler diagnostics") {

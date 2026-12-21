@@ -9,7 +9,7 @@ import (
 )
 
 func Spec() *gosetta.ValidationSpec {
-	f := gosetta.NewValidationPassFactory(annotated.Spec())
+	f := gosetta.Passes().ValidationFactory(annotated.Spec())
 	return f.Pass(
 		f.Check(checkedmodel.CheckReference),
 	)

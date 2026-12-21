@@ -9,7 +9,7 @@ import (
 
 // Spec defines program-scope declaration collection.
 func Spec() *gosetta.DefSpec {
-	f := gosetta.NewDefPassFactory(syntax.Spec())
+	f := gosetta.Passes().DefinitionFactory(syntax.Spec())
 	return f.Pass(f.Declarations(
 		f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
 	), f.Scopes(

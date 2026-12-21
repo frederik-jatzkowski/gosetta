@@ -12,7 +12,7 @@ binding has a resolved `DefKey` from the front end.
 
 ~~~go
 func Spec() *gosetta.GraphProjectionSpec {
-    f := gosetta.NewGraphProjectionPassFactory(
+    f := gosetta.Graphs().ProjectionFactory(
         optir.Spec(), defgraph.Spec(),
     )
     return f.Pass(

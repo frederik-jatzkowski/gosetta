@@ -11,7 +11,7 @@ import (
 )
 
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[splicedmodel.Context](annotated.Spec(), second.Spec())
+	f := gosetta.IR().LoweringFactory[splicedmodel.Context](annotated.Spec(), second.Spec())
 	program := f.For[annotatedmodel.Program]()
 	declare := f.For[annotatedmodel.Declare]()
 	reference := f.For[annotatedmodel.Reference]()

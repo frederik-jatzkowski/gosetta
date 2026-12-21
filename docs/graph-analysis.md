@@ -17,7 +17,7 @@ type Entry struct {
 }
 
 func Spec() *gosetta.GraphAnalysisSpec {
-    f := gosetta.NewGraphAnalysisPassFactory(
+    f := gosetta.Graphs().AnalysisFactory(
         defgraph.Spec(),
     )
     return f.Pass(algorithm.Compute)
@@ -39,7 +39,7 @@ duplicate keys. `Lookup` returns `Some(false)` for a known dead binding and
 MiniCalc passes the reachability index to a bottom-up transform:
 
 ~~~go
-f := gosetta.NewTransformPassFactory(optir.Spec())
+f := gosetta.Passes().TransformFactory(optir.Spec())
 
 return f.Pass(
     f.Driver(f.BottomUp()),

@@ -27,7 +27,7 @@ from the working MiniCalc source.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-	f := gosetta.NewTokenFactory(build.Types())
+	f := gosetta.Syntax().TokenFactory(build.Types())
 	return f.Spec(
 		f.Symbol("Let", "let"),
 		f.Pattern("TypeInt", "int", f.String("Name")),
@@ -54,7 +54,7 @@ rule converts the matched digits into an `int64` payload.
 
 ~~~go
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory(build.Types())
+	f := gosetta.Syntax().SyntaxFactory(build.Types())
 	program := f.NonTerminal("Program")
 	statements := f.NonTerminal("Statements")
 	stmt := f.NonTerminal("Stmt")
@@ -117,7 +117,7 @@ higher precedence. Parentheses produce a `GroupExpr` for later passes.
 
 ~~~go
 func Spec() *gosetta.DefSpec {
-	f := gosetta.NewDefPassFactory(syntax.Spec())
+	f := gosetta.Passes().DefinitionFactory(syntax.Spec())
 	return f.Pass(f.Declarations(
 		f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
 	), f.Scopes(
@@ -138,7 +138,7 @@ initializer can use an earlier declaration but cannot see its own binding.
 func Spec() *gosetta.AttrSpec {
 	bindings := symbols.Spec()
 
-	f := gosetta.NewAttrPassFactory(resolvedtree.Spec(), syntax.Spec())
+	f := gosetta.Attributes().PassFactory(resolvedtree.Spec(), syntax.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[syntax.LetStmt]().FromDeclaration(bindings),
 		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
@@ -155,7 +155,7 @@ The binding table supplies scope and visibility at each occurrence.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.NewAttrPassFactory(declaredtree.Spec(), resolved.Spec())
+	f := gosetta.Attributes().PassFactory(declaredtree.Spec(), resolved.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[resolvedmodel.LetStmt]().Compute(declaredmodel.InferDeclaredType).IndexBy(resolvedmodel.LetStmt.UseDefKey),
 	))
@@ -181,7 +181,7 @@ definition table continues to supply name bindings.
 func Spec() *gosetta.AttrSpec {
 
 	upstream := declared.Spec()
-	f := gosetta.NewAttrPassFactory(inferredtree.Spec(), upstream)
+	f := gosetta.Attributes().PassFactory(inferredtree.Spec(), upstream)
 	declaredTypes := f.IndexFrom(upstream)
 	return f.Pass(f.Indices(declaredTypes), f.Rules(
 		f.For[declaredmodel.IntLit]().Use(types.Int),
@@ -201,7 +201,7 @@ For arithmetic, it visits both operands left to right and calls the rule’s hel
 
 ~~~go
 func Spec() *gosetta.ValidationSpec {
-	f := gosetta.NewValidationPassFactory(inferred.Spec())
+	f := gosetta.Passes().ValidationFactory(inferred.Spec())
 	return f.Pass(
 		f.Check(checkInitializer),
 	)
@@ -255,7 +255,7 @@ binding its initializer reads. `ResultUses` holds the roots.
 ~~~go
 // defgraph/spec.go
 func Spec() *gosetta.GraphIRSpec {
-    f := gosetta.NewGraphIRFactory(build.Types())
+    f := gosetta.Graphs().IRFactory(build.Types())
     binding := f.Vertex("Binding", f.Field[symbolsmodel.Key]("DefKey"))
 
     return f.Spec(
@@ -275,7 +275,7 @@ contributes the roots.
 ~~~go
 // project/spec.go
 func Spec() *gosetta.GraphProjectionSpec {
-    f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec())
+    f := gosetta.Graphs().ProjectionFactory(optir.Spec(), defgraph.Spec())
     return f.Pass(
         f.VerticesFrom("Binding", projectmodel.Bindings),
         f.EdgesFrom("Reads", projectmodel.InitializerReads),
@@ -292,7 +292,7 @@ builds an index from its entries.
 
 ~~~go
 func Spec() *gosetta.GraphAnalysisSpec {
-    f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec())
+    f := gosetta.Graphs().AnalysisFactory(defgraph.Spec())
     return f.Pass(algorithm.Compute)
 }
 ~~~
@@ -312,7 +312,7 @@ type Entry struct {
 The bottom-up transform declares that index as a dependency:
 
 ~~~go
-f := gosetta.NewTransformPassFactory(optir.Spec())
+f := gosetta.Passes().TransformFactory(optir.Spec())
 
 return f.Pass(
     f.Driver(f.BottomUp()),

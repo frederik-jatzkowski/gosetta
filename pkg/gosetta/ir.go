@@ -33,8 +33,8 @@ type irField struct {
 }
 type irFactory struct{ compiler compilerBinding }
 
-// NewIRFactory creates a factory for target IR schemas.
-func NewIRFactory(compiler compilerBinding) irFactory { return irFactory{compiler: compiler} }
+// Factory creates a factory for target IR schemas.
+func (IRFactories) Factory(compiler compilerBinding) irFactory { return irFactory{compiler: compiler} }
 
 func (irFactory) Sort(name string) IRSortRef { return IRSortRef{name} }
 

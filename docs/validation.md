@@ -10,7 +10,7 @@ In the tagged stage spec, pass a named Go function to the factory. Go infers the
 
 ```go
 func Spec() *gosetta.ValidationSpec {
-	f := gosetta.NewValidationPassFactory(inferred.Spec())
+	f := gosetta.Passes().ValidationFactory(inferred.Spec())
 	return f.Pass(
 		f.Check(checkInitializer),
 	)
@@ -60,6 +60,6 @@ go tool go-lean verify ./examples/minicalc/internal/validation
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewValidationPassFactory(upstream)` | Create a validation factory for a tree. |
+| `Passes().ValidationFactory(upstream)` | Create a validation factory for a tree. |
 | `Check(helper)` | Describe a named function that takes the variant and returns `lean.Result[Payload, E]`. |
 | `Pass(checks...)` | Build the pass from checks in execution order. |

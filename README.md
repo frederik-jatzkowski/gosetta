@@ -23,3 +23,18 @@ The [stack-machine compiler walkthrough](docs/stack-machine-compiler.md)
 shows how to resolve `U8` and `Bool` types and lower to a typed stack IR.
 See the [roadmap](docs/roadmap.md) and [current limitations](docs/limitations.md)
 before choosing Gosetta for a larger language.
+
+## Spec factories
+
+| Entry point | Factory methods |
+| --- | --- |
+| `gosetta.Syntax()` | `TokenFactory`, `SyntaxFactory` |
+| `gosetta.Passes()` | `DefinitionFactory`, `ValidationFactory`, `TransformFactory` |
+| `gosetta.Attributes()` | `TreeFactory`, `PassFactory` |
+| `gosetta.Graphs()` | `IRFactory`, `ProjectionFactory`, `AnalysisFactory` |
+| `gosetta.IR()` | `Factory`, `LoweringFactory` |
+| `gosetta.Pipelines()` | `PipelineFactory`, `AnalysisFactory`, `OptionalFactory`, `FixedPointFactory` |
+
+Pass your compiler types to token, syntax, IR schema, graph schema, and
+pipeline factories. For example, `gosetta.Pipelines().PipelineFactory(build.Types())`
+infers the settings, diagnostic, and source span types from `build.Types()`.

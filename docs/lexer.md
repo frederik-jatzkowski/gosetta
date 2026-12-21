@@ -1,11 +1,11 @@
 # Define a lexer
 
-Use `NewTokenFactory(build.Types())` in a `gosetta`-tagged `Spec` function and declare rules
+Use `Syntax().TokenFactory(build.Types())` in a `gosetta`-tagged `Spec` function and declare rules
 in priority order. Generation uses the package that defines the spec.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-    f := gosetta.NewTokenFactory(build.Types())
+    f := gosetta.Syntax().TokenFactory(build.Types())
     return f.Spec(
         f.Symbol("Let", "let"),
         f.Pattern("Ident", "[a-z][a-z0-9]*", f.String("Name")),
@@ -43,7 +43,7 @@ unmatched byte or failed integer conversion and returns a diagnostic with a byte
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewTokenFactory(build.Types())`, `Spec(rules...)` | Build a lexer from rules in priority order. |
+| `Syntax().TokenFactory(build.Types())`, `Spec(rules...)` | Build a lexer from rules in priority order. |
 | `Symbol(name, literal)` | Emit a token for an exact byte sequence. |
 | `Pattern(name, pattern)` | Start a token rule using the lexer’s byte-pattern syntax. |
 | `String(field)`, `Int64(field)` | Capture the matched text or parse it as a decimal integer. |

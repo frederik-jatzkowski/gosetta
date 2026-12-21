@@ -8,7 +8,7 @@ import (
 )
 
 func Spec() *gosetta.TokenSpec {
-	f := gosetta.NewTokenFactory(build.Types())
+	f := gosetta.Syntax().TokenFactory(build.Types())
 	return f.Spec(
 		f.Symbol("Add", "add"),
 		f.Symbol("Sub", "sub"),

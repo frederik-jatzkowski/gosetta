@@ -19,7 +19,7 @@ type MarkerToken struct{}
 func (MarkerToken) Kind() int { return 8 }
 
 func TestSyntaxSpecRejectsInvalidRules(t *testing.T) {
-	syntax := gosetta.NewSyntaxFactory(nil)
+	syntax := gosetta.Syntax().SyntaxFactory(nil)
 	program := syntax.NonTerminal("Program")
 	missing := syntax.NonTerminal("Missing")
 	rule := syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Term[MarkerToken]()))

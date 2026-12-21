@@ -10,7 +10,7 @@ import (
 )
 
 func Spec() *gosetta.AttrTreeSpec[types.Type] {
-	f := gosetta.NewAttrTreeFactory[types.Type]()
+	f := gosetta.Attributes().TreeFactory[types.Type]()
 	return f.From(resolvedtree.Spec(), "DeclaredType",
 		f.On[resolvedmodel.LetStmt](),
 	)

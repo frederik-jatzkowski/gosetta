@@ -12,7 +12,7 @@ import (
 )
 
 func Spec() *gosetta.FixedPointPipelineSpec[build.Settings, build.Diagnostic] {
-	return gosetta.NewFixedPointPipelineFactory(build.Types()).FixedPoint(
+	return gosetta.Pipelines().FixedPointFactory(build.Types()).FixedPoint(
 		resolved.Spec(), predicate.OneRound, types.Spec(), rewrite.Spec(),
 	)
 }

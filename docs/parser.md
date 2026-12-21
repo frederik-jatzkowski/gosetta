@@ -11,7 +11,7 @@ the Lean model.
 Use `NonTerminal` to name an AST sort and pass the entry sort as the first argument to `Spec`. Each production names its AST variant and lists the symbols in order. The first variant of each sort is its zero value, so put a finite case first.
 
 ~~~go
-f := gosetta.NewSyntaxFactory(build.Types())
+f := gosetta.Syntax().SyntaxFactory(build.Types())
 expr := f.NonTerminal("Expr")
 spec := f.Spec(expr,
     f.Productions(
@@ -50,7 +50,7 @@ frontend calls a parser operation under the generated diagnostic contract.
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewSyntaxFactory(build.Types())`, `Spec(start, productions, precedence...)` | Build a grammar with a required productions block and optional precedence block. |
+| `Syntax().SyntaxFactory(build.Types())`, `Spec(start, productions, precedence...)` | Build a grammar with a required productions block and optional precedence block. |
 | `NonTerminal(name)`, `Production(sort, variant, symbols...)` | Name a sort and define an alternative that constructs a variant. |
 | `Term[Token]()`, `NonTerm(sort)` | Match a token or a nonterminal without binding a field. |
 | `Payload[Token](field)`, `Child(sort, field)` | Bind a token payload or a parsed child. |

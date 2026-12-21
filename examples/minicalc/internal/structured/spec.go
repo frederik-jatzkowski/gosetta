@@ -12,7 +12,7 @@ import (
 )
 
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[structuredmodel.Context](inferred.Spec(), optir.Spec())
+	f := gosetta.IR().LoweringFactory[structuredmodel.Context](inferred.Spec(), optir.Spec())
 	program := f.For[inferredmodel.ProgramNode]()
 	empty := f.For[inferredmodel.EmptyStatements]()
 	more := f.For[inferredmodel.MoreStatements]()

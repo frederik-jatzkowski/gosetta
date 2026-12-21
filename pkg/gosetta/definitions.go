@@ -40,8 +40,8 @@ type definitionRule struct {
 	err   error
 }
 
-// NewDefPassFactory creates a factory for collecting definitions from a tree.
-func NewDefPassFactory(upstream treeSpec) defFactory { return defFactory{upstream} }
+// DefinitionFactory creates a factory for collecting definitions from a tree.
+func (PassFactories) DefinitionFactory(upstream treeSpec) defFactory { return defFactory{upstream} }
 
 func (f defFactory) Pass(declarations declarationsBlock, scopes ...scopesBlock) *DefSpec {
 	spec := &DefSpec{specSource: captureSpecSource().withCompiler(f.upstream), upstream: f.upstream, scopes: make(map[reflect.Type]bool), rules: make(map[reflect.Type]declaration)}

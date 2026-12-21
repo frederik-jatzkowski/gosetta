@@ -9,6 +9,6 @@ import (
 )
 
 func Spec() *gosetta.TransformSpec {
-	f := gosetta.NewTransformPassFactory(inferred.Spec())
+	f := gosetta.Passes().TransformFactory(inferred.Spec())
 	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(rewritemodel.RewriteLiteral)))
 }

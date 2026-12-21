@@ -13,7 +13,7 @@ import (
 
 // Spec describes the declared pass.
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.NewAttrPassFactory(declaredtree.Spec(), resolved.Spec())
+	f := gosetta.Attributes().PassFactory(declaredtree.Spec(), resolved.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[resolvedmodel.LetStmt]().Compute(declaredmodel.InferDeclaredType).IndexBy(resolvedmodel.LetStmt.UseDefKey),
 	))

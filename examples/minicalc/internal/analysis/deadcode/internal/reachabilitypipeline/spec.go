@@ -10,5 +10,5 @@ import (
 )
 
 func Spec() *gosetta.AnalysisPipelineSpec[build.Settings, build.Diagnostic] {
-	return gosetta.NewAnalysisPipelineFactory(build.Types()).Analysis(project.Spec(), reachability.Spec())
+	return gosetta.Pipelines().AnalysisFactory(build.Types()).Analysis(project.Spec(), reachability.Spec())
 }

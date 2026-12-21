@@ -12,7 +12,7 @@ import (
 
 // Spec attaches a resolved type to each expression.
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.NewAttrPassFactory(typedtree.Spec(), syntax.Spec())
+	f := gosetta.Attributes().PassFactory(typedtree.Spec(), syntax.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[syntax.IntLit]().Compute(typedmodel.InferIntLit),
 		f.For[syntax.TrueLit]().Use(types.Bool),

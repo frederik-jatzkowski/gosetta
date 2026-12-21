@@ -8,7 +8,7 @@ import (
 )
 
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory(build.Types())
+	f := gosetta.IR().Factory(build.Types())
 	program, entry := f.Sort("Program"), f.Sort("Entry")
 	return f.Spec(program,
 		f.Record(program, f.ListField("Entries", entry)),

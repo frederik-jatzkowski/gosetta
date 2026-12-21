@@ -44,8 +44,8 @@ type graphVertices []graphVertex
 type graphEdges []graphEdge
 type graphRoots []graphRootSet
 
-// NewGraphIRFactory creates a factory for directed graph schemas.
-func NewGraphIRFactory(compiler compilerBinding) graphIRFactory {
+// IRFactory creates a factory for directed graph schemas.
+func (GraphFactories) IRFactory(compiler compilerBinding) graphIRFactory {
 	return graphIRFactory{compiler: compiler}
 }
 

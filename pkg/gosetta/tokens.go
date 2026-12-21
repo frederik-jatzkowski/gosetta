@@ -24,8 +24,10 @@ type tokenRule struct {
 	err  error
 }
 
-// NewTokenFactory creates a factory for ordered lexer specifications.
-func NewTokenFactory(compiler compilerBinding) tokenFactory { return tokenFactory{compiler: compiler} }
+// TokenFactory creates a factory for ordered lexer specifications.
+func (SyntaxFactories) TokenFactory(compiler compilerBinding) tokenFactory {
+	return tokenFactory{compiler: compiler}
+}
 
 func (f tokenFactory) Spec(rules ...tokenRule) *TokenSpec {
 	spec := &TokenSpec{specSource: captureSpecSource().withCompiler(f.compiler)}

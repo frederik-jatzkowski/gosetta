@@ -26,7 +26,7 @@ func TestProjectionSpecChecksCollectors(t *testing.T) {
 			graph:   {Package: "defgraph", ImportPath: internal + pass + "defgraph"},
 		},
 	}
-	f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec())
+	f := gosetta.Graphs().ProjectionFactory(optir.Spec(), defgraph.Spec())
 	for _, test := range []struct {
 		spec *gosetta.GraphProjectionSpec
 		err  string

@@ -10,7 +10,7 @@ import (
 
 // Spec declares MiniCalc's grammar and flat AST variants.
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory(build.Types())
+	f := gosetta.Syntax().SyntaxFactory(build.Types())
 	program := f.NonTerminal("Program")
 	statements := f.NonTerminal("Statements")
 	stmt := f.NonTerminal("Stmt")

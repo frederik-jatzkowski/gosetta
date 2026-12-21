@@ -10,7 +10,7 @@ An attribute tree spec chooses which variants gain a field. In the stage's
 
 ```go
 func Spec() *gosetta.AttrTreeSpec[types.Type] {
-    f := gosetta.NewAttrTreeFactory[types.Type]()
+    f := gosetta.Attributes().TreeFactory[types.Type]()
     return f.From(resolvedtree.Spec(), "DeclaredType",
         f.On[resolvedmodel.LetStmt](),
     )
@@ -22,7 +22,7 @@ supplies a rule for every declared variant:
 
 ```go
 func Spec() *gosetta.AttrSpec {
-    f := gosetta.NewAttrPassFactory(declaredtree.Spec(), resolved.Spec())
+    f := gosetta.Attributes().PassFactory(declaredtree.Spec(), resolved.Spec())
     return f.Pass(
         f.Indices(),
         f.Rules(
@@ -33,6 +33,9 @@ func Spec() *gosetta.AttrSpec {
     )
 }
 ```
+
+`PassFactory` infers the attribute type from the output tree spec. The
+explicit form here is `gosetta.Attributes().PassFactory[types.Type](declaredtree.Spec(), resolved.Spec())`.
 
 `Use` supplies a constant. `FromDeclaration` and `FromReference` query a
 definition table using the [scope and visibility rules](definitions.md).

@@ -27,8 +27,8 @@ type attrTree struct {
 // AttrTreeSpec describes the output node types of an attribute pass.
 type AttrTreeSpec[A any] struct{ attrTree }
 
-// NewAttrTreeFactory creates a factory for an attribute tree.
-func NewAttrTreeFactory[A any]() attrTreeFactory[A] { return attrTreeFactory[A]{} }
+// TreeFactory creates a factory for an attribute tree.
+func (AttributeFactories) TreeFactory[A any]() attrTreeFactory[A] { return attrTreeFactory[A]{} }
 
 func (attrTreeFactory[A]) On[S any]() attrTarget { return attrTarget{reflect.TypeFor[S]()} }
 

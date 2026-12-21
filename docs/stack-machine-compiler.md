@@ -16,7 +16,7 @@ Each spec below comes from the working example.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-	f := gosetta.NewTokenFactory(build.Types())
+	f := gosetta.Syntax().TokenFactory(build.Types())
 	return f.Spec(
 		f.Symbol("Add", "add"),
 		f.Symbol("Sub", "sub"),
@@ -44,7 +44,7 @@ the type pass to check.
 
 ~~~go
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory(build.Types())
+	f := gosetta.Syntax().SyntaxFactory(build.Types())
 	program := f.NonTerminal("Program")
 	expr := f.NonTerminal("Expr")
 	return f.Spec(program, f.Productions(
@@ -117,7 +117,7 @@ The integer rule checks the literal's range. Operator helpers read the types fro
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.NewAttrPassFactory(typedtree.Spec(), syntax.Spec())
+	f := gosetta.Attributes().PassFactory(typedtree.Spec(), syntax.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[syntax.IntLit]().Compute(typedmodel.InferIntLit),
 		f.For[syntax.TrueLit]().Use(types.Bool),
@@ -148,7 +148,7 @@ For `add true 1`, both children get types and the parent reports
 
 ~~~go
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory(build.Types())
+	f := gosetta.IR().Factory(build.Types())
 	program := f.Sort("Program")
 	op := f.Sort("Op")
 	return f.Spec(program,
@@ -177,7 +177,7 @@ The compiler runs one top-down [Transform pass](transform.md) after type checkin
 
 ~~~go
 func Spec() *gosetta.TransformSpec {
-	f := gosetta.NewTransformPassFactory(typed.Spec())
+	f := gosetta.Passes().TransformFactory(typed.Spec())
 	return f.Pass(
 		f.Driver(f.TopDown()),
 		f.Rules(f.Rewrite(constfoldmodel.FoldExpr)),
@@ -195,7 +195,7 @@ The generated `Run` returns the typed program and whether any rewrite fired.
 
 ~~~go
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[Context](typed.Spec(), ir.Spec())
+	f := gosetta.IR().LoweringFactory[Context](typed.Spec(), ir.Spec())
 	programNode := f.For[typed.ProgramNode]()
 	intLit := f.For[typed.IntLit]()
 	trueLit := f.For[typed.TrueLit]()

@@ -26,8 +26,8 @@ type graphAnalysisFactory struct {
 	stage string
 }
 
-// NewGraphAnalysisPassFactory binds an analysis to a graph schema and stage.
-func NewGraphAnalysisPassFactory(graph *GraphIRSpec) graphAnalysisFactory {
+// AnalysisFactory binds an analysis to a graph schema and stage.
+func (GraphFactories) AnalysisFactory(graph *GraphIRSpec) graphAnalysisFactory {
 	return graphAnalysisFactory{graph, graph.producerKey()}
 }
 
