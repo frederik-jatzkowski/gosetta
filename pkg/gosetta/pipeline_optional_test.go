@@ -37,8 +37,10 @@ func TestOptionalProjectionRejectsUnrelatedOutput(t *testing.T) {
 	from := pipelineTree{pkg: "example.com/input", root: "Program"}
 	pkg := types.NewPackage("example.com/other", "other")
 	unrelated := types.NewNamed(types.NewTypeName(0, pkg, "Program", nil), types.NewStruct(nil, nil), nil)
-	_, err := optionalProjection(nil, from, unrelated, nil)
-	if err == nil || !strings.Contains(err.Error(), "or an attributed descendant") {
-		t.Fatalf("expected unrelated output error, got %v", err)
+	for _, role := range []string{"optional", "fixed-point"} {
+		_, err := treePipelineProjection(nil, from, unrelated, nil, role)
+		if err == nil || !strings.Contains(err.Error(), role+" pipeline returns") {
+			t.Errorf("expected unrelated output error for %s pipeline, got %v", role, err)
+		}
 	}
 }

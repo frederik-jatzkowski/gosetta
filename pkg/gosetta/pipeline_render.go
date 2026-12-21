@@ -19,14 +19,23 @@ func buildPipeline(spec interface {
 		return nil, err
 	}
 	settings, steps := spec.pipelineDetails()
-	var optional *optionalDriver
-	var input treeSpec
+	input, callback, resultType, role := treePipelineOptions(spec)
+	var driver *treePipelineDriver
 	var declared pipelineTree
 	var extra []specLocation
-	if description, ok := spec.(optionalPipelineDescription); ok {
-		options := description.optionalDetails()
-		input = options.input
-		predicate, err := resolveOptionalPredicate(options.enabled, settings)
+	if role != "" {
+		callableRole := "optional predicate"
+		if role == "fixed-point" {
+			callableRole = "fixed-point limit"
+			rewrites, err := fixedPointRewrites(steps)
+			if err != nil {
+				return nil, err
+			}
+			if !rewrites {
+				return nil, fmt.Errorf("fixed-point pipeline requires a transform on its primary tree flow")
+			}
+		}
+		callable, err := resolveSettingsCallable(callback, settings, resultType, callableRole)
 		if err != nil {
 			return nil, err
 		}
@@ -34,27 +43,27 @@ func buildPipeline(spec interface {
 		if err != nil {
 			return nil, err
 		}
-		optional = &optionalDriver{predicate: predicate}
-		extra = append(extra, specLocation{StageLocation: stageLocation{ImportPath: predicate.pkg}})
+		driver = &treePipelineDriver{callback: callable, iterative: role == "fixed-point"}
+		extra = append(extra, specLocation{StageLocation: stageLocation{ImportPath: callable.pkg}})
 	}
 	resolver, output, err := resolvePipeline(location, settings, model.ctx.Compiler.Diagnostic, steps, spec.isAnalysis(), extra...)
 	if err != nil {
 		return nil, err
 	}
-	if optional != nil {
+	if driver != nil {
 		if !declared.matches(resolver.input.typ) {
-			return nil, fmt.Errorf("optional pipeline starts with %s, expected %s.%s", resolver.input.typ, declared.pkg, declared.root)
+			return nil, fmt.Errorf("%s pipeline starts with %s, expected %s.%s", role, resolver.input.typ, declared.pkg, declared.root)
 		}
-		pkg, err := resolver.loader.Import(optional.predicate.pkg)
+		pkg, err := resolver.loader.Import(driver.callback.pkg)
 		if err != nil {
 			return nil, err
 		}
-		optional.predicate.packageName = pkg.Name()
-		optional.projection, err = optionalProjection(input, declared, output.typ, steps)
+		driver.callback.packageName = pkg.Name()
+		driver.projection, err = treePipelineProjection(input, declared, output.typ, steps, role)
 		if err != nil {
 			return nil, err
 		}
-		resolver.optional = optional
+		resolver.treeDriver = driver
 	}
 	files := renderGoPipeline(model.ctx, settings, resolver, output)
 	lean, err := renderLeanPipeline(*model, settings, resolver, output)
@@ -115,9 +124,9 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 	var body strings.Builder
 	fmt.Fprintf(&body, "package %s\n\n", ctx.Package)
 	outputType := typeName(output.typ)
-	if resolver.optional != nil {
+	if resolver.treeDriver != nil {
 		outputType = typeName(resolver.input.typ)
-		if projection := resolver.optional.projection; projection != nil {
+		if projection := resolver.treeDriver.projection; projection != nil {
 			projection.renderGo(&body, &render)
 		}
 	}
@@ -139,13 +148,35 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 	if settings.PkgPath() != ctx.Compiler.Diagnostic.PkgPath() {
 		settingsType = render.typeName(settings)
 	}
-	fmt.Fprintf(&body, "func Run(settings %s, input %s", settingsType, typeName(resolver.input.typ))
+	params := fmt.Sprintf("settings %s, input %s", settingsType, typeName(resolver.input.typ))
 	for _, input := range resolver.external {
-		fmt.Fprintf(&body, ", %s %s", input.goRef, typeName(input.typ))
+		params += fmt.Sprintf(", %s %s", input.goRef, typeName(input.typ))
 	}
-	fmt.Fprintf(&body, ") lean.Result[%s, gosetta.Diagnostics] {\n", outputType)
-	if resolver.optional != nil {
-		fmt.Fprintf(&body, "if !%s(settings) { return lean.Ok[%s, gosetta.Diagnostics](input) }\n", resolver.optional.predicate.goName(&render), outputType)
+	entry, resultType := "Run", outputType
+	if !resolver.analysis {
+		entry = "RunTracked"
+		resultType = render.qualifier(transformImport) + "Step[" + outputType + "]"
+		fmt.Fprintf(&body, "func Run(%s) lean.Result[%s, gosetta.Diagnostics] {\n", params, outputType)
+		fmt.Fprintf(&body, "result := RunTracked(settings, input)\nif failure := result.Error(); failure.IsSome() { return lean.Err[%s](failure.UnwrapOr(gosetta.Diagnostics{})) }\n", outputType)
+		fmt.Fprintf(&body, "return lean.Ok[%s, gosetta.Diagnostics](result.Value().UnwrapOr(%s{}).Value)\n}\n", outputType, resultType)
+	}
+	driver := resolver.treeDriver
+	if driver != nil && driver.iterative {
+		fmt.Fprintf(&body, "func RunTracked(%s) lean.Result[%s, gosetta.Diagnostics] {\n", params, resultType)
+		fmt.Fprintf(&body, "current := %s{Value: input}\n", resultType)
+		fmt.Fprintf(&body, "for remaining := %s(settings); remaining > 0; remaining-- {\n", driver.callback.goName(&render))
+		fmt.Fprintln(&body, "result := runRound(settings, current.Value)\nif result.IsErr() { return result }")
+		fmt.Fprintf(&body, "round := result.Value().UnwrapOr(%s{})\n", resultType)
+		fmt.Fprintln(&body, "current.Value = round.Value\ncurrent.Changed = current.Changed || round.Changed\nif !round.Changed { break }\n}")
+		fmt.Fprintf(&body, "return lean.Ok[%s, gosetta.Diagnostics](current)\n}\n", resultType)
+		entry = "runRound"
+	}
+	fmt.Fprintf(&body, "func %s(%s) lean.Result[%s, gosetta.Diagnostics] {\n", entry, params, resultType)
+	if driver != nil && !driver.iterative {
+		fmt.Fprintf(&body, "if !%s(settings) { return lean.Ok[%s, gosetta.Diagnostics](%s{Value: input}) }\n", driver.callback.goName(&render), resultType, resultType)
+	}
+	if !resolver.analysis {
+		fmt.Fprintln(&body, "changed := false")
 	}
 	for i, call := range resolver.calls {
 		var args []string
@@ -156,14 +187,28 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 			args = append(args, input.goRef)
 		}
 		name := fmt.Sprintf("value%d", i)
-		operation := fmt.Sprintf("%s%s(%s)", render.qualifier(call.owner.ImportPath), call.entry, strings.Join(args, ", "))
+		entry := call.entry
+		if call.tracked {
+			entry = "RunTracked"
+		}
+		operation := fmt.Sprintf("%s%s(%s)", render.qualifier(call.owner.ImportPath), entry, strings.Join(args, ", "))
 		switch {
 		case call.fallible:
 			fmt.Fprintf(&body, "result%d := %s\n", i, operation)
-			fmt.Fprintf(&body, "if failure := result%d.Error(); failure.IsSome() { return lean.Err[%s](failure.UnwrapOr(gosetta.Diagnostics{})) }\n", i, outputType)
-			fmt.Fprintf(&body, "var zero%d %s\n%s := result%d.Value().UnwrapOr(zero%d)\n", i, typeName(call.output), name, i, i)
+			fmt.Fprintf(&body, "if failure := result%d.Error(); failure.IsSome() { return lean.Err[%s](failure.UnwrapOr(gosetta.Diagnostics{})) }\n", i, resultType)
+			if call.tracked {
+				step := render.qualifier(transformImport) + "Step[" + typeName(call.output) + "]"
+				fmt.Fprintf(&body, "step%d := result%d.Value().UnwrapOr(%s{})\n", i, i, step)
+				fmt.Fprintf(&body, "changed = changed || step%d.Changed\n%s := step%d.Value\n", i, name, i)
+			} else {
+				fmt.Fprintf(&body, "var zero%d %s\n%s := result%d.Value().UnwrapOr(zero%d)\n", i, typeName(call.output), name, i, i)
+			}
 		case call.transform:
-			fmt.Fprintf(&body, "%s := %s.Value\n", name, operation)
+			if resolver.analysis {
+				fmt.Fprintf(&body, "%s := %s.Value\n", name, operation)
+			} else {
+				fmt.Fprintf(&body, "step%d := %s\nchanged = changed || step%d.Changed\n%s := step%d.Value\n", i, operation, i, name, i)
+			}
 		default:
 			fmt.Fprintf(&body, "%s := %s\n", name, operation)
 		}
@@ -182,8 +227,8 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 		}
 	}
 	result := output.goRef
-	if resolver.optional != nil && resolver.optional.projection != nil {
-		result = "projectTree" + resolver.optional.projection.to.root + "(" + result + ")"
+	if resolver.treeDriver != nil && resolver.treeDriver.projection != nil {
+		result = "projectTree" + resolver.treeDriver.projection.to.root + "(" + result + ")"
 	}
 	if resolver.analysis {
 		var fields []string
@@ -192,7 +237,10 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 		}
 		result = "Results{" + strings.Join(fields, ", ") + "}"
 	}
-	fmt.Fprintf(&body, "return lean.Ok[%s, gosetta.Diagnostics](%s)\n}\n", outputType, result)
+	if !resolver.analysis {
+		result = fmt.Sprintf("%s{Value: %s, Changed: changed}", resultType, result)
+	}
+	fmt.Fprintf(&body, "return lean.Ok[%s, gosetta.Diagnostics](%s)\n}\n", resultType, result)
 	return render.file(body.String())
 }
 
@@ -263,10 +311,10 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		}
 		imports[model.moduleName(call.owner.ImportPath, stem)] = true
 	}
-	if resolver.optional != nil {
-		predicate := resolver.optional.predicate
+	if resolver.treeDriver != nil {
+		predicate := resolver.treeDriver.callback
 		imports[model.moduleName(predicate.pkg, predicate.packageName)] = true
-		if projection := resolver.optional.projection; projection != nil {
+		if projection := resolver.treeDriver.projection; projection != nil {
 			imports[model.moduleName(projection.from.pkg, projection.from.moduleStem)] = true
 			imports[model.moduleName(projection.to.pkg, projection.to.moduleStem)] = true
 		}
@@ -321,10 +369,10 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		}
 	}
 	outputType := leanPipelineType(output.typ)
-	if resolver.optional != nil {
+	if resolver.treeDriver != nil {
 		settingsName = "settings"
 		outputType = leanPipelineType(resolver.input.typ)
-		if projection := resolver.optional.projection; projection != nil {
+		if projection := resolver.treeDriver.projection; projection != nil {
 			projection.renderLean(&body)
 		}
 	}
@@ -336,16 +384,41 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		}
 		fmt.Fprintln(&body)
 	}
-	fmt.Fprintf(&body, "noncomputable def Run (%s : %s)%s (input : %s)",
+	signature := fmt.Sprintf("(%s : %s)%s (input : %s)",
 		settingsName, settingsType, leanArgs(params), leanPipelineType(resolver.input.typ))
 	for _, input := range resolver.external {
-		fmt.Fprintf(&body, " (%s : %s)", input.lean, leanPipelineType(input.typ))
+		signature += fmt.Sprintf(" (%s : %s)", input.lean, leanPipelineType(input.typ))
 	}
-	fmt.Fprintf(&body, " : Except %s %s := do\n", diagnostics, outputType)
-	if resolver.optional != nil {
-		fmt.Fprintf(&body, "  if !(%s settings) then return input\n", resolver.optional.predicate.leanName())
+	entry, resultType, bodySignature := "Run", outputType, signature
+	driver := resolver.treeDriver
+	if !resolver.analysis {
+		entry = "RunTracked"
+		resultType = "(" + outputType + " × Bool)"
+	}
+	if driver != nil && driver.iterative {
+		entry = "runRound"
+		if !slices.ContainsFunc(resolver.calls, func(call pipelineCall) bool { return call.settings }) {
+			bodySignature = strings.Replace(signature, "(settings :", "(_settings :", 1)
+		}
+		fmt.Fprintf(&body, `private def iterate {Tree : Type} (round : Tree → Except %s (Tree × Bool)) :
+    Nat → (Tree × Bool) → Except %s (Tree × Bool)
+  | 0, current => .ok current
+  | remaining + 1, current => do
+      let next ← round current.1
+      let result := (next.1, current.2 || next.2)
+      if next.2 then iterate round remaining result else pure result
+
+`, diagnostics, diagnostics)
+	}
+	if driver != nil && driver.iterative {
+		fmt.Fprint(&body, "private ")
+	}
+	fmt.Fprintf(&body, "noncomputable def %s %s : Except %s %s := do\n", entry, bodySignature, diagnostics, resultType)
+	if driver != nil && !driver.iterative {
+		fmt.Fprintf(&body, "  if !(%s settings) then return (input, false)\n", driver.callback.leanName())
 	}
 	cursor := 0
+	var changes []string
 	for i, call := range resolver.calls {
 		callee := "Gosetta." + leanIdent(call.owner.ImportPath) + ".Run"
 		var args []string
@@ -361,22 +434,34 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		case pipelineDescription:
 			args = append(args, arguments[cursor:cursor+len(call.contracts)]...)
 			cursor += len(call.contracts)
+			if call.tracked {
+				callee += "Tracked"
+			}
 		}
 		for _, input := range call.inputs {
 			args = append(args, input.lean)
 		}
 		name := fmt.Sprintf("value%d", i)
-		if call.fallible {
+		switch {
+		case call.tracked || call.transform && !resolver.analysis:
+			bind := ":="
+			if call.tracked {
+				bind = "←"
+			}
+			fmt.Fprintf(&body, "  let step%d %s %s %s\n", i, bind, callee, strings.Join(args, " "))
+			fmt.Fprintf(&body, "  let %s := step%d.1\n", name, i)
+			changes = append(changes, fmt.Sprintf("step%d.2", i))
+		case call.fallible:
 			fmt.Fprintf(&body, "  let %s ← %s %s\n", name, callee, strings.Join(args, " "))
-		} else if call.transform {
+		case call.transform:
 			fmt.Fprintf(&body, "  let %s := (%s %s).1\n", name, callee, strings.Join(args, " "))
-		} else {
+		default:
 			fmt.Fprintf(&body, "  let %s := %s %s\n", name, callee, strings.Join(args, " "))
 		}
 	}
 	result := output.lean
-	if resolver.optional != nil && resolver.optional.projection != nil {
-		result = "(projectTree" + resolver.optional.projection.to.root + " " + result + ")"
+	if resolver.treeDriver != nil && resolver.treeDriver.projection != nil {
+		result = "(projectTree" + resolver.treeDriver.projection.to.root + " " + result + ")"
 	}
 	if resolver.analysis {
 		var fields []string
@@ -385,7 +470,22 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		}
 		result = "⟨" + strings.Join(fields, ", ") + "⟩"
 	}
-	fmt.Fprintf(&body, "  pure %s\n\nend %s\n", result, model.namespace())
+	if !resolver.analysis {
+		if len(changes) == 0 {
+			changes = append(changes, "false")
+		}
+		result = "(" + result + ", " + strings.Join(changes, " || ") + ")"
+	}
+	fmt.Fprintf(&body, "  pure %s\n\n", result)
+	if driver != nil && driver.iterative {
+		fmt.Fprintf(&body, "noncomputable def RunTracked %s : Except %s %s :=\n", signature, diagnostics, resultType)
+		fmt.Fprintf(&body, "  iterate (runRound settings%s) (%s settings).toNat (input, false)\n\n", leanArgs(arguments), driver.callback.leanName())
+	}
+	if !resolver.analysis {
+		fmt.Fprintf(&body, "noncomputable def Run %s : Except %s %s := do\n", signature, diagnostics, outputType)
+		fmt.Fprintf(&body, "  let result ← RunTracked %s%s input\n  pure result.1\n\n", settingsName, leanArgs(arguments))
+	}
+	fmt.Fprintf(&body, "end %s\n", model.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: body.String()}, nil
 }
 

@@ -12,6 +12,9 @@ func RewriteLiteral(expr inferredmodel.Expr) lean.Option[inferredmodel.Expr] {
 		if node.Value == 4 {
 			return lean.Some(inferredmodel.NewExprIntLit(inferredmodel.IntLit{Value: 17, InferredType: node.InferredType}))
 		}
+		if node.Value == 17 {
+			return lean.Some(inferredmodel.NewExprIntLit(inferredmodel.IntLit{Value: 23, InferredType: node.InferredType}))
+		}
 	case inferredmodel.VarExpr:
 	case inferredmodel.AddExpr:
 	case inferredmodel.MulExpr:

@@ -10,7 +10,8 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/ir.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/typed_tree.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/typed.go
-      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/constfold.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/internal/optimize/tools/gosettagen/constfold.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/optimize.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/lowered.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/frontend.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/middle.go

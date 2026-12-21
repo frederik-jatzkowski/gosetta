@@ -1,4 +1,4 @@
-package optional
+package optional_test
 
 import (
 	"reflect"
@@ -9,7 +9,10 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional/listprojection"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional/repeat"
+	"github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
 func TestOptionalProjectionPreservesEarlierFieldsAndOrder(t *testing.T) {
@@ -33,18 +36,35 @@ func TestOptionalProjectionPreservesEarlierFieldsAndOrder(t *testing.T) {
 		})
 	}
 	input := resolved("int", 4)
-	result := Run(build.DefaultSettings(), input)
+	result := optional.Run(build.DefaultSettings(), input)
 	if result.IsErr() || !reflect.DeepEqual(result.Value().UnwrapOr(resolvedmodel.Program{}), resolved("int", 17)) {
 		t.Fatalf("enabled driver failed to retain the rewrite after projection: %v", result)
 	}
 
 	invalid := resolved("invalid", 4)
-	if result := Run(build.DefaultSettings(), invalid); !result.IsErr() {
+	if result := optional.Run(build.DefaultSettings(), invalid); !result.IsErr() {
 		t.Fatal("enabled driver accepted an invalid type")
 	}
-	skipped := Run(build.Settings{OptimizationLevel: 1}, invalid)
+	skipped := optional.Run(build.Settings{OptimizationLevel: 1}, invalid)
 	if skipped.IsErr() || !reflect.DeepEqual(skipped.Value().UnwrapOr(resolvedmodel.Program{}), invalid) {
 		t.Fatalf("skipped driver failed to return the input: %v", skipped)
+	}
+
+	var zero transform.Step[resolvedmodel.Program]
+	folded := repeat.RunTracked(build.DefaultSettings(), input)
+	if step := folded.Value().UnwrapOr(zero); folded.IsErr() || !step.Changed || !reflect.DeepEqual(step.Value, resolved("int", 23)) {
+		t.Fatalf("nested rewrite did not reach its fixed point: %v", folded)
+	}
+	stable := repeat.RunTracked(build.DefaultSettings(), resolved("int", 23))
+	if step := stable.Value().UnwrapOr(zero); stable.IsErr() || step.Changed || !reflect.DeepEqual(step.Value, resolved("int", 23)) {
+		t.Fatalf("stable input reported a rewrite: %v", stable)
+	}
+	skippedRound := repeat.RunTracked(build.Settings{OptimizationLevel: 1}, invalid)
+	if step := skippedRound.Value().UnwrapOr(zero); skippedRound.IsErr() || step.Changed || !reflect.DeepEqual(step.Value, invalid) {
+		t.Fatalf("skipped nested pipeline reported a rewrite: %v", skippedRound)
+	}
+	if result := repeat.RunTracked(build.DefaultSettings(), invalid); !result.IsErr() {
+		t.Fatal("fixed-point pipeline did not propagate a nested diagnostic")
 	}
 }
 

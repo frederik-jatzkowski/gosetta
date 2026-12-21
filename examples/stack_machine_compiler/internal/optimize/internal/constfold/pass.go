@@ -3,7 +3,7 @@
 package constfold
 
 import (
-	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/constfold/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )

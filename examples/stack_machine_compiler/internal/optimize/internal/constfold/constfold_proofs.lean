@@ -1,9 +1,9 @@
-import examples.stack_machine_compiler.internal.constfold.pass_gen
+import examples.stack_machine_compiler.internal.optimize.internal.constfold.pass_gen
 
-namespace Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/constfold».Proofs
+namespace Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold».Proofs
 
 open GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model»
-open GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/constfold/model»
+open GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold/model»
 
 private abbrev Value := Sum Int Bool
 
@@ -121,4 +121,4 @@ theorem bottomUpProgramPreserves (program : Program) :
   cases payload
   exact bottomUpPreserves _
 
-end Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/constfold».Proofs
+end Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold».Proofs

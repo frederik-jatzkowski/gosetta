@@ -23,30 +23,48 @@ type optionalPipeline struct {
 	enabled any
 }
 
-type optionalPredicate struct {
+type settingsCallable struct {
 	pkg, packageName, function, receiver string
 }
 
-type optionalDriver struct {
-	predicate  optionalPredicate
+type treePipelineDriver struct {
+	callback   settingsCallable
+	iterative  bool
 	projection *treeProjection
 }
 
-func resolveOptionalPredicate(fn any, settings reflect.Type) (optionalPredicate, error) {
+func treePipelineOptions(spec any) (treeSpec, any, reflect.Type, string) {
+	switch spec := spec.(type) {
+	case optionalPipelineDescription:
+		options := spec.optionalDetails()
+		return options.input, options.enabled, reflect.TypeFor[bool](), "optional"
+	case fixedPointPipelineDescription:
+		options := spec.fixedPointDetails()
+		return options.input, options.maxIterations, reflect.TypeFor[uint](), "fixed-point"
+	default:
+		return nil, nil, nil, ""
+	}
+}
+
+func resolveOptionalPredicate(fn any, settings reflect.Type) (settingsCallable, error) {
+	return resolveSettingsCallable(fn, settings, reflect.TypeFor[bool](), "optional predicate")
+}
+
+func resolveSettingsCallable(fn any, settings, result reflect.Type, role string) (settingsCallable, error) {
 	raw, typ, err := attrFunction(fn)
-	if err != nil || typ != reflect.FuncOf([]reflect.Type{settings}, []reflect.Type{reflect.TypeFor[bool]()}, false) {
-		return optionalPredicate{}, fmt.Errorf("optional predicate must be an exported function or settings method expression of type func(%s) bool", settings)
+	if err != nil || typ != reflect.FuncOf([]reflect.Type{settings}, []reflect.Type{result}, false) {
+		return settingsCallable{}, fmt.Errorf("%s must be an exported function or settings method expression of type func(%s) %s", role, settings, result)
 	}
 	name, err := url.PathUnescape(raw)
 	if err != nil {
-		return optionalPredicate{}, fmt.Errorf("invalid optional predicate name %q: %w", raw, err)
+		return settingsCallable{}, fmt.Errorf("invalid %s name %q: %w", role, raw, err)
 	}
 	i := strings.LastIndexByte(name, '.')
 	pkg, function := name[:i], name[i+1:]
 	if !token.IsIdentifier(function) || !token.IsExported(function) {
-		return optionalPredicate{}, fmt.Errorf("optional predicate %s must be exported", name)
+		return settingsCallable{}, fmt.Errorf("%s %s must be exported", role, name)
 	}
-	predicate := optionalPredicate{pkg: pkg, function: function}
+	predicate := settingsCallable{pkg: pkg, function: function}
 	if method, ok := settings.MethodByName(function); ok &&
 		method.Func.Pointer() == reflect.ValueOf(fn).Pointer() &&
 		pkg == settings.PkgPath()+"."+settings.Name() {
@@ -56,7 +74,7 @@ func resolveOptionalPredicate(fn any, settings reflect.Type) (optionalPredicate,
 	file, _ := runtime.FuncForPC(pc).FileLine(pc)
 	syntax, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ParseComments)
 	if err != nil {
-		return optionalPredicate{}, fmt.Errorf("read optional predicate %s: %w", name, err)
+		return settingsCallable{}, fmt.Errorf("read %s %s: %w", role, name, err)
 	}
 	for _, decl := range syntax.Decls {
 		function, ok := decl.(*ast.FuncDecl)
@@ -80,10 +98,10 @@ func resolveOptionalPredicate(fn any, settings reflect.Type) (optionalPredicate,
 		}
 		break
 	}
-	return optionalPredicate{}, fmt.Errorf("optional predicate %s must be directly declared with //golean:export", name)
+	return settingsCallable{}, fmt.Errorf("%s %s must be directly declared with //golean:export", role, name)
 }
 
-func (p optionalPredicate) goName(r *attrRender) string {
+func (p settingsCallable) goName(r *attrRender) string {
 	prefix := r.qualifier(p.pkg)
 	if p.receiver != "" {
 		prefix += p.receiver + "."
@@ -91,7 +109,7 @@ func (p optionalPredicate) goName(r *attrRender) string {
 	return prefix + p.function
 }
 
-func (p optionalPredicate) leanName() string {
+func (p settingsCallable) leanName() string {
 	name := p.function
 	if p.receiver != "" {
 		name = p.receiver + "$" + name
@@ -141,6 +159,8 @@ func pipelineTreeCandidates(steps []pipelineStep) []treeSpec {
 			candidates = append(candidates, step.upstream)
 		case optionalPipelineDescription:
 			candidates = append(candidates, step.optionalDetails().input)
+		case fixedPointPipelineDescription:
+			candidates = append(candidates, step.fixedPointDetails().input)
 		case pipelineDescription:
 			_, children := step.pipelineDetails()
 			candidates = append(candidates, pipelineTreeCandidates(children)...)
@@ -149,7 +169,7 @@ func pipelineTreeCandidates(steps []pipelineStep) []treeSpec {
 	return candidates
 }
 
-func optionalProjection(input treeSpec, declared pipelineTree, output types.Type, steps []pipelineStep) (*treeProjection, error) {
+func treePipelineProjection(input treeSpec, declared pipelineTree, output types.Type, steps []pipelineStep, role string) (*treeProjection, error) {
 	if declared.matches(output) {
 		return nil, nil
 	}
@@ -176,5 +196,5 @@ func optionalProjection(input treeSpec, declared pipelineTree, output types.Type
 			break
 		}
 	}
-	return nil, fmt.Errorf("optional pipeline returns %s, which is not the input tree %s.%s or an attributed descendant", output, declared.pkg, declared.root)
+	return nil, fmt.Errorf("%s pipeline returns %s, which is not the input tree %s.%s or an attributed descendant", role, output, declared.pkg, declared.root)
 }

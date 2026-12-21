@@ -67,10 +67,10 @@ func dependenciesFor(spec ownedSpec) ([]specDependency, error) {
 	case pipelineDescription:
 		_, steps := spec.pipelineDetails()
 		dependencies = append(dependencies, executableDependencies(steps)...)
-		if optional, ok := spec.(optionalPipelineDescription); ok {
-			input := optional.optionalDetails().input
+		input, _, _, role := treePipelineOptions(spec)
+		if role != "" {
 			if input == nil || reflect.ValueOf(input).Kind() == reflect.Pointer && reflect.ValueOf(input).IsNil() {
-				return nil, fmt.Errorf("optional pipeline requires an input tree spec")
+				return nil, fmt.Errorf("%s pipeline requires an input tree spec", role)
 			}
 			if _, attributed := attrTreeInput(input); !attributed {
 				upstream = input

@@ -116,9 +116,30 @@ func TestAnalysisDriverBindsNestedInputsAndPublishesResults(t *testing.T) {
 	ctx.Compiler.Diagnostic = diagnostic
 	generated := renderGoPipeline(ctx, settings, resolver, output)[0].Source
 	if !strings.Contains(generated, ".Run(settings, input, value0.Value0)") ||
-		!strings.Contains(generated, "if failure := result1.Error(); failure.IsSome() { return lean.Err[int]") ||
+		!strings.Contains(generated, "if failure := result1.Error(); failure.IsSome() { return lean.Err[") ||
 		!strings.Contains(generated, ".Run(input, value1.Value0)") {
 		t.Fatalf("unexpected enclosing driver:\n%s", generated)
+	}
+
+	resolver.treeDriver = &treePipelineDriver{
+		callback:  settingsCallable{pkg: settings.PkgPath(), function: "Limit"},
+		iterative: true,
+	}
+	generated = renderGoPipeline(ctx, settings, resolver, output)[0].Source
+	_, round, found := strings.Cut(generated, "func runRound(")
+	if !found || !strings.Contains(generated, "result := runRound(settings, current.Value)") ||
+		!strings.Contains(round, ".Run(settings, input)") ||
+		!strings.Contains(round, ".Run(settings, input, value0.Value0)") ||
+		!strings.Contains(round, ".Run(input, value1.Value0)") {
+		t.Fatalf("expected analysis and its consumer to run inside each round:\n%s", generated)
+	}
+
+	stale := &PipelineSpec[AnalysisTestSettings, AnalysisTestDiagnostic]{specSource: stage("stale")}
+	pkg(stale.key, "package stale; import (\""+leanImport+"\"; \""+settings.PkgPath()+"\"); "+
+		"func Run(gosetta.AnalysisTestSettings, int) lean.Result[int, lean.List[gosetta.AnalysisTestDiagnostic]]")
+	_, _, err = newResolver(false).resolve([]pipelineStep{stale}, pipelineValue{}, nil)
+	if err == nil || !strings.Contains(err.Error(), "compatible RunTracked") {
+		t.Fatalf("expected stale tracked pipeline interface error, got %v", err)
 	}
 
 	_, _, err = newResolver(false).resolve([]pipelineStep{producer, producer, child}, pipelineValue{}, nil)

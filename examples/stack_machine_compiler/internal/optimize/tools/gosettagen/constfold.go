@@ -5,7 +5,7 @@ package main
 import (
 	"log"
 
-	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/constfold"
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold"
 )
 
 func main() {

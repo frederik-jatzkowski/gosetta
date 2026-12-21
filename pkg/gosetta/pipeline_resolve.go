@@ -35,6 +35,7 @@ type pipelineCall struct {
 	settings  bool
 	fallible  bool
 	transform bool
+	tracked   bool
 	inputs    []pipelineValue
 	output    types.Type
 	primary   pipelineValue
@@ -53,7 +54,7 @@ type pipelineResolver struct {
 	analysis   bool
 	external   []pipelineValue
 	results    []pipelineValue
-	optional   *optionalDriver
+	treeDriver *treePipelineDriver
 }
 
 func pipelineOwners(steps []pipelineStep, settings, diagnostic reflect.Type) ([]specLocation, error) {
@@ -316,6 +317,13 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 		}
 		return call, signature, nil
 	}
+	if childPipeline && !r.analysis {
+		tracked, ok := pkg.Scope().Lookup("RunTracked").(*types.Func)
+		if !ok || !validTrackedSignature(signature, tracked.Signature()) {
+			return call, nil, fmt.Errorf("stale pipeline interface: regenerate this package to obtain a compatible RunTracked entry")
+		}
+		call.tracked = true
+	}
 	producer := step.(ownedSpec).producerKey()
 	call.primary = pipelineValue{typ: call.output, goRef: id, lean: id, producer: producer}
 	if attr, ok := step.(*AttrSpec); ok {
@@ -333,6 +341,28 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 		}
 	}
 	return call, signature, nil
+}
+
+func validTrackedSignature(run, tracked *types.Signature) bool {
+	if !types.Identical(run.Params(), tracked.Params()) || run.Variadic() != tracked.Variadic() ||
+		run.Results().Len() != 1 || tracked.Results().Len() != 1 {
+		return false
+	}
+	result := func(sig *types.Signature) *types.Named {
+		named, _ := types.Unalias(sig.Results().At(0).Type()).(*types.Named)
+		if named != nil && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == leanImport &&
+			named.Obj().Name() == "Result" && named.TypeArgs().Len() == 2 {
+			return named
+		}
+		return nil
+	}
+	plain, withStep := result(run), result(tracked)
+	if plain == nil || withStep == nil || !types.Identical(plain.TypeArgs().At(1), withStep.TypeArgs().At(1)) {
+		return false
+	}
+	step, _ := types.Unalias(withStep.TypeArgs().At(0)).(*types.Named)
+	return step != nil && step.Obj().Pkg() != nil && step.Obj().Pkg().Path() == transformImport &&
+		step.Obj().Name() == "Step" && step.TypeArgs().Len() == 1 && types.Identical(step.TypeArgs().At(0), plain.TypeArgs().At(0))
 }
 
 func matchesSettings(goType types.Type, settings reflect.Type) bool {

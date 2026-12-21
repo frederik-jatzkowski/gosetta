@@ -40,7 +40,7 @@ __pycache__/
 /examples/minicalc/internal/validation/contract/contract_verify.lean
 /examples/minicalc/internal/validation/model/validationmodel.lean
 /examples/stack_machine_compiler/internal/build/build.lean
-/examples/stack_machine_compiler/internal/constfold/model/constfoldmodel.lean
+/examples/stack_machine_compiler/internal/optimize/internal/constfold/model/constfoldmodel.lean
 /examples/stack_machine_compiler/internal/ir/ir.lean
 /examples/stack_machine_compiler/internal/lowered/model/loweredmodel.lean
 /examples/stack_machine_compiler/internal/syntax/syntax.lean

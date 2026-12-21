@@ -4,23 +4,46 @@ namespace StackMachineCompilerProofs
 
 local notation "Compiler" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».Run
 local notation "Frontend" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/frontend».Run
-local notation "Middle" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/middle».Run
+local notation "FrontendTracked" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/frontend».RunTracked
+local notation "MiddleTracked" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/middle».RunTracked
 local notation "Typed" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed».Run
 
 theorem parseFailureStopsCompilation (failure : Frontend settings parser source = .error diagnostics) :
     Compiler settings parser source = .error diagnostics := by
-  rw [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».Run, failure]
-  rfl
+  unfold Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/frontend».Run at failure
+  unfold Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».Run
+    Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».RunTracked
+  cases h : FrontendTracked settings parser source with
+  | error actual =>
+      rw [h] at failure
+      change Except.error actual = Except.error diagnostics at failure
+      injection failure with same
+      change Except.error actual = Except.error diagnostics
+      rw [same]
+  | ok step =>
+      rw [h] at failure
+      change Except.ok step.1 = Except.error diagnostics at failure
+      cases failure
 
 theorem typeFailureStopsCompilation (parsed : Frontend settings parser source = .ok program)
     (failure : Typed program = .error diagnostics) :
     Compiler settings parser source = .error diagnostics := by
-  have middleFailed : Middle settings program = .error diagnostics := by
-    rw [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/middle».Run, failure]
+  have middleFailed : MiddleTracked settings program = .error diagnostics := by
+    rw [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/middle».RunTracked, failure]
     rfl
-  rw [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».Run, parsed]
-  change (Middle settings program >>= _) = .error diagnostics
-  rw [middleFailed]
-  rfl
+  unfold Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/frontend».Run at parsed
+  unfold Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».Run
+    Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».RunTracked
+  cases h : FrontendTracked settings parser source with
+  | error d =>
+      rw [h] at parsed
+      change Except.error d = Except.ok program at parsed
+      cases parsed
+  | ok step =>
+      rw [h] at parsed
+      change Except.ok step.1 = Except.ok program at parsed
+      injection parsed with same
+      have stopped : MiddleTracked settings step.1 = .error diagnostics := same ▸ middleFailed
+      simp [bind, Except.bind, stopped]
 
 end StackMachineCompilerProofs

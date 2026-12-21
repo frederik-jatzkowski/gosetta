@@ -4,14 +4,14 @@ package constfold
 
 import (
 	"fmt"
-	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 
-	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/constfold/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed"
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
@@ -19,7 +19,7 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 	const module = "github.com/frederik-jatzkowski/gosetta"
 	const example = module + "/examples/stack_machine_compiler"
 	const internal = example + "/internal"
-	repo, err := filepath.Abs("../../../..")
+	repo, err := filepath.Abs("../../../../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			files, err := specgen.Render(test.spec, specgen.Context{
-				StageLocation: specgen.StageLocation{Package: "fixture", ImportPath: internal + "/constfold"},
+				StageLocation: specgen.StageLocation{Package: "fixture", ImportPath: internal + "/optimize/internal/constfold"},
 				Dependencies:  map[string]specgen.StageLocation{"typed": {ImportPath: internal + "/typed"}},
 			})
 			if err != nil {
@@ -48,7 +48,7 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			write("go.mod", fmt.Sprintf("module %s/transformfixture\n\ngo 1.27.1\n\nrequire %s v0.0.0\nreplace %s => %q\n", example, module, module, filepath.ToSlash(repo)))
+			write("go.mod", fmt.Sprintf("module %s/optimize/transformfixture\n\ngo 1.27.1\n\nrequire %s v0.0.0\nreplace %s => %q\n", internal, module, module, filepath.ToSlash(repo)))
 			for _, file := range files {
 				write(file.Filename, file.Source)
 			}

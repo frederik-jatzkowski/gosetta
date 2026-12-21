@@ -43,6 +43,37 @@ func TestCompileAndRun(t *testing.T) {
 	}
 }
 
+func TestConstantFoldingIterationLimit(t *testing.T) {
+	tests := []struct {
+		level uint
+		adds  int
+	}{
+		{level: 0, adds: 5},
+		{level: 1, adds: 2},
+		{level: 3, adds: 0},
+	}
+	source := lean.ByteArrayFromBytes([]byte("add add add add add 1 2 3 4 5 6"))
+	for _, test := range tests {
+		compiled := Compile(build.Settings{OptimizationLevel: test.level}, source)
+		if compiled.IsErr() {
+			t.Fatalf("level %d: %v", test.level, compiled.Error())
+		}
+		program := compiled.Value().UnwrapOr(ir.Program{})
+		adds := lean.FoldList(program.Ops, 0, func(op ir.Op, count int) int {
+			if _, ok := op.Case().(ir.Add); ok {
+				return count + 1
+			}
+			return count
+		})
+		if adds != test.adds {
+			t.Errorf("level %d: got %d additions, want %d", test.level, adds, test.adds)
+		}
+		if got := vm.Run(program).Value().UnwrapOr(vm.Value{}); got != (vm.Value{Type: types.U8, Byte: 21}) {
+			t.Errorf("level %d: got %+v, want byte 21", test.level, got)
+		}
+	}
+}
+
 func TestRejectInvalidSource(t *testing.T) {
 	for _, test := range []struct {
 		source  string
