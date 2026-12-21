@@ -50,6 +50,10 @@ func parseAtom(input string) ([256]bool, string, error) {
 func parseClass(input string) ([256]bool, string, error) {
 	var mask [256]bool
 	remaining := input[1:]
+	negated := len(remaining) > 0 && remaining[0] == '^'
+	if negated {
+		remaining = remaining[1:]
+	}
 	if remaining == "" || remaining[0] == ']' {
 		return mask, input, fmt.Errorf("expected a non-empty character class")
 	}
@@ -75,6 +79,11 @@ func parseClass(input string) ([256]bool, string, error) {
 	}
 	if remaining == "" {
 		return mask, input, fmt.Errorf("unclosed character class")
+	}
+	if negated {
+		for i := range mask {
+			mask[i] = !mask[i]
+		}
 	}
 	return mask, remaining[1:], nil
 }

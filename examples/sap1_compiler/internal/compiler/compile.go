@@ -10,25 +10,9 @@ import (
 )
 
 func Compile(source []byte) lean.Result[sap1.Program, build.Diagnostics] {
-	checked := Run(build.Settings{}, lean.ByteArrayFromBytes(maskComments(source)))
+	checked := Run(build.Settings{}, lean.ByteArrayFromBytes(source))
 	if !checked.IsOk() {
 		return lean.Err[sap1.Program](checked.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	return lean.Ok[sap1.Program, build.Diagnostics](sap1.Lower(checked.Value().UnwrapOr(typedir.Program{})))
-}
-
-// Gosetta's byte patterns lack negated character classes. Mask comment bytes
-// before lexing so arbitrary comment text is accepted and offsets stay intact.
-func maskComments(source []byte) []byte {
-	masked := append([]byte(nil), source...)
-	for i := 0; i+1 < len(masked); i++ {
-		if masked[i] != '/' || masked[i+1] != '/' {
-			continue
-		}
-		for i < len(masked) && masked[i] != '\n' && masked[i] != '\r' {
-			masked[i] = ' '
-			i++
-		}
-	}
-	return masked
 }

@@ -41,6 +41,38 @@ func TestCompileAndExecute(t *testing.T) {
 	}
 }
 
+func TestLineComments(t *testing.T) {
+	const plain = "func main() { print(7); }"
+	want := compileListing(t, plain)
+	for _, source := range []string{
+		"//\n" + plain,
+		"//π\r\n" + plain,
+		"//π\r" + plain,
+		plain + "//π",
+		plain + "//",
+	} {
+		if got := compileListing(t, source); got != want {
+			t.Errorf("comment changed output for %q", source)
+		}
+	}
+}
+
+func TestDiagnosticByteOffsetAfterComment(t *testing.T) {
+	const source = "//π\r\nfunc main(){ @ }"
+	offset := uint(strings.IndexByte(source, '@'))
+	result := Compile([]byte(source))
+	if result.IsOk() {
+		t.Fatal("invalid source compiled successfully")
+	}
+	matching := lean.FoldList(result.Error().UnwrapOr(build.Diagnostics{}), false, func(d build.Diagnostic, found bool) bool {
+		span := d.Span.UnwrapOr(build.SourceSpan{})
+		return found || d.Span.IsSome() && span.Start == offset && span.End == offset+1
+	})
+	if !matching {
+		t.Fatalf("no diagnostic for invalid byte at offset %d", offset)
+	}
+}
+
 func TestShortCircuitSkipsRightComparison(t *testing.T) {
 	for _, tc := range []struct {
 		left string

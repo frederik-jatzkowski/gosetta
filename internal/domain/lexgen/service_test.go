@@ -54,7 +54,11 @@ func TestCompileRejectsInvalidRules(t *testing.T) {
 		{"", "empty input"},
 		{"x?[a-c]*", "empty input"},
 		{"[z-a]", "descending range"},
-		{"[^a]", "unsupported"},
+		{"[^]", "non-empty"},
+		{"[^a", "unclosed"},
+		{"[^z-a]", "descending range"},
+		{"[a^]", "unsupported"},
+		{"[^a]*", "empty input"},
 		{"[]", "non-empty"},
 		{"[a", "unclosed"},
 		{"a**", "unsupported"},
@@ -64,6 +68,43 @@ func TestCompileRejectsInvalidRules(t *testing.T) {
 		_, err := (Service{}).Compile([]lexgenvalue.Rule{{Name: "Example", Pattern: test.pattern}})
 		if err == nil || !strings.Contains(err.Error(), test.message) {
 			t.Errorf("%q error = %v, want %q", test.pattern, err, test.message)
+		}
+	}
+}
+
+func TestCompileNegatedClasses(t *testing.T) {
+	tests := []struct {
+		pattern string
+		input   string
+		end     int
+	}{
+		{`[^a-c]+`, "\x00A\x80\xffb", 4},
+		{`[^a-c]+`, "cA", 0},
+		{`[^\^]+`, "a^b", 1},
+		{`[\^]+`, "^^a", 2},
+		{`x[^a]?z`, "xyz", 3},
+		{`x[^a]?z`, "xz", 2},
+		{`x[^a]?z`, "xaz", 0},
+		{`//[^\r\n]*`, "//π\r\n", 4},
+		{`//[^\r\n]*`, "//\n", 2},
+	}
+	for _, tt := range tests {
+		states, err := (Service{}).Compile([]lexgenvalue.Rule{{Name: "Example", Pattern: tt.pattern}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, end := 1, 0
+		for i := 0; i < len(tt.input); i++ {
+			state = states[state].Next[tt.input[i]]
+			if state == 0 {
+				break
+			}
+			if states[state].Accept != 0 {
+				end = i + 1
+			}
+		}
+		if end != tt.end {
+			t.Errorf("%s matched %q through byte %d, want %d", tt.pattern, tt.input, end, tt.end)
 		}
 	}
 }

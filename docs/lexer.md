@@ -30,6 +30,15 @@ or more, zero or more, or zero or one occurrence. Use `\t`, `\r`, and
 `\n` for whitespace escapes and a backslash before a pattern metacharacter
 to match it literally. Patterns must consume at least one byte.
 
+A caret immediately after `[` negates a class over all 256 byte values.
+For example, `[^0-9]` matches any byte outside the ASCII digit range.
+Use `\^` for a literal caret. This rule skips line comments and leaves line
+endings to a whitespace rule.
+
+```go
+f.Skip("LineComment", `//[^\r\n]*`)
+```
+
 The generated `tokens_gen.go` provides `Lex([]byte) lean.Result[[]Token, build.Diagnostics]`,
 `TokenKind` constants such as `TokenKindLet`, and value variants such as
 `LetToken{}` and `IdentToken{Name: "x"}`. Each token exposes a `Kind()`

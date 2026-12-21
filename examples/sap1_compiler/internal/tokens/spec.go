@@ -38,6 +38,7 @@ func Spec() *gosetta.TokenSpec {
 		// literals reach type checking as OversizeInt without integer conversion.
 		f.Pattern("Int", `0*[0-9][0-9]?[0-9]?`, f.Int64("Value")),
 		f.Pattern("OversizeInt", `[0-9]+`),
+		f.Skip("LineComment", `//[^\r\n]*`),
 		f.Skip("Whitespace", `[ \t\r\n]+`),
 	)
 }
