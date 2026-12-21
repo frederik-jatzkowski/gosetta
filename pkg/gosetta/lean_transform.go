@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (

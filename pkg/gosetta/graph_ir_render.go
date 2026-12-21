@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -16,12 +18,12 @@ func graphLeanType(typ reflect.Type) string {
 	return (&attrRender{}).leanType(typ.String())
 }
 
-func (s *GraphIRSpec) renderGraphGo(ctx StageContext) SourceFile {
+func (s *GraphIRSpec) renderGraphGo(ctx stageContext) SourceFile {
 	r := attrRender{ctx: ctx, imports: map[string]string{
-		leanImport: "lean", ctx.ImportPath + "/model": "model",
+		leanImport: "lean", diagnosticsImport: "gosetta", ctx.ImportPath + "/model": "model",
 	}}
 	var out, fields, checks, result strings.Builder
-	fmt.Fprintf(&out, "package %s\n\ntype Graph = model.Graph\ntype GraphError = model.GraphError\n", ctx.Package)
+	fmt.Fprintf(&out, "package %s\n\ntype Graph = model.Graph\n", ctx.Package)
 	keys := map[graphVertex]string{}
 	for i, vertex := range s.vertices {
 		v := vertex.def
@@ -61,11 +63,11 @@ func (s *GraphIRSpec) renderGraphGo(ctx StageContext) SourceFile {
 		fmt.Fprintf(&result, "%sData: lean.ArrayFromSlice(%s),\n", root.name, list)
 	}
 	fmt.Fprintf(&out, "\n// GraphInput contains keyed vertices, edges, and root sets.\ntype GraphInput struct {\n%s}\n", fields.String())
-	fmt.Fprintf(&out, "\n// NewGraph resolves keyed links and builds the adjacency arrays.\nfunc NewGraph(input GraphInput) lean.Result[Graph, GraphError] {\n%sreturn lean.Ok[Graph, GraphError](Graph{\n%s})\n}\n", checks.String(), result.String())
+	fmt.Fprintf(&out, "\n// NewGraph resolves keyed links and builds the adjacency arrays.\nfunc NewGraph(input GraphInput) lean.Result[Graph, gosetta.Diagnostics] {\n%sreturn lean.Ok[Graph, gosetta.Diagnostics](Graph{\n%s})\n}\n", checks.String(), result.String())
 	if len(s.vertices) > 0 {
 		r.imports["fmt"] = "fmt"
-		fmt.Fprintln(&out, `func invalidGraph(message string, key any) lean.Result[Graph, GraphError] {
-	return lean.Err[Graph](GraphError{Stage: "graph", Message: fmt.Sprintf(message, key)})
+		fmt.Fprintln(&out, `func invalidGraph(message string, key any) lean.Result[Graph, gosetta.Diagnostics] {
+	return lean.Err[Graph](lean.Cons(gosetta.NewDiagnostic("graph", "graph.invalid_link", fmt.Sprintf(message,key), lean.None[gosetta.SourceSpan]()),gosetta.Diagnostics{}))
 }`)
 	}
 	if len(s.edges) > 0 {

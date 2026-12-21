@@ -1,11 +1,11 @@
 # Define a lexer
 
-Use `NewTokenFactory()` in a `gosetta`-tagged `Spec` function and declare rules
-in priority order. The composer supplies the Go package name.
+Use `NewTokenFactory(build.Types())` in a `gosetta`-tagged `Spec` function and declare rules
+in priority order. Generation uses the package that defines the spec.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-    f := gosetta.NewTokenFactory()
+    f := gosetta.NewTokenFactory(build.Types())
     return f.Spec(
         f.Symbol("Let", "let"),
         f.Pattern("Ident", "[a-z][a-z0-9]*", f.String("Name")),
@@ -16,7 +16,7 @@ func Spec() *gosetta.TokenSpec {
 }
 ~~~
 
-Register the returned builder with the [composer](generation.md).
+Generate the lexer with its [per-spec command](generation.md).
 
 - `Symbol` matches the bytes of a literal string exactly.
 - `Pattern` takes an optional payload descriptor. Use `String(field)` to retain the
@@ -30,20 +30,20 @@ or more, zero or more, or zero or one occurrence. Use `\t`, `\r`, and
 `\n` for whitespace escapes and a backslash before a pattern metacharacter
 to match it literally. Patterns must consume at least one byte.
 
-The generated `tokens_gen.go` provides `Lex([]byte) lean.Result[[]Token, LexError]`,
+The generated `tokens_gen.go` provides `Lex([]byte) lean.Result[[]Token, build.Diagnostics]`,
 `TokenKind` constants such as `TokenKindLet`, and value variants such as
 `LetToken{}` and `IdentToken{Name: "x"}`. Each token exposes a `Kind()`
 method.
 
 At each position, the scanner chooses the rule that consumes the most
 bytes and uses declaration order to break ties. It stops at the first
-unmatched byte or failed integer conversion and returns a `LexError` with the byte offset and message.
+unmatched byte or failed integer conversion and returns a diagnostic with a byte span and message.
 
 ## eDSL reference
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewTokenFactory()`, `Spec(rules...)` | Build a lexer from rules in priority order. |
+| `NewTokenFactory(build.Types())`, `Spec(rules...)` | Build a lexer from rules in priority order. |
 | `Symbol(name, literal)` | Emit a token for an exact byte sequence. |
 | `Pattern(name, pattern)` | Start a token rule using the lexer’s byte-pattern syntax. |
 | `String(field)`, `Int64(field)` | Capture the matched text or parse it as a decimal integer. |

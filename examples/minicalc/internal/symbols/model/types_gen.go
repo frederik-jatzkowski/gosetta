@@ -5,11 +5,6 @@ import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 )
 
-type CompileError struct {
-	Stage   string
-	Message string
-}
-
 // Key is the source-order identity of a declaration.
 type Key struct{ ID uint32 }
 

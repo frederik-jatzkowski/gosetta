@@ -3,6 +3,7 @@
 package project_test
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 	"strings"
 	"testing"
 
@@ -17,15 +18,15 @@ import (
 func TestProjectionSpecChecksCollectors(t *testing.T) {
 	const internal = "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/"
 	const pass = "analysis/deadcode/internal/"
-	graph := defgraph.Stage().Name
-	ctx := gosetta.StageContext{
-		StageLocation: gosetta.StageLocation{Package: "project", ImportPath: internal + pass + "project", OutputDir: "."},
-		Dependencies: map[string]gosetta.StageLocation{
+	graph := "analysis/deadcode/internal/defgraph"
+	ctx := specgen.Context{
+		StageLocation: specgen.StageLocation{Package: "project", ImportPath: internal + pass + "project", OutputDir: "."},
+		Dependencies: map[string]specgen.StageLocation{
 			"optir": {Package: "optir", ImportPath: internal + "optir"},
 			graph:   {Package: "defgraph", ImportPath: internal + pass + "defgraph"},
 		},
 	}
-	f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec(), graph)
+	f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec())
 	for _, test := range []struct {
 		spec *gosetta.GraphProjectionSpec
 		err  string
@@ -38,7 +39,7 @@ func TestProjectionSpecChecksCollectors(t *testing.T) {
 			f.RootsFrom[optir.Program, symbolsmodel.Key]("ResultUses", projectmodel.FinalUses),
 		), ""},
 	} {
-		_, err := test.spec.Generate(ctx)
+		_, err := specgen.Render(test.spec, ctx)
 		if test.err == "" {
 			if err != nil {
 				t.Fatal(err)

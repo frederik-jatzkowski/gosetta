@@ -10,11 +10,6 @@ import (
 	dep2 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
 
-type CompileError struct {
-	Stage   string
-	Message string
-}
-
 type ProgramNode struct {
 	Statements Statements
 	Final      Expr

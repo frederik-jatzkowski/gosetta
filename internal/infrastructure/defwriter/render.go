@@ -122,9 +122,10 @@ import (
  {{if not .ModelOnly}}ast {{printf "%q" .AST}}{{end}}
  {{if .ModelImport}}model {{printf "%q" .ModelImport}}{{end}}
  "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+ {{if not .ModelOnly}}"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"{{end}}
 )
 
-{{if not .ModelImport}}type CompileError struct { Stage string; Message string }
+{{if not .ModelImport}}
 
 // Key is the source-order identity of a declaration.
 type Key struct { ID uint32 }
@@ -227,7 +228,7 @@ type state struct {
  Scope scope
  Clock uint64
  Next uint32
- Failure lean.Option[{{if $.ModelImport}}model.{{end}}CompileError]
+ Failure lean.Option[gosetta.Diagnostics]
 }
 
 func (s state) advance() state {
@@ -252,7 +253,7 @@ func (s state) close(outer scope, id uint64) state {
 }
 
 func (s state) fail(message string) state {
- return state{Table:s.Table,Scope:s.Scope,Clock:s.Clock,Next:s.Next,Failure:lean.Some({{if $.ModelImport}}model.{{end}}CompileError{Stage:{{printf "%q" .Package}},Message:message})}
+ return state{Table:s.Table,Scope:s.Scope,Clock:s.Clock,Next:s.Next,Failure:lean.Some(lean.Cons(gosetta.NewDiagnostic({{printf "%q" .Package}},"definitions.invalid_declaration",message,lean.None[gosetta.SourceSpan]()), gosetta.Diagnostics{}))}
 }
 
 func (s state) declare(name string,anchor uint64,after bool) state {
@@ -313,12 +314,12 @@ func walk{{$variant}}{{.Field}}Step(value ast.{{.Sort}}, acc listState) lean.Fol
 
 // Run builds the immutable definition table for a tree.
 {{if .Assume}}{{.Assume}}{{end}}
-func Run(program ast.{{.Root}}) lean.Result[{{if $.ModelImport}}model.{{end}}DefTable,{{if $.ModelImport}}model.{{end}}CompileError] {
+func Run(program ast.{{.Root}}) lean.Result[{{if $.ModelImport}}model.{{end}}DefTable,gosetta.Diagnostics] {
  empty:={{if $.ModelImport}}model.{{end}}DefTable{Entries:lean.OrderedMap[uint32,{{if $.ModelImport}}model.{{end}}Binding]{},Scopes:lean.OrderedMap[uint64,{{if $.ModelImport}}model.{{end}}ScopeInfo]{},Exits:lean.OrderedMap[uint64,uint64]{},Declarations:lean.OrderedMap[uint64,{{if $.ModelImport}}model.{{end}}Key]{},OccurrenceScopes:lean.OrderedMap[uint64,uint64]{}}
- initial:=state{Table:{{if $.ModelImport}}addScope(empty,{{else}}empty.addScope({{end}}0,lean.None[uint64]()),Scope:scope{Names:lean.OrderedMap[string,{{if $.ModelImport}}model.{{end}}Key]{},ID:0},Clock:0,Next:0,Failure:lean.None[{{if $.ModelImport}}model.{{end}}CompileError]()}
+ initial:=state{Table:{{if $.ModelImport}}addScope(empty,{{else}}empty.addScope({{end}}0,lean.None[uint64]()),Scope:scope{Names:lean.OrderedMap[string,{{if $.ModelImport}}model.{{end}}Key]{},ID:0},Clock:0,Next:0,Failure:lean.None[gosetta.Diagnostics]()}
  result:=walk{{.Root}}(program,initial,lean.OrderedMap[string,uint64]{})
- if result.Failure.IsSome() {return lean.Err[{{if $.ModelImport}}model.{{end}}DefTable](result.Failure.UnwrapOr({{if $.ModelImport}}model.{{end}}CompileError{Stage:{{printf "%q" .Package}},Message:"missing failure"}))}
- return lean.Ok[{{if $.ModelImport}}model.{{end}}DefTable,{{if $.ModelImport}}model.{{end}}CompileError](result.Table)
+ if result.Failure.IsSome() {return lean.Err[{{if $.ModelImport}}model.{{end}}DefTable](result.Failure.UnwrapOr(gosetta.Diagnostics{}))}
+ return lean.Ok[{{if $.ModelImport}}model.{{end}}DefTable,gosetta.Diagnostics](result.Table)
 }
 {{end}}
 `))

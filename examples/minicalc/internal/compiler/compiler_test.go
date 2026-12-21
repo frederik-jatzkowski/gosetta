@@ -1,21 +1,24 @@
 package compiler_test
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"reflect"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/compiler"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
+
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/vm"
 )
 
 func TestMiniCalcPipeline(t *testing.T) {
 	source := []byte("let x: int = 10; let y: int = x + 20; y * 2")
-	compiled := compiler.Compile(lean.ByteArrayFromBytes(source))
+	compiled := compiler.Compile(build.DefaultSettings(), lean.ByteArrayFromBytes(source))
 	if compiled.IsErr() {
-		t.Fatal(compiled.Error().UnwrapOr(syntax.CompileError{}))
+		t.Fatal(compiled.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	program := compiled.Value().UnwrapOr(ir.Program{})
 	actual := lean.FoldList(program.Ops, []ir.Op(nil), func(op ir.Op, ops []ir.Op) []ir.Op {
@@ -36,16 +39,16 @@ func TestMiniCalcPipeline(t *testing.T) {
 }
 
 func TestCompilePreservesResolveError(t *testing.T) {
-	result := compiler.Compile(lean.ByteArrayFromBytes([]byte("let x: int = x; x")))
-	if err := result.Error().UnwrapOr(syntax.CompileError{}); err.Stage != "resolved" {
+	result := compiler.Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte("let x: int = x; x")))
+	if err := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{})); err.Stage != "resolved" {
 		t.Fatalf("got %v, want a resolve error", err)
 	}
 }
 
 func TestGroupingWithEmptyStatements(t *testing.T) {
-	result := compiler.Compile(lean.ByteArrayFromBytes([]byte("(1 + 2) * 3")))
+	result := compiler.Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte("(1 + 2) * 3")))
 	if result.IsErr() {
-		t.Fatal(result.Error().UnwrapOr(syntax.CompileError{}))
+		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	executed := vm.Run(result.Value().UnwrapOr(ir.Program{}))
 	if executed.IsErr() || executed.Value().UnwrapOr(0) != 9 {
@@ -55,9 +58,9 @@ func TestGroupingWithEmptyStatements(t *testing.T) {
 
 func TestCompileEliminatesDeadBindings(t *testing.T) {
 	source := lean.ByteArrayFromBytes([]byte("let spare: int = 99; let seed: int = 2; let unused: int = spare * 7; let answer: int = seed + 3; answer"))
-	compiled := compiler.Compile(source)
+	compiled := compiler.Compile(build.DefaultSettings(), source)
 	if compiled.IsErr() {
-		t.Fatal(compiled.Error().UnwrapOr(syntax.CompileError{}))
+		t.Fatal(compiled.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	program := compiled.Value().UnwrapOr(ir.Program{})
 	actual := lean.FoldList(program.Ops, []ir.Op(nil), func(op ir.Op, ops []ir.Op) []ir.Op {
@@ -76,8 +79,8 @@ func TestCompileEliminatesDeadBindings(t *testing.T) {
 }
 
 func TestCompileValidatesDeadInitializer(t *testing.T) {
-	compiled := compiler.Compile(lean.ByteArrayFromBytes([]byte("let unused: int = missing; 5")))
-	if failure := compiled.Error().UnwrapOr(syntax.CompileError{}); failure.Stage != "resolved" {
+	compiled := compiler.Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte("let unused: int = missing; 5")))
+	if failure := diagnosticstest.First(compiled.Error().UnwrapOr(build.Diagnostics{})); failure.Stage != "resolved" {
 		t.Fatalf("got %v, want unresolved initializer diagnostic", failure)
 	}
 }

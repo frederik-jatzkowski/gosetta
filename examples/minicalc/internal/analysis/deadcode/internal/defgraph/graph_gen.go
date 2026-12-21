@@ -6,11 +6,11 @@ import (
 	fmt "fmt"
 	lean "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	model "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model"
-	dep2 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
+	build "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	dep3 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
 
 type Graph = model.Graph
-type GraphError = model.GraphError
 type Binding = model.Binding
 type BindingIndex = model.BindingIndex
 type ReadsEdge = model.ReadsEdge
@@ -19,12 +19,12 @@ type ReadsEdge = model.ReadsEdge
 type GraphInput struct {
 	Bindings   []Binding
 	Reads      []ReadsEdge
-	ResultUses []dep2.Key
+	ResultUses []dep3.Key
 }
 
 // NewGraph resolves keyed links and builds the adjacency arrays.
-func NewGraph(input GraphInput) lean.Result[Graph, GraphError] {
-	keys0 := make(map[dep2.Key]BindingIndex, len(input.Bindings))
+func NewGraph(input GraphInput) lean.Result[Graph, lean.List[build.Diagnostic]] {
+	keys0 := make(map[dep3.Key]BindingIndex, len(input.Bindings))
 	for i, vertex := range input.Bindings {
 		key := vertex.DefKey
 		if _, exists := keys0[key]; exists {
@@ -52,14 +52,14 @@ func NewGraph(input GraphInput) lean.Result[Graph, GraphError] {
 		}
 		roots0 = append(roots0, index)
 	}
-	return lean.Ok[Graph, GraphError](Graph{
+	return lean.Ok[Graph, lean.List[build.Diagnostic]](Graph{
 		BindingsData:   lean.ArrayFromSlice(input.Bindings),
 		ReadsData:      neighborArrays(rows0),
 		ResultUsesData: lean.ArrayFromSlice(roots0),
 	})
 }
-func invalidGraph(message string, key any) lean.Result[Graph, GraphError] {
-	return lean.Err[Graph](GraphError{Stage: "graph", Message: fmt.Sprintf(message, key)})
+func invalidGraph(message string, key any) lean.Result[Graph, lean.List[build.Diagnostic]] {
+	return lean.Err[Graph](lean.Cons(build.NewDiagnostic("graph", "graph.invalid_link", fmt.Sprintf(message, key), lean.None[build.SourceSpan]()), lean.List[build.Diagnostic]{}))
 }
 func neighborArrays[I any](rows [][]I) lean.Array[lean.Array[I]] {
 	neighbors := make([]lean.Array[I], len(rows))

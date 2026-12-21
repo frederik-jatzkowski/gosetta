@@ -1,7 +1,9 @@
 package typed
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model"
+
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -13,11 +15,11 @@ import (
 func TestAnnotateOperandsAndResult(t *testing.T) {
 	parsed := parser.Parse(lean.ByteArrayFromBytes([]byte("eq add 255 1 0")))
 	if parsed.IsErr() {
-		t.Fatal(parsed.Error().UnwrapOr(syntax.CompileError{}))
+		t.Fatal(parsed.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	checked := Run(parsed.Value().UnwrapOr(syntax.Program{}))
 	if checked.IsErr() {
-		t.Fatal(checked.Error().UnwrapOr(typedmodel.CompileError{}))
+		t.Fatal(checked.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	root := checked.Value().UnwrapOr(typedmodel.Program{}).Case().(typedmodel.ProgramNode)
 	eq := root.Expression.Case().(typedmodel.EqExpr)

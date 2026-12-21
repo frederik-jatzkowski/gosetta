@@ -1,6 +1,9 @@
 package parser
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"strconv"
 	"strings"
 	"testing"
@@ -71,7 +74,7 @@ func TestParseStopsOnFailure(t *testing.T) {
 		{"9223372036854775808", "lex", "byte 0"},
 	} {
 		result := Parse(lean.ByteArrayFromBytes([]byte(test.source)))
-		failure := result.Error().UnwrapOr(syntax.CompileError{})
+		failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
 		if !result.IsErr() || result.Value().IsSome() || failure.Stage != test.stage || !strings.Contains(failure.Message, test.message) {
 			t.Errorf("parse %q failure = %#v, want %s containing %q", test.source, failure, test.stage, test.message)
 		}
@@ -82,7 +85,7 @@ func parseProgram(t *testing.T, src string) syntax.ProgramNode {
 	t.Helper()
 	result := Parse(lean.ByteArrayFromBytes([]byte(src)))
 	if result.IsErr() {
-		t.Fatal(result.Error().UnwrapOr(syntax.CompileError{}))
+		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	return result.Value().UnwrapOr(syntax.Program{}).Case().(syntax.ProgramNode)
 }

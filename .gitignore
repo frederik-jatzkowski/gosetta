@@ -25,3 +25,8 @@ __pycache__/
 !/examples/minicalc/internal/analysis/deadcode/internal/deadlet/pass_gen.go
 !/examples/minicalc/internal/analysis/deadcode/internal/reachability/pass_gen.go
 !/examples/minicalc/internal/analysis/deadcode/internal/reachability/model/types_gen.go
+# Keep nested pipeline drivers buildable and their interfaces available to per-spec generators.
+!/examples/minicalc/internal/analysis/deadcode/pass_gen.go
+!/examples/minicalc/internal/semantics/resolve/pass_gen.go
+!/examples/minicalc/internal/semantics/types/pass_gen.go
+!/examples/**/interface_gen.go

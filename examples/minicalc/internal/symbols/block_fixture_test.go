@@ -33,9 +33,10 @@ func TestRecursiveBlockFixture(t *testing.T) {
 		fixtureCopy(t, filepath.Join("testdata", "block", file.fixture), filepath.Join(root, "examples", "minicalc", file.target))
 	}
 	fixtureGo(t, root, "work", "init", ".", lean)
-	fixtureGo(t, root, "run", "-tags=gosetta", "./examples/minicalc/tools/tokensgen")
-	fixtureGo(t, root, "run", "-tags=gosetta", "./examples/minicalc/tools/syntaxgen")
-	fixtureGo(t, root, "run", "-tags=gosetta", "./examples/minicalc/tools/symbolsgen")
+	fixtureGo(t, root, "run", "-tags=gosetta,gosettagen", "./examples/minicalc/tools/gosettagen/tokens.go")
+	fixtureGo(t, root, "run", "-tags=gosetta,gosettagen", "./examples/minicalc/tools/gosettagen/syntax.go")
+	fixtureGo(t, root, "run", "-tags=gosetta,gosettagen", "./examples/minicalc/tools/gosettagen/parser.go")
+	fixtureGo(t, root, "run", "-tags=gosetta,gosettagen", "./examples/minicalc/tools/gosettagen/symbols.go")
 	fixtureGo(t, root, "test", "./examples/minicalc/internal/symbols", "-run", "^TestRecursiveBlocks")
 	fixtureGo(t, root, "tool", "go-lean", "verify", "./examples/minicalc/internal/symbols/model")
 }

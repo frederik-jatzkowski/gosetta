@@ -3,12 +3,13 @@
 package syntax
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/tokens"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory()
+	f := gosetta.NewSyntaxFactory(build.Types())
 	program := f.NonTerminal("Program")
 	expr := f.NonTerminal("Expr")
 	return f.Spec(program, f.Productions(

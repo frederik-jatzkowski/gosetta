@@ -2,11 +2,12 @@
 import «examples».«minicalc».«internal».«ir».«ir»
 import «examples».«minicalc».«internal».«lowered».«model».«loweredmodel»
 import «examples».«minicalc».«internal».«optir».«optir»
+import examples.minicalc.internal.build.build
 
 namespace Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered»
 
 mutual
-def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program»
+def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program»
   | (.mk field0 field1) => do
     let node : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program» := .mk field0 field1
     let step0 ← lowerStmtList context field0
@@ -15,7 +16,7 @@ def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/goset
     let step3 := _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«MakeProgram» ((List.flatten step0) ++ step1 ++ [step2])
     pure step3
 
-def lowerStmt (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Stmt» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«CompileError» (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»)
+def lowerStmt (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Stmt» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»)
   | .«Noop» (.mk) => do
     pure []
   | .«Let» (.mk field0 field1) => do
@@ -24,7 +25,7 @@ def lowerStmt (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/
     let step1 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«StoreSlot» context node
     pure (step0 ++ [step1])
 
-def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Expr» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«CompileError» (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»)
+def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Expr» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»)
   | .«Literal» (.mk field0) => do
     let node : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Literal» := .mk field0
     let step0 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«EmitPush» context node
@@ -46,7 +47,7 @@ def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/
     let step2 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«EmitMul» context node
     pure (step0 ++ step1 ++ [step2])
 
-def lowerStmtList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Stmt» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«CompileError» (List (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»))
+def lowerStmtList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Stmt» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») (List (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Op»))
   | [] => pure []
   | head :: tail => do
     let first ← lowerStmt context head
@@ -55,7 +56,7 @@ def lowerStmtList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gose
 
 end
 
-def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program») (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«Context») : Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program» :=
-  lowerProgram context program
+def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program») : Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir».«Program» :=
+  lowerProgram (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered/model».«InitialContext» program) program
 
 end Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/lowered»

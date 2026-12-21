@@ -1,6 +1,9 @@
 package project_test
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"slices"
 	"strings"
 	"testing"
@@ -19,7 +22,7 @@ func TestProjection(t *testing.T) {
 		optir.MakeLet(y, optir.MakeReference(x)), optir.MakeLet(z, refs))
 	result := project.Run(tree)
 	if result.IsErr() {
-		t.Fatal(result.Error().UnwrapOr(defgraph.GraphError{}))
+		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	graph := result.Value().UnwrapOr(defgraph.Graph{})
 	if got := arrayValues(graph.Bindings()); !slices.Equal(got, []defgraph.Binding{{DefKey: x}, {DefKey: y}, {DefKey: z}}) {
@@ -53,13 +56,13 @@ func TestProjectionLinking(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			result := project.Run(test.tree)
 			if test.err != "" {
-				if failure := result.Error().UnwrapOr(defgraph.GraphError{}); !strings.Contains(failure.Message, test.err) {
+				if failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{})); !strings.Contains(failure.Message, test.err) {
 					t.Fatalf("got %v, want error containing %q", failure, test.err)
 				}
 				return
 			}
 			if result.IsErr() {
-				t.Fatal(result.Error().UnwrapOr(defgraph.GraphError{}))
+				t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 			}
 			graph := result.Value().UnwrapOr(defgraph.Graph{})
 			if test.name == "constant" && graph.Bindings().Size()+graph.ResultUses().Size() != 0 {

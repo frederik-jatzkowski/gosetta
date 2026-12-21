@@ -1,6 +1,9 @@
 package reachability
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"strings"
 	"testing"
 
@@ -18,11 +21,11 @@ func TestReachabilityIncludesCycleAndReportsDeadBinding(t *testing.T) {
 		ResultUses: []symbolsmodel.Key{a},
 	})
 	if built.IsErr() {
-		t.Fatal(built.Error().UnwrapOr(defgraph.GraphError{}))
+		t.Fatal(built.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	result := Run(built.Value().UnwrapOr(defgraph.Graph{}))
 	if result.IsErr() {
-		t.Fatal(result.Error().UnwrapOr(AnalysisError{}))
+		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	index := result.Value().UnwrapOr(Index{})
 	if !index.Lookup(a).UnwrapOr(false) || !index.Lookup(b).UnwrapOr(false) ||
@@ -34,7 +37,7 @@ func TestReachabilityIncludesCycleAndReportsDeadBinding(t *testing.T) {
 func TestIndexRejectsDuplicateFacts(t *testing.T) {
 	entry := reachabilitymodel.Entry{Key: symbolsmodel.Key{ID: 7}, Fact: true}
 	result := indexEntries(lean.Cons(entry, lean.Cons(entry, lean.List[reachabilitymodel.Entry]{})))
-	if err := result.Error().UnwrapOr(AnalysisError{}); !strings.Contains(err.Message, "duplicate fact key") {
+	if err := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{})); !strings.Contains(err.Message, "duplicate fact key") {
 		t.Fatalf("got %v, want duplicate fact key", err)
 	}
 }

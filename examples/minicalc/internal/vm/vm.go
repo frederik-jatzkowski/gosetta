@@ -2,8 +2,8 @@ package vm
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 )
 
 type machine struct {
@@ -14,7 +14,7 @@ type machine struct {
 }
 
 // Run executes a stack IR program and returns its single result.
-func Run(program ir.Program) lean.Result[int64, syntax.CompileError] {
+func Run(program ir.Program) lean.Result[int64, build.Diagnostics] {
 	initial := machine{slots: make(map[uint32]int64)}
 	final := lean.FoldListUntil(program.Ops, initial, step).State
 	if final.failure != "" {
@@ -26,11 +26,11 @@ func Run(program ir.Program) lean.Result[int64, syntax.CompileError] {
 	if len(final.stack) != 1 {
 		return fail("expected one stack value at halt")
 	}
-	return lean.Ok[int64, syntax.CompileError](final.stack[0])
+	return lean.Ok[int64, build.Diagnostics](final.stack[0])
 }
 
-func fail(message string) lean.Result[int64, syntax.CompileError] {
-	return lean.Err[int64](syntax.CompileError{Stage: "vm", Message: message})
+func fail(message string) lean.Result[int64, build.Diagnostics] {
+	return lean.Err[int64](build.SingleDiagnostic("vm", "vm.failure", message))
 }
 
 func step(op ir.Op, vm machine) lean.FoldControl[machine] {

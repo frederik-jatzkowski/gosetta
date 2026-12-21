@@ -164,6 +164,10 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 		}
 		folders = append(folders, "model")
 	}
+	pending := make(map[string]bool, len(files))
+	for _, file := range files {
+		pending[filepath.FromSlash(file.Filename)] = true
+	}
 	for _, folder := range folders {
 		entries, err := os.ReadDir(filepath.Join(dir, folder))
 		if err != nil {
@@ -192,16 +196,26 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 			if !info.Mode().IsRegular() {
 				return fmt.Errorf("generated path %q must be a regular file", name)
 			}
+			old, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				return err
+			}
 			if header != nil {
-				old, err := os.ReadFile(filepath.Join(dir, name))
-				if err != nil {
-					return err
-				}
 				if !bytes.HasPrefix(old, header) {
 					if model {
 						continue
 					}
 					return fmt.Errorf("generated file %s would overwrite a handwritten file", name)
+				}
+			}
+			if pending[name] {
+				next, err := os.ReadFile(filepath.Join(prepared, name))
+				if err != nil {
+					return err
+				}
+				if bytes.Equal(old, next) {
+					delete(pending, name)
+					continue
 				}
 			}
 			if err := os.Rename(filepath.Join(dir, name), filepath.Join(backup, name)); err != nil {
@@ -212,6 +226,9 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 	}
 
 	for _, file := range files {
+		if !pending[filepath.FromSlash(file.Filename)] {
+			continue
+		}
 		dest := filepath.Join(dir, file.Filename)
 		if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
 			if err != nil {
@@ -264,7 +281,7 @@ func prepare(dir, packageName string, files []SourceFile) error {
 			if err != nil {
 				return fmt.Errorf("read import in %s: %w", name, err)
 			}
-			if path == module || path == module+"/pkg/gosetta" ||
+			if path == module ||
 				strings.HasPrefix(path, module+"/pkg/gosetta/") ||
 				strings.HasPrefix(path, module+"/internal/application/") ||
 				strings.HasPrefix(path, module+"/internal/domain/") ||

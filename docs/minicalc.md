@@ -26,7 +26,7 @@ from the working MiniCalc source.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-	f := gosetta.NewTokenFactory()
+	f := gosetta.NewTokenFactory(build.Types())
 	return f.Spec(
 		f.Symbol("Let", "let"),
 		f.Pattern("TypeInt", "int", f.String("Name")),
@@ -53,7 +53,7 @@ rule converts the matched digits into an `int64` payload.
 
 ~~~go
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory()
+	f := gosetta.NewSyntaxFactory(build.Types())
 	program := f.NonTerminal("Program")
 	statements := f.NonTerminal("Statements")
 	stmt := f.NonTerminal("Stmt")
@@ -135,7 +135,7 @@ initializer can use an earlier declaration but cannot see its own binding.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	bindings := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "symbols")
+	bindings := symbols.Spec()
 
 	f := gosetta.NewAttrPassFactory[symbols.Key](syntax.Spec(), "DefKey")
 	return f.Pass(
@@ -162,11 +162,11 @@ func Spec() *gosetta.AttrSpec {
 ~~~
 
 ~~~go
-func inferDeclaredType(node LetStmt) lean.Result[types.Type, CompileError] {
+func inferDeclaredType(node LetStmt) lean.Result[types.Type, build.Diagnostics] {
 	if node.TypeName == "int" {
-		return lean.Ok[types.Type, CompileError](types.Int)
+		return lean.Ok[types.Type, build.Diagnostics](types.Int)
 	}
-	return lean.Err[types.Type](CompileError{Stage: "declared", Message: "unknown declared type"})
+	return lean.Err[types.Type](build.SingleDiagnostic("declared", "declared.failure", "unknown declared type"))
 }
 ~~~
 
@@ -178,12 +178,12 @@ definition table continues to supply name bindings.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	declaredTypes := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType").Index(declared.Spec(), "declared")
+
 
 	f := gosetta.NewAttrPassFactory[types.Type](declared.Spec(), "InferredType")
 	return f.Pass(
 		f.For[declared.IntLit]().Use(types.Int),
-		f.For[declared.VarExpr]().FromIndex(declaredTypes, declared.VarExpr.UseDefKey),
+		f.For[declared.VarExpr]().FromIndex(declared.VarExpr.UseDefKey),
 		f.For[declared.GroupExpr]().FromChild(declared.GroupExpr.UseInner),
 		f.For[declared.AddExpr]().ComputeResult(inferAddExpr),
 		f.For[declared.MulExpr]().ComputeResult(inferMulExpr),
@@ -199,7 +199,7 @@ For arithmetic, it visits both operands left to right and calls the rule’s hel
 
 ~~~go
 func Spec() *gosetta.ValidationSpec {
-	f := gosetta.NewValidationPassFactory[CompileError](inferred.Spec())
+	f := gosetta.NewValidationPassFactory(inferred.Spec())
 	return f.Pass(
 		f.Check(checkInitializer),
 	)
@@ -209,11 +209,11 @@ func Spec() *gosetta.ValidationSpec {
 ~~~go
 type valid struct{}
 
-func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, CompileError] {
+func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, build.Diagnostics] {
 	if stmt.DeclaredType == inferred.TypeOf(stmt.Init) {
-		return lean.Ok[valid, CompileError](valid{})
+		return lean.Ok[valid, build.Diagnostics](valid{})
 	}
-	return lean.Err[valid](CompileError{Stage: "validation", Message: "initializer type does not match declaration"})
+	return lean.Err[valid](build.SingleDiagnostic("validation", "validation.failure", "initializer type does not match declaration"))
 }
 ~~~
 
@@ -253,7 +253,7 @@ binding its initializer reads. `ResultUses` holds the roots.
 ~~~go
 // defgraph/spec.go
 func Spec() *gosetta.GraphIRSpec {
-    f := gosetta.NewGraphIRFactory()
+    f := gosetta.NewGraphIRFactory(build.Types())
     binding := f.Vertex("Binding", f.Field[symbolsmodel.Key]("DefKey"))
 
     return f.Spec(
@@ -273,7 +273,7 @@ contributes the roots.
 ~~~go
 // project/spec.go
 func Spec() *gosetta.GraphProjectionSpec {
-    f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec(), defgraph.Stage().Name)
+    f := gosetta.NewGraphProjectionPassFactory(optir.Spec(), defgraph.Spec())
     return f.Pass(
         f.VerticesFrom("Binding", projectmodel.Bindings),
         f.EdgesFrom("Reads", projectmodel.InitializerReads),
@@ -290,7 +290,7 @@ builds an index from its entries.
 
 ~~~go
 func Spec() *gosetta.GraphAnalysisSpec {
-    f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec(), defgraph.Stage().Name)
+    f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec())
     return f.Pass(algorithm.Compute)
 }
 ~~~
@@ -311,10 +311,10 @@ The bottom-up transform declares that index as a dependency:
 
 ~~~go
 f := gosetta.NewTransformPassFactory(optir.Spec())
-live := f.Index(reachability.Spec(), reachability.Stage().Name)
+
 return f.Pass(
     f.Driver(f.BottomUp()),
-    f.Rules(f.FromIndex(live, deadletmodel.ReplaceDeadLet)),
+    f.Rules(f.FromIndex(reachability.Spec(), deadletmodel.ReplaceDeadLet)),
 )
 ~~~
 
@@ -387,9 +387,7 @@ returns the first diagnostic.
 Run these commands from the module root:
 
 ~~~console
-go run -tags=gosetta ./examples/minicalc/tools/irgen
-go run -tags=gosetta ./examples/minicalc/tools/graphgen
-go run -tags=gosetta ./examples/minicalc/tools/lowergen
+task gosetta:generate
 go tool go-lean transpile ./examples/minicalc/internal/optir
 go tool go-lean transpile ./examples/minicalc/internal/structured/model
 go tool go-lean transpile ./examples/minicalc/internal/analysis/deadcode/...
@@ -399,8 +397,4 @@ lake build
 ~~~
 
 `irgen` regenerates the structured and stack schemas. `graphgen` regenerates
-the dependency graph schema. The [Composer](generation.md) in `lowergen`
-registers the compiler stages and their prerequisites. The Lean checks
-include local inference and lowering laws, graph projection
-well-formedness, and a caller that abstracts the reachability algorithm
-under its stated contract.
+the dependency graph schema. The [generation task](generation.md) generates the compiler pipeline after those prerequisites.

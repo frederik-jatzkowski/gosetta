@@ -1,11 +1,13 @@
 package vm
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir"
-	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax"
 )
 
 func TestFaults(t *testing.T) {
@@ -26,7 +28,7 @@ func TestFaults(t *testing.T) {
 			for i := len(test.ops) - 1; i >= 0; i-- {
 				ops = lean.Cons(test.ops[i], ops)
 			}
-			err := Run(ir.MakeProgram(ops)).Error().UnwrapOr(syntax.CompileError{})
+			err := diagnosticstest.First(Run(ir.MakeProgram(ops)).Error().UnwrapOr(build.Diagnostics{}))
 			if err.Stage != "vm" || err.Message != test.want {
 				t.Fatalf("got %+v, want vm error %q", err, test.want)
 			}

@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -10,6 +12,7 @@ import (
 type IRSortRef struct{ name string }
 
 type IRSpec struct {
+	specSource
 	root IRSortRef
 	defs []*irDefinition
 }
@@ -28,15 +31,15 @@ type irField struct {
 	sort IRSortRef
 	list bool
 }
-type irFactory struct{}
+type irFactory struct{ compiler compilerBinding }
 
 // NewIRFactory creates a factory for target IR schemas.
-func NewIRFactory() irFactory { return irFactory{} }
+func NewIRFactory(compiler compilerBinding) irFactory { return irFactory{compiler: compiler} }
 
 func (irFactory) Sort(name string) IRSortRef { return IRSortRef{name} }
 
-func (irFactory) Spec(root IRSortRef, definitions ...*irDefinition) *IRSpec {
-	return &IRSpec{root: root, defs: definitions}
+func (f irFactory) Spec(root IRSortRef, definitions ...*irDefinition) *IRSpec {
+	return &IRSpec{specSource: captureSpecSource().withCompiler(f.compiler), root: root, defs: definitions}
 }
 
 func (irFactory) Record(sort IRSortRef, fields ...irField) *irDefinition {
@@ -164,7 +167,7 @@ func (s *IRSpec) validate() error {
 	return nil
 }
 
-func (s *IRSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (s *IRSpec) render(ctx stageContext) ([]SourceFile, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
@@ -214,3 +217,6 @@ func (s *IRSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	files[0].Filename = "ir_gen.go"
 	return files, nil
 }
+
+// Generate writes the artifacts owned by this spec.
+func (s *IRSpec) Generate() error { return generateOwned(s) }

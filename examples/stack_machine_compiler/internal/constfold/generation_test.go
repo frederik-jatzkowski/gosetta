@@ -4,6 +4,7 @@ package constfold
 
 import (
 	"fmt"
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,9 +34,9 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 		{"bottom-up", f.Pass(f.Driver(f.BottomUp()), rules), true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			files, err := test.spec.Generate(gosetta.StageContext{
-				StageLocation: gosetta.StageLocation{Package: "fixture", ImportPath: internal + "/constfold"},
-				Dependencies:  map[string]gosetta.StageLocation{"typed": {ImportPath: internal + "/typed"}},
+			files, err := specgen.Render(test.spec, specgen.Context{
+				StageLocation: specgen.StageLocation{Package: "fixture", ImportPath: internal + "/constfold"},
+				Dependencies:  map[string]specgen.StageLocation{"typed": {ImportPath: internal + "/typed"}},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -56,10 +57,10 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 import (
  "testing"
  ast %q
- "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+ "github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
-var _ func(ast.Program) gosetta.TransformStep[ast.Program] = Run
+var _ func(ast.Program) transform.Step[ast.Program] = Run
 
 func TestTraversal(t *testing.T) {
  lit := func(value int64) ast.Expr { return ast.NewExprIntLit(ast.IntLit{Value: value}) }

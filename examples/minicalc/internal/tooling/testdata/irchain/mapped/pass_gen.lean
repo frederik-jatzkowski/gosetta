@@ -2,11 +2,12 @@
 import «examples».«minicalc».«internal».«tooling».«testdata».«irchain».«annotated».«model».«annotatedmodel»
 import «examples».«minicalc».«internal».«tooling».«testdata».«irchain».«mapped».«model».«mappedmodel»
 import «examples».«minicalc».«internal».«tooling».«testdata».«irchain».«second».«second»
+import examples.minicalc.internal.build.build
 
 namespace Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped»
 
 mutual
-def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Program»
+def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Program»
   | (.mk field0 field1) => do
     let node : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program» := .mk field0 field1
     let step0 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«EnterEntries» context node
@@ -14,7 +15,7 @@ def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/goset
     let step2 := _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«MakeProgram» step1
     pure step2
 
-def lowerEntry (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Entry»
+def lowerEntry (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Entry»
   | .«Declare» (.mk field0 field1) => do
     let node : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Declare» := .mk field0 field1
     let step0 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«LowerDeclaration» context node
@@ -24,7 +25,7 @@ def lowerEntry (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta
     let step0 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«LowerReference» context node
     pure step0
 
-def lowerEntryList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«Context») : List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«CompileError» (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Entry»)
+def lowerEntryList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«Context») : List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Entry»)
   | [] => pure []
   | head :: tail => do
     let first ← lowerEntry context head
@@ -33,7 +34,7 @@ def lowerEntryList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gos
 
 end
 
-def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program») (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«Context») : Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Program» :=
-  lowerProgram context program
+def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program») : Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Program» :=
+  lowerProgram (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model».«InitialContext» program) program
 
 end Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped»

@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -8,6 +10,7 @@ import (
 )
 
 type DefSpec struct {
+	specSource
 	upstream treeSpec
 	scopes   map[reflect.Type]bool
 	rules    map[reflect.Type]declaration
@@ -41,7 +44,7 @@ type definitionRule struct {
 func NewDefPassFactory(upstream treeSpec) defFactory { return defFactory{upstream} }
 
 func (f defFactory) Pass(declarations declarationsBlock, scopes ...scopesBlock) *DefSpec {
-	spec := &DefSpec{upstream: f.upstream, scopes: make(map[reflect.Type]bool), rules: make(map[reflect.Type]declaration)}
+	spec := &DefSpec{specSource: captureSpecSource().withCompiler(f.upstream), upstream: f.upstream, scopes: make(map[reflect.Type]bool), rules: make(map[reflect.Type]declaration)}
 	if len(scopes) > 1 {
 		spec.fail(fmt.Errorf("definitions accept at most one scopes block"))
 	}
@@ -95,13 +98,12 @@ func (defFactory) VisibleAfter[T any]() visibilityBoundary {
 func (defFactory) VisibleIn[T any]() visibilityBoundary {
 	return visibilityBoundary{anchor: reflect.TypeFor[T]()}
 }
-func (defFactory) Table(_ *DefSpec, stage string) TableInput { return TableInput{stage: stage} }
 
-func (p *DefSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (p *DefSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return p.generate(ctx, nil)
 }
 
-func (p *DefSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
+func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if p.err != nil {
 		return nil, p.err
 	}
@@ -204,3 +206,6 @@ func (p *DefSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile
 	}
 	return files, nil
 }
+
+// Generate writes the artifacts owned by this spec.
+func (p *DefSpec) Generate() error { return generateOwned(p) }

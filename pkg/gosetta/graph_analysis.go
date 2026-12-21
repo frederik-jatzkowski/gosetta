@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -11,6 +13,7 @@ import (
 
 // GraphAnalysisSpec describes a graph algorithm that produces a fact index.
 type GraphAnalysisSpec struct {
+	specSource
 	graph      *GraphIRSpec
 	graphStage string
 	graphType  reflect.Type
@@ -24,12 +27,12 @@ type graphAnalysisFactory struct {
 }
 
 // NewGraphAnalysisPassFactory binds an analysis to a graph schema and stage.
-func NewGraphAnalysisPassFactory(graph *GraphIRSpec, graphStage string) graphAnalysisFactory {
-	return graphAnalysisFactory{graph, graphStage}
+func NewGraphAnalysisPassFactory(graph *GraphIRSpec) graphAnalysisFactory {
+	return graphAnalysisFactory{graph, graph.producerKey()}
 }
 
 func (f graphAnalysisFactory) Pass[G, E any](compute func(G) lean.List[E]) *GraphAnalysisSpec {
-	return &GraphAnalysisSpec{f.graph, f.stage, reflect.TypeFor[G](), reflect.TypeFor[E](), compute}
+	return &GraphAnalysisSpec{specSource: captureSpecSource().withCompiler(f.graph), graph: f.graph, graphStage: f.stage, graphType: reflect.TypeFor[G](), entry: reflect.TypeFor[E](), compute: compute}
 }
 
 func (s *GraphAnalysisSpec) indexInfo() (attrIndex, reflect.Type, string, error) {
@@ -46,18 +49,18 @@ func (s *GraphAnalysisSpec) indexInfo() (attrIndex, reflect.Type, string, error)
 }
 
 // Generate emits the Go analysis driver, modeled index, and Lean contract.
-func (s *GraphAnalysisSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (s *GraphAnalysisSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return s.generate(ctx, nil)
 }
 
-func (s *GraphAnalysisSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
+func (s *GraphAnalysisSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if s.graph == nil {
 		return nil, fmt.Errorf("graph analysis requires a graph schema")
 	}
 	if err := s.graph.validate(); err != nil {
 		return nil, err
 	}
-	graph, ok := ctx.Dependencies[s.graphStage]
+	graph, ok := dependencyLocation(ctx, s.graphStage)
 	if !ok {
 		return nil, fmt.Errorf("graph analysis requires direct graph dependency %q", s.graphStage)
 	}
@@ -80,7 +83,7 @@ func (s *GraphAnalysisSpec) generate(ctx StageContext, model *leanPassModel) ([]
 		}
 	}
 	r := attrRender{ctx: ctx, imports: map[string]string{
-		leanImport: "lean", modelPath: "model", "slices": "slices", "cmp": "cmp", "fmt": "fmt",
+		leanImport: "lean", diagnosticsImport: "gosetta", modelPath: "model", "slices": "slices", "cmp": "cmp", "fmt": "fmt",
 	}}
 	helper, _, err := r.helper(s.compute)
 	if err != nil {
@@ -89,23 +92,23 @@ func (s *GraphAnalysisSpec) generate(ctx StageContext, model *leanPassModel) ([]
 	entry := r.typeName(s.entry)
 	target := r.qualifier(graph.ImportPath)
 	var body strings.Builder
-	fmt.Fprintf(&body, "package %s\n\ntype Index = model.Index\ntype AnalysisError = model.AnalysisError\n", ctx.Package)
+	fmt.Fprintf(&body, "package %s\n\ntype Index = model.Index\n", ctx.Package)
 	fmt.Fprintf(&body, `
-func Run(graph %sGraph) lean.Result[Index, AnalysisError] {
+func Run(graph %sGraph) lean.Result[Index, gosetta.Diagnostics] {
 	return indexEntries(%s(graph))
 }
 
-func indexEntries(facts lean.List[%s]) lean.Result[Index, AnalysisError] {
+func indexEntries(facts lean.List[%s]) lean.Result[Index, gosetta.Diagnostics] {
 	entries := lean.FoldList(facts, []%s(nil), func(entry %s, entries []%s) []%s {
 		return append(entries, entry)
 	})
 	slices.SortFunc(entries, func(a, b %s) int { return cmp.Compare(a.Key%s, b.Key%s) })
 	for i := 1; i < len(entries); i++ {
 		if entries[i-1].Key == entries[i].Key {
-			return lean.Err[Index](AnalysisError{Stage:"graph analysis", Message:fmt.Sprintf("duplicate fact key %%v", entries[i].Key)})
+			return lean.Err[Index](lean.Cons(gosetta.NewDiagnostic("graph analysis", "graph.duplicate_fact", fmt.Sprintf("duplicate fact key %%v", entries[i].Key), lean.None[gosetta.SourceSpan]()),gosetta.Diagnostics{}))
 		}
 	}
-	return lean.Ok[Index, AnalysisError](Index{Root: buildIndex(entries)})
+	return lean.Ok[Index, gosetta.Diagnostics](Index{Root: buildIndex(entries)})
 }
 
 func buildIndex(entries []%s) lean.Box[model.FactNode] {
@@ -127,7 +130,6 @@ func buildIndex(entries []%s) lean.Box[model.FactNode] {
 	var types strings.Builder
 	fmt.Fprintf(&types, "package %s\n", mr.ctx.Package)
 	fmt.Fprintf(&types, `
-type AnalysisError struct { Stage string; Message string }
 type Index struct { Root lean.Box[FactNode] }
 type FactNode struct { Entry %s; Left lean.Box[FactNode]; Right lean.Box[FactNode] }
 
@@ -223,3 +225,6 @@ func (r *attrRender) analysisFactType(typ reflect.Type, visited map[reflect.Type
 	}
 	return r.typeName(typ), nil
 }
+
+// Generate writes the artifacts owned by this spec.
+func (s *GraphAnalysisSpec) Generate() error { return generateOwned(s) }

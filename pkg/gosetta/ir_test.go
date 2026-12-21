@@ -1,12 +1,15 @@
+//go:build gosetta
+
 package gosetta
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 	"strings"
 	"testing"
 )
 
 func TestIRRejectsInvalidReferencesAndDefaults(t *testing.T) {
-	f := NewIRFactory()
+	f := NewIRFactory(nil)
 	root, missing := f.Sort("Program"), f.Sort("Missing")
 	for _, tt := range []struct {
 		spec *IRSpec
@@ -15,7 +18,7 @@ func TestIRRejectsInvalidReferencesAndDefaults(t *testing.T) {
 		{f.Spec(root, f.Record(root, f.ListField("Ops", missing))), "undefined IR sort"},
 		{f.Spec(root, f.Enum(root, f.Variant("Loop", f.SortField("Next", root)))), "non-finite IR zero value"},
 	} {
-		if _, err := tt.spec.Generate(StageContext{}); err == nil || !strings.Contains(err.Error(), tt.want) {
+		if _, err := specgen.Render(tt.spec, stageContext{}); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Fatalf("want %q, got %v", tt.want, err)
 		}
 	}

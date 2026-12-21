@@ -3,7 +3,7 @@
 package main
 
 import (
-	"os"
+	"log"
 
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tokens"
@@ -15,27 +15,18 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced"
-	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 func main() {
-	composer := gosetta.NewComposerFactory().Composer(".", "examples/minicalc/internal")
-	const fixture = "tooling/testdata/irchain/"
-	stages := append([]gosetta.Stage{tokens.Stage()}, syntax.Stages()...)
-	stages = append(stages, []gosetta.Stage{
-		{Name: fixture + "first", Package: "first", Builder: first.Spec()},
-		{Name: fixture + "second", Package: "second", Builder: second.Spec()},
-		{Name: fixture + "fromsource", Package: "fromsource", Builder: fromsource.Spec(), DependsOn: []string{"syntax", fixture + "first"}},
-		{Name: fixture + "bindings", Package: "bindings", Builder: bindings.Spec(), DependsOn: []string{fixture + "first"}},
-		{Name: fixture + "annotated", Package: "annotated", Builder: annotated.Spec(), DependsOn: []string{fixture + "first", fixture + "bindings"}},
-		{Name: fixture + "checked", Package: "checked", Builder: checked.Spec(), DependsOn: []string{fixture + "annotated"}},
-		{Name: fixture + "mapped", Package: "mapped", Builder: mapped.Spec(), DependsOn: []string{fixture + "annotated", fixture + "second"}},
-		{Name: fixture + "spliced", Package: "spliced", Builder: spliced.Spec(), DependsOn: []string{fixture + "annotated", fixture + "second"}},
-	}...)
-	for _, stage := range stages {
-		if err := composer.Register(stage); err != nil {
-			panic(err)
+	for _, generate := range []func() error{
+		tokens.Spec().Generate, syntax.Spec().Generate,
+		first.Spec().Generate, second.Spec().Generate,
+		fromsource.Spec().Generate, bindings.Spec().Generate,
+		annotated.Spec().Generate, checked.Spec().Generate,
+		mapped.Spec().Generate, spliced.Spec().Generate,
+	} {
+		if err := generate(); err != nil {
+			log.Fatal(err)
 		}
 	}
-	os.Exit(composer.RunCLI(os.Args[1:], os.Stdout, os.Stderr))
 }

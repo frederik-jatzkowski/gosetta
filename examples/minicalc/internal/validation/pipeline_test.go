@@ -1,10 +1,13 @@
 package validation_test
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"strings"
 	"testing"
 
@@ -82,20 +85,20 @@ func resolve(t *testing.T, source string) resolvedmodel.Program {
 	return must(t, resolved.Run(program, must(t, symbols.Run(program))))
 }
 
-func must[T any, E ~struct{ Stage, Message string }](t *testing.T, result lean.Result[T, E]) T {
+func must[T any](t *testing.T, result lean.Result[T, build.Diagnostics]) T {
 	t.Helper()
 	if err := result.Error(); err.IsSome() {
-		var zero E
+		var zero build.Diagnostics
 		t.Fatal(err.UnwrapOr(zero))
 	}
 	var zero T
 	return result.Value().UnwrapOr(zero)
 }
 
-func requireFailure[T any, E ~struct{ Stage, Message string }](t *testing.T, result lean.Result[T, E], stage, message string) {
+func requireFailure[T any](t *testing.T, result lean.Result[T, build.Diagnostics], stage, message string) {
 	t.Helper()
-	var zero E
-	err := syntax.CompileError(result.Error().UnwrapOr(zero))
+	var zero build.Diagnostics
+	err := diagnosticstest.First(result.Error().UnwrapOr(zero))
 	if err.Stage != stage || !strings.Contains(err.Message, message) {
 		t.Fatalf("got %v, want %s error containing %q", err, stage, message)
 	}

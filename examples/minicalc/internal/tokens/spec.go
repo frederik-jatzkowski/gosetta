@@ -2,11 +2,14 @@
 
 package tokens
 
-import "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
 
 // Spec describes the MiniCalc lexer.
 func Spec() *gosetta.TokenSpec {
-	f := gosetta.NewTokenFactory()
+	f := gosetta.NewTokenFactory(build.Types())
 	return f.Spec(
 		f.Symbol("Let", "let"),
 		f.Pattern("TypeInt", "int", f.String("Name")),

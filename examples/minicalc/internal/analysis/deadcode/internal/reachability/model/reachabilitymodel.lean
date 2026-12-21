@@ -57,8 +57,4 @@ decreasing_by
 def «Index$Lookup» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/model».«Index») («local:1» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«Key») : (_root_.Option _root_.Bool) :=
   (if (_root_.Option.isSome («local:0»).«field:Root») then (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/model».«lookupFact» (_root_.Option.getD («local:0»).«field:Root» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/model».«FactNode».mk (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/model».«Entry».mk (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«Key».mk (0 : _root_.UInt32)) _root_.Bool.false) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/model».«FactNode»)) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/model».«FactNode»)))) «local:1») else (_root_.Option.none : (_root_.Option _root_.Bool)))
 
-structure «AnalysisError» where
-  «field:Stage» : (_root_.List _root_.UInt8)
-  «field:Message» : (_root_.List _root_.UInt8)
-
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/model»

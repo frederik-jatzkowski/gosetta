@@ -4,8 +4,10 @@ package tooling
 
 import (
 	"encoding/json"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model"
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 	"go/parser"
 	"go/token"
 	"os"
@@ -17,21 +19,18 @@ import (
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tokens"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/desugar/core"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/desugar/mapping"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/desugar/surface"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/types"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 func desugarGrammar() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory()
+	f := gosetta.NewSyntaxFactory(build.Types())
 	expr := f.NonTerminal("Expr")
 	return f.Spec(expr, f.Productions(
 		f.Production(expr, "Literal", f.Payload[tokens.IntToken]("Value")),
@@ -41,7 +40,7 @@ func desugarGrammar() *gosetta.SyntaxSpec {
 }
 
 func desugarIR() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory()
+	f := gosetta.NewIRFactory(build.Types())
 	sort := f.Sort("Expr")
 	return f.Spec(sort, f.Enum(sort,
 		f.Variant("Empty"),
@@ -51,16 +50,16 @@ func desugarIR() *gosetta.IRSpec {
 		f.Variant("Block", f.ListField("Items", sort)),
 	))
 }
-func desugarContext() gosetta.StageContext {
+func desugarContext() specgen.Context {
 	ctx := attrContext()
-	ctx.ImportPath = reflect.TypeFor[mapping.CompileError]().PkgPath()
+	ctx.ImportPath = reflect.TypeFor[attributeFixture]().PkgPath() + "/testdata/desugar/mapping"
 	ctx.Package = "mapping"
-	ctx.Dependencies["surface"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[surface.Expr]().PkgPath()}
-	ctx.Dependencies["core"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[core.Expr]().PkgPath()}
+	ctx.Dependencies["surface"] = specgen.StageLocation{ImportPath: reflect.TypeFor[surface.Expr]().PkgPath()}
+	ctx.Dependencies["core"] = specgen.StageLocation{ImportPath: reflect.TypeFor[core.Expr]().PkgPath()}
 	return ctx
 }
 func TestLowerDesugaring(t *testing.T) {
-	syn := gosetta.NewSyntaxFactory()
+	syn := gosetta.NewSyntaxFactory(build.Types())
 	expr, items := syn.NonTerminal("Expr"), syn.NonTerminal("Items")
 	grammar := syn.Spec(expr, syn.Productions(
 		syn.Production(expr, "Literal", syn.Payload[tokens.IntToken]("Value")),
@@ -70,11 +69,11 @@ func TestLowerDesugaring(t *testing.T) {
 		syn.Production(items, "Item", syn.Payload[tokens.IntToken]("Value")),
 		syn.Production(items, "Pair", syn.Child(items, "Left"), syn.Term[tokens.AssignToken](), syn.Child(items, "Right")),
 	), syn.Precedence(syn.Right(syn.Term[tokens.AssignToken]())))
-	f := gosetta.NewLowerPassFactory[int64, mapping.CompileError](grammar, desugarIR())
+	f := gosetta.NewLowerPassFactory[int64](grammar, desugarIR())
 	group, unless := f.For[surface.Group](), f.For[surface.Unless]()
 	block, pair := f.For[surface.Block](), f.For[surface.Pair]()
 	item := f.For[surface.Item]()
-	spec := f.Pass(
+	spec := f.Pass(mapping.InitialContext,
 		group.WithContext(group.Child[core.Expr](surface.Group.UseInner), mapping.EnterGroup),
 		unless.Build(mapping.MakeUnless,
 			unless.Child[core.Expr](surface.Unless.UseCondition),
@@ -90,7 +89,7 @@ func TestLowerDesugaring(t *testing.T) {
 	)
 	ctx := desugarContext()
 	ctx.Package = "mapping"
-	files, err := spec.Generate(ctx)
+	files, err := specgen.Render(spec, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,20 +125,20 @@ func TestLowerDesugaring(t *testing.T) {
 	}
 }
 func TestLowerRejectsConflictingResult(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[int64, mapping.CompileError](desugarGrammar(), desugarIR())
+	f := gosetta.NewLowerPassFactory[int64](desugarGrammar(), desugarIR())
 	literal := f.For[surface.Literal]()
-	spec := f.Pass(
+	spec := f.Pass(mapping.InitialContext,
 		literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue)),
 		f.For[surface.Group]().Compute(mapping.ReturningScalar),
 		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
 	)
-	if _, err := spec.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), "expected") || !strings.Contains(err.Error(), "Group") {
+	if _, err := specgen.Render(spec, desugarContext()); err == nil || !strings.Contains(err.Error(), "expected") || !strings.Contains(err.Error(), "Group") {
 		t.Fatalf("expected conflicting result, got %v", err)
 	}
 }
 
 func TestLowerRejectsInvalidRules(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[int64, mapping.CompileError](desugarGrammar(), desugarIR())
+	f := gosetta.NewLowerPassFactory[int64](desugarGrammar(), desugarIR())
 	literal, group, unless := f.For[surface.Literal](), f.For[surface.Group](), f.For[surface.Unless]()
 	value := literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue))
 	forward := group.Child[core.Expr](surface.Group.UseInner)
@@ -148,15 +147,15 @@ func TestLowerRejectsInvalidRules(t *testing.T) {
 		name, want string
 		spec       *gosetta.LowerSpec
 	}{
-		{"missing", "missing lowering rule", f.Pass(value, forward)},
-		{"duplicate", "duplicate lowering rule", f.Pass(value, forward, value)},
-		{"duplicate context", "already has a context override", f.Pass(value, forward,
+		{"missing", "missing lowering rule", f.Pass(mapping.InitialContext, value, forward)},
+		{"duplicate", "duplicate lowering rule", f.Pass(mapping.InitialContext, value, forward, value)},
+		{"duplicate context", "already has a context override", f.Pass(mapping.InitialContext, value, forward,
 			unless.WithContext(unless.WithContext(child, mapping.EnterUnless), mapping.EnterUnless))},
-		{"build signature", "string", f.Pass(value, forward, unless.Build(mapping.WrongBuildSignature,
+		{"build signature", "string", f.Pass(mapping.InitialContext, value, forward, unless.Build(mapping.WrongBuildSignature,
 			unless.Child[core.Expr](surface.Unless.UseCondition), child))},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := tt.spec.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), tt.want) {
+			if _, err := specgen.Render(tt.spec, desugarContext()); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("want %q, got %v", tt.want, err)
 			}
 		})
@@ -164,7 +163,7 @@ func TestLowerRejectsInvalidRules(t *testing.T) {
 }
 
 func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
-	syn := gosetta.NewSyntaxFactory()
+	syn := gosetta.NewSyntaxFactory(build.Types())
 	expr, unused := syn.NonTerminal("Expr"), syn.NonTerminal("Unused")
 	grammar := syn.Spec(expr, syn.Productions(
 		syn.Production(expr, "Literal", syn.Payload[tokens.IntToken]("Value")),
@@ -172,17 +171,17 @@ func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
 		syn.Production(expr, "Unless", syn.Child(expr, "Condition"), syn.Child(expr, "Body")),
 		syn.Production(unused, "UnusedNode"),
 	))
-	f := gosetta.NewLowerPassFactory[int64, mapping.CompileError](grammar, desugarIR())
+	f := gosetta.NewLowerPassFactory[int64](grammar, desugarIR())
 	literal := f.For[surface.Literal]()
 	value := literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue))
 	group := f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner)
 	unless := f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody)
 	empty := f.For[surface.UnusedNode]().Sequence[core.Expr]()
-	first, err := f.Pass(value, group, unless, empty).Generate(desugarContext())
+	first, err := specgen.Render(f.Pass(mapping.InitialContext, value, group, unless, empty), desugarContext())
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.Pass(empty, unless, group, value).Generate(desugarContext())
+	second, err := specgen.Render(f.Pass(mapping.InitialContext, empty, unless, group, value), desugarContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,10 +191,10 @@ func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
 }
 
 func TestLowerRejectsRecursiveIRList(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[int64, mapping.CompileError](desugarIR(), desugarIR())
+	f := gosetta.NewLowerPassFactory[int64](desugarIR(), desugarIR())
 	value := f.For[core.Value]()
-	spec := f.Pass(value.Build(core.MakeValue, value.Field(core.Value.UseValue)))
-	if _, err := spec.Generate(desugarContext()); err == nil || !strings.Contains(err.Error(), "recursive list walk") {
+	spec := f.Pass(mapping.InitialCoreContext, value.Build(core.MakeValue, value.Field(core.Value.UseValue)))
+	if _, err := specgen.Render(spec, desugarContext()); err == nil || !strings.Contains(err.Error(), "recursive list walk") {
 		t.Fatalf("expected a recursive list diagnostic, got %v", err)
 	}
 }
@@ -208,29 +207,29 @@ func TestGeneratedIRChain(t *testing.T) {
 }
 
 func TestLowerRejectsIncompatibleListResult(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[struct{}, mapping.CompileError](annotated.Spec(), second.Spec())
+	f := gosetta.NewLowerPassFactory[struct{}](annotated.Spec(), second.Spec())
 	program, declaration, reference := f.For[annotatedmodel.Program](), f.For[annotatedmodel.Declare](), f.For[annotatedmodel.Reference]()
-	spec := f.Pass(
+	spec := f.Pass(InitialRecordContext,
 		program.Build(second.MakeProgram, program.Child[lean.List[string]](annotatedmodel.Program.UseEntries)),
 		declaration.Field(annotatedmodel.Declare.UseName),
 		reference.Field(annotatedmodel.Reference.UseName),
 	)
 	ctx := desugarContext()
-	ctx.Dependencies["annotated"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[annotatedmodel.Program]().PkgPath()}
-	ctx.Dependencies["second"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[second.Program]().PkgPath()}
-	if _, err := spec.Generate(ctx); err == nil || !strings.Contains(err.Error(), "string") {
+	ctx.Dependencies["annotated"] = specgen.StageLocation{ImportPath: reflect.TypeFor[annotatedmodel.Program]().PkgPath()}
+	ctx.Dependencies["second"] = specgen.StageLocation{ImportPath: reflect.TypeFor[second.Program]().PkgPath()}
+	if _, err := specgen.Render(spec, ctx); err == nil || !strings.Contains(err.Error(), "string") {
 		t.Fatalf("expected a list element type diagnostic, got %v", err)
 	}
 }
 
 func TestLowerNestedBuildAndCallWithDependencies(t *testing.T) {
-	f := gosetta.NewLowerPassFactory[int64, mapping.CompileError](desugarGrammar(), desugarIR())
-	table := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "first")
-	index := gosetta.NewAttrPassFactory[types.Type](resolved.Spec(), "DeclaredType").Index(declared.Spec(), "declared")
+	f := gosetta.NewLowerPassFactory[int64](desugarGrammar(), desugarIR())
+	table := symbols.Spec()
+	index := declared.Spec()
 	literal := f.For[surface.Literal]()
 	group := f.For[surface.Group]()
 	unless := f.For[surface.Unless]()
-	spec := f.Pass(
+	spec := f.Pass(mapping.InitialContext,
 		literal.Build(core.MakeNot,
 			literal.Build(core.MakeValue, literal.Call(mapping.LiteralWithDependencies,
 				literal.TableValue(table),
@@ -242,8 +241,8 @@ func TestLowerNestedBuildAndCallWithDependencies(t *testing.T) {
 		unless.Child[core.Expr](surface.Unless.UseBody),
 	)
 	ctx := desugarContext()
-	ctx.Dependencies["declared"] = gosetta.StageLocation{ImportPath: reflect.TypeFor[declaredmodel.AttributeIndex]().PkgPath()}
-	files, err := spec.Generate(ctx)
+	ctx.Dependencies["declared"] = specgen.StageLocation{ImportPath: reflect.TypeFor[declaredmodel.AttributeIndex]().PkgPath()}
+	files, err := specgen.Render(spec, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,3 +254,5 @@ func TestLowerNestedBuildAndCallWithDependencies(t *testing.T) {
 		t.Fatal(source)
 	}
 }
+
+func InitialRecordContext(annotatedmodel.Program) struct{} { return struct{}{} }

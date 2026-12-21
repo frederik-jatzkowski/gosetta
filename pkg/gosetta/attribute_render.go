@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -27,7 +29,7 @@ type attrSort struct {
 }
 
 type attrRender struct {
-	ctx     StageContext
+	ctx     stageContext
 	model   *leanPassModel
 	imports map[string]string
 	inputs  map[string]string
@@ -85,15 +87,15 @@ func attrRules(p *AttrSpec) (map[string]*attrRule, error) {
 	return rules, nil
 }
 
-func prepareAttr(ctx StageContext, upstream treeSpec, nodes []reflect.Type) (*attrRender, error) {
+func prepareAttr(ctx stageContext, upstream treeSpec, nodes []reflect.Type) (*attrRender, error) {
 	return prepareTreePass(ctx, upstream, nodes, false)
 }
 
-func prepareTreePass(ctx StageContext, upstream treeSpec, nodes []reflect.Type, leanModel bool) (*attrRender, error) {
+func prepareTreePass(ctx stageContext, upstream treeSpec, nodes []reflect.Type, leanModel bool) (*attrRender, error) {
 	return prepareTreePassFor(ctx, upstream, nodes, leanModel, false)
 }
 
-func prepareTreePassFor(ctx StageContext, upstream treeSpec, nodes []reflect.Type, leanModel, sortRules bool) (*attrRender, error) {
+func prepareTreePassFor(ctx stageContext, upstream treeSpec, nodes []reflect.Type, leanModel, sortRules bool) (*attrRender, error) {
 	if upstream == nil || len(nodes) == 0 {
 		return nil, fmt.Errorf("pass requires an upstream AST and at least one rule")
 	}
@@ -146,7 +148,7 @@ func prepareTreePassFor(ctx StageContext, upstream treeSpec, nodes []reflect.Typ
 }
 
 func (r *attrRender) dependency(stage, typ string) (string, error) {
-	dep, ok := r.ctx.Dependencies[stage]
+	dep, ok := dependencyLocation(r.ctx, stage)
 	if !ok {
 		return "", fmt.Errorf("missing direct dependency %q", stage)
 	}
@@ -185,13 +187,10 @@ func (r *attrRender) helper(fn any) (string, reflect.Type, error) {
 }
 
 func (r *attrRender) result(typ, payload reflect.Type) bool {
-	if r.model != nil {
-		return resultFrom(typ, payload, r.model.importPath())
-	}
-	return resultFrom(typ, payload, r.ctx.ImportPath)
+	return resultFrom(typ, payload, r.ctx.Compiler.Diagnostics)
 }
 
-func resultFrom(typ, payload reflect.Type, errorPackage string) bool {
+func resultFrom(typ, payload, diagnostics reflect.Type) bool {
 	value, valueOK := typ.MethodByName("Value")
 	failure, failureOK := typ.MethodByName("Error")
 	if typ.PkgPath() != leanImport || !strings.HasPrefix(typ.Name(), "Result[") || !valueOK || !failureOK {
@@ -202,7 +201,7 @@ func resultFrom(typ, payload reflect.Type, errorPackage string) bool {
 		return m.Type.Out(0)
 	}
 	err := unwrap(failure)
-	return err.Name() == "CompileError" && err.PkgPath() == errorPackage && (payload == nil || unwrap(value) == payload)
+	return err == diagnostics && (payload == nil || unwrap(value) == payload)
 }
 
 func (r *attrRender) declarations(out *strings.Builder, p *AttrSpec, rules map[string]*attrRule) error {
@@ -220,7 +219,7 @@ func (r *attrRender) declarations(out *strings.Builder, p *AttrSpec, rules map[s
 		}
 		fmt.Fprintf(out, "//golean:generate:enum %s { %s }\n", s.name, strings.Join(names, ", "))
 	}
-	fmt.Fprintf(out, "package %s\n%s", r.ctx.Package, compileErrorDecl)
+	fmt.Fprintf(out, "package %s\n", r.ctx.Package)
 	for _, s := range r.sorts {
 		for _, v := range s.variants {
 			fields := append([]attrField(nil), v.fields...)
@@ -278,11 +277,11 @@ func (r *attrRender) child(out *strings.Builder, p *AttrSpec, rules map[string]*
 	return "", fmt.Errorf("%s.%s is not a child", v.name, field)
 }
 
-func (p *AttrSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (p *AttrSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return p.generate(ctx, nil)
 }
 
-func (p *AttrSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
+func (p *AttrSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if p.typ == nil || !token.IsExported(p.attribute) || !token.IsIdentifier(p.attribute) {
 		return nil, fmt.Errorf("attribute requires an exported field name and type")
 	}
@@ -346,3 +345,6 @@ func (r *attrRender) zero(typ reflect.Type) string {
 		return r.typeName(typ) + "(0)"
 	}
 }
+
+// Generate writes the artifacts owned by this spec.
+func (p *AttrSpec) Generate() error { return generateOwned(p) }

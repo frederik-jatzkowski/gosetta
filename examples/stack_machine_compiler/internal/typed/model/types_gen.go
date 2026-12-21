@@ -8,11 +8,6 @@ import (
 	dep2 "github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/types"
 )
 
-type CompileError struct {
-	Stage   string
-	Message string
-}
-
 type ProgramNode struct {
 	Expression Expr
 }

@@ -12,10 +12,6 @@ namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/inte
 structure «Key» where
   «field:ID» : _root_.UInt32
 
-structure «CompileError» where
-  «field:Stage» : (_root_.List _root_.UInt8)
-  «field:Message» : (_root_.List _root_.UInt8)
-
 structure «Binding» where
   «field:Name» : (_root_.List _root_.UInt8)
   «field:ScopeID» : _root_.UInt64

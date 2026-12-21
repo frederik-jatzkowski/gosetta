@@ -11,11 +11,11 @@ import (
 )
 
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[splicedmodel.Context, splicedmodel.CompileError](annotated.Spec(), second.Spec())
+	f := gosetta.NewLowerPassFactory[splicedmodel.Context](annotated.Spec(), second.Spec())
 	program := f.For[annotatedmodel.Program]()
 	declare := f.For[annotatedmodel.Declare]()
 	reference := f.For[annotatedmodel.Reference]()
-	return f.Pass(
+	return f.Pass(splicedmodel.InitialContext,
 		program.Build(splicedmodel.MakeProgram, program.Sequence(program.Splice[second.Entry](annotatedmodel.Program.UseEntries))),
 		declare.Sequence(declare.Emit(splicedmodel.EmitDeclaration)),
 		reference.Sequence(reference.Emit(splicedmodel.EmitReference), reference.Emit(splicedmodel.EmitReference)),

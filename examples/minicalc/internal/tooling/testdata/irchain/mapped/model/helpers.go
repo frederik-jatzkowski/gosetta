@@ -2,6 +2,7 @@ package mappedmodel
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model"
 
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second"
@@ -13,22 +14,27 @@ type Context struct {
 }
 
 //golean:export
-func EnterEntries(ctx Context, node annotatedmodel.Program) lean.Result[Context, CompileError] {
+func EnterEntries(ctx Context, node annotatedmodel.Program) lean.Result[Context, build.Diagnostics] {
 	if ctx.Reject {
-		return lean.Err[Context](CompileError{Stage: "mapped", Message: "context rejected"})
+		return lean.Err[Context](build.SingleDiagnostic("mapped", "mapped.failure", "context rejected"))
 	}
-	return lean.Ok[Context, CompileError](Context{Base: ctx.Base + node.Key.ID, Reject: false})
+	return lean.Ok[Context, build.Diagnostics](Context{Base: ctx.Base + node.Key.ID, Reject: false})
 }
 
 //golean:export
-func LowerDeclaration(ctx Context, node annotatedmodel.Declare) lean.Result[second.Entry, CompileError] {
-	return lean.Ok[second.Entry, CompileError](second.MakeEntry(node.Name, ctx.Base+node.Key.ID))
+func LowerDeclaration(ctx Context, node annotatedmodel.Declare) lean.Result[second.Entry, build.Diagnostics] {
+	return lean.Ok[second.Entry, build.Diagnostics](second.MakeEntry(node.Name, ctx.Base+node.Key.ID))
 }
 
 //golean:export
-func LowerReference(ctx Context, node annotatedmodel.Reference) lean.Result[second.Entry, CompileError] {
+func LowerReference(ctx Context, node annotatedmodel.Reference) lean.Result[second.Entry, build.Diagnostics] {
 	if node.Name == "fail" {
-		return lean.Err[second.Entry](CompileError{Stage: "mapped", Message: "reference rejected"})
+		return lean.Err[second.Entry](build.SingleDiagnostic("mapped", "mapped.failure", "reference rejected"))
 	}
-	return lean.Ok[second.Entry, CompileError](second.MakeEntry(node.Name, ctx.Base+node.Key.ID))
+	return lean.Ok[second.Entry, build.Diagnostics](second.MakeEntry(node.Name, ctx.Base+node.Key.ID))
+}
+
+//golean:export
+func InitialContext(program annotatedmodel.Program) Context {
+	return Context{Base: 10, Reject: program.Key.ID == 999}
 }

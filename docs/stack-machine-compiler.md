@@ -15,7 +15,7 @@ Each spec below comes from the working example.
 
 ~~~go
 func Spec() *gosetta.TokenSpec {
-	f := gosetta.NewTokenFactory()
+	f := gosetta.NewTokenFactory(build.Types())
 	return f.Spec(
 		f.Symbol("Add", "add"),
 		f.Symbol("Sub", "sub"),
@@ -43,7 +43,7 @@ the type pass to check.
 
 ~~~go
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory()
+	f := gosetta.NewSyntaxFactory(build.Types())
 	program := f.NonTerminal("Program")
 	expr := f.NonTerminal("Expr")
 	return f.Spec(program, f.Productions(
@@ -130,9 +130,6 @@ func Spec() *gosetta.AttrSpec {
 	)
 }
 
-func Stage() gosetta.Stage {
-	return gosetta.Stage{Name: "typed", Package: "typed", Builder: Spec(), DependsOn: []string{"syntax"}}
-}
 ~~~
 
 Comparison helpers require two `U8` operands and returns `Bool`.
@@ -150,7 +147,7 @@ For `add true 1`, both children get types and the parent reports
 
 ~~~go
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory()
+	f := gosetta.NewIRFactory(build.Types())
 	program := f.Sort("Program")
 	op := f.Sort("Op")
 	return f.Spec(program,
@@ -197,7 +194,7 @@ The generated `Run` returns the typed program and whether any rewrite fired.
 
 ~~~go
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[Context, CompileError](typed.Spec(), ir.Spec())
+	f := gosetta.NewLowerPassFactory[Context](typed.Spec(), ir.Spec())
 	programNode := f.For[typed.ProgramNode]()
 	intLit := f.For[typed.IntLit]()
 	trueLit := f.For[typed.TrueLit]()
@@ -208,7 +205,7 @@ func Spec() *gosetta.LowerSpec {
 	ltExpr := f.For[typed.LtExpr]()
 	andExpr := f.For[typed.AndExpr]()
 	notExpr := f.For[typed.NotExpr]()
-	return f.Pass(
+	return f.Pass(loweredmodel.InitialContext,
 		programNode.Build(ir.MakeProgram, programNode.Sequence(
 			programNode.Child[lean.List[ir.Op]](typed.ProgramNode.UseExpression),
 			programNode.Emit(emitHalt),
@@ -245,13 +242,7 @@ func Spec() *gosetta.LowerSpec {
 	)
 }
 
-func Stage() gosetta.Stage {
-	return gosetta.Stage{Name: "lowered", Package: "lowered", Builder: Spec(), DependsOn: []string{"typed", "ir", "syntax"}}
-}
 
-func Stage() gosetta.Stage {
-	return gosetta.Stage{Name: "lowered", Package: "lowered", Builder: Spec(), DependsOn: []string{"typed", "ir", "syntax"}}
-}
 ~~~
 
 The [Lower Pass](lowering.md) emits the right operand before the left.
@@ -268,20 +259,16 @@ The program rule appends `Halt`.
 | `And`, `Halt` | Consume both booleans and return the single result. |
 
 The VM uses an early-stopping go-lean fold over typed instructions.
-It returns the result at halt or a stage error for faults such as stack
+It returns the result at halt or a diagnostic for faults such as stack
 underflow. Both operands of `and` are emitted and evaluated.
 
 ## Regenerate and build the models
 
-Run the staged tools in dependency order when bootstrapping or changing an
-upstream schema. With the generated types already present, `gen` runs the
-whole pipeline.
+Run the generation task after changing a spec or an upstream schema. It runs
+the per-spec generators in dependency order using the checked-in model types.
 
 ```console
-go run -tags=gosetta ./examples/stack_machine_compiler/tools/tokensgen
-go run -tags=gosetta ./examples/stack_machine_compiler/tools/frontgen
-go run -tags=gosetta ./examples/stack_machine_compiler/tools/typegen
-go run -tags=gosetta ./examples/stack_machine_compiler/tools/gen
+task gosetta:generate
 go test ./examples/stack_machine_compiler/...
 go tool go-lean transpile ./examples/stack_machine_compiler/...
 lake build

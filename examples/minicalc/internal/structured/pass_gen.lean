@@ -2,18 +2,19 @@
 import «examples».«minicalc».«internal».«inferred».«model».«inferredmodel»
 import «examples».«minicalc».«internal».«optir».«optir»
 import «examples».«minicalc».«internal».«structured».«model».«structuredmodel»
+import examples.minicalc.internal.build.build
 
 namespace Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured»
 
 mutual
-def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program»
+def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program»
   | .«ProgramNode» (.mk field0 field1) => do
     let step0 ← lowerStatements context field0
     let step1 ← lowerExpr context field1
     let step2 := _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«MakeProgram» step0 step1
     pure step2
 
-def lowerStatements (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Statements» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«CompileError» (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Stmt»)
+def lowerStatements (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Statements» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Stmt»)
   | .«EmptyStatements» (.mk) => do
     pure []
   | .«MoreStatements» (.mk field0 field1) => do
@@ -22,13 +23,13 @@ def lowerStatements (context : _root_.GoLean.«github.com/frederik-jatzkowski/go
     let step2 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Prepend» context step0 step1
     pure step2
 
-def lowerStmt (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Stmt» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Stmt»
+def lowerStmt (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Stmt» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Stmt»
   | .«LetStmt» (.mk _ _ field2 field3 _) => do
     let step0 ← lowerExpr context field2
     let step1 := _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«MakeLet» field3 step0
     pure step1
 
-def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Expr» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Expr»
+def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Expr» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Expr»
   | .«IntLit» (.mk field0 _) => do
     let step0 := _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«MakeLiteral» field0
     pure step0
@@ -51,7 +52,7 @@ def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/
 
 end
 
-def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program») (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«Context») : Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program» :=
-  lowerProgram context program
+def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program») : Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir».«Program» :=
+  lowerProgram (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured/model».«InitialContext» program) program
 
 end Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/structured»

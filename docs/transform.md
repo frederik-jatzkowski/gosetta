@@ -43,35 +43,24 @@ For `add add 255 1 7`, one top-down sweep leaves `add 0 7`. The outer addition
 was visited before its inner addition folded. One bottom-up sweep produces
 `7` because the outer rule sees the folded operands.
 
-## Register and run the stage
+## Generate and run the pass
 
-Register the pass with a direct dependency on the upstream stage.
-
-~~~go
-func Stage() gosetta.Stage {
-	return gosetta.Stage{
-		Name: "constfold", Package: "constfold",
-		Builder: Spec(), DependsOn: []string{"typed"},
-	}
-}
-~~~
-
-The generated `Run` returns a `gosetta.TransformStep[typedmodel.Program]`.
+Call `Spec().Generate()` after generating the upstream spec. The generated `Run` returns a `transform.Step[typedmodel.Program]` from `pkg/transform`.
 `Value` is the output tree. `Changed` reports whether any helper returned
 `Some`, including a helper that returned an equivalent tree. Each `Run`
 performs one sweep.
 
-Composer also generates a Lean traversal model. The stack-machine example
+Gosetta also generates a Lean traversal model. The stack-machine example
 proves that folding preserves expression evaluation for both traversal
 orders. The modeled compiler connects its Go call to the selected traversal
 through a generated `matchesModel` contract.
 
 ## Read a fact index
 
-Use `f.Index(producer.Spec(), stageName)` to declare an index dependency and
-`f.FromIndex(index, rewrite)` to bind it to a sort-level helper. The helper
+Pass the producer spec directly to
+`f.FromIndex(producer.Spec(), rewrite)` to bind it to a sort-level helper. The helper
 takes the typed index followed by the subtree and returns an optional
-replacement. Register the index producer as a direct stage dependency.
+replacement.
 Generated `Run` takes each referenced index after the tree, in order of its
 first use by a rule.
 

@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -11,6 +13,7 @@ import (
 
 // SyntaxSpec declares an AST and grammar to be shared by AST and parser stages.
 type SyntaxSpec struct {
+	specSource
 	start  NonTerminalSymbol
 	rules  []productionRule
 	levels []precedenceLevel
@@ -22,15 +25,17 @@ type precedenceLevel struct {
 	terminals []terminalSymbol
 }
 
-type syntaxFactory struct{}
+type syntaxFactory struct{ compiler compilerBinding }
 type productionsBlock struct{ rules []productionRule }
 type precedenceBlock struct{ levels []precedenceLevel }
 
 // NewSyntaxFactory creates a factory for syntax specs and their AST and parser builders.
-func NewSyntaxFactory() syntaxFactory { return syntaxFactory{} }
+func NewSyntaxFactory(compiler compilerBinding) syntaxFactory {
+	return syntaxFactory{compiler: compiler}
+}
 
-func (syntaxFactory) Spec(start NonTerminalSymbol, productions productionsBlock, precedence ...precedenceBlock) *SyntaxSpec {
-	spec := &SyntaxSpec{start: start, rules: productions.rules}
+func (f syntaxFactory) Spec(start NonTerminalSymbol, productions productionsBlock, precedence ...precedenceBlock) *SyntaxSpec {
+	spec := &SyntaxSpec{specSource: captureSpecSource().withCompiler(f.compiler), start: start, rules: productions.rules}
 	switch len(precedence) {
 	case 0:
 	case 1:
@@ -226,25 +231,32 @@ func (t terminalSymbol) payload(field syntaxgenvalue.Field) (syntaxgenvalue.Fiel
 	return field, nil
 }
 
-// AST returns the builder for the modeled AST package.
-func (syntaxFactory) AST(s *SyntaxSpec) Builder { return syntaxBuilder{spec: s} }
-
-// Parser returns the ordinary Go parser builder. astStage must be a direct dependency.
-func (syntaxFactory) Parser(s *SyntaxSpec, astStage string) Builder {
-	return syntaxBuilder{spec: s, astStage: astStage, parser: true}
+// Parser declares a parser for the AST produced by the syntax spec.
+func (syntaxFactory) Parser(s *SyntaxSpec) *ParserSpec {
+	return &ParserSpec{syntaxBuilder{specSource: captureSpecSource().withCompiler(s), spec: s, parser: true}}
 }
+
+// ParserSpec describes the parser generated alongside a syntax specification.
+type ParserSpec struct{ syntaxBuilder }
 
 type syntaxBuilder struct {
-	spec     *SyntaxSpec
-	astStage string
-	parser   bool
+	specSource
+	spec   *SyntaxSpec
+	parser bool
 }
 
-func (b syntaxBuilder) Generate(ctx StageContext) ([]SourceFile, error) {
+// Generate writes the AST artifacts owned by this syntax spec.
+func (s *SyntaxSpec) Generate() error {
+	return generateOwned(syntaxBuilder{specSource: s.specSource, spec: s})
+}
+
+func (b syntaxBuilder) Generate() error { return generateOwned(b) }
+
+func (b syntaxBuilder) render(ctx stageContext) ([]SourceFile, error) {
 	return b.generate(ctx, nil)
 }
 
-func (b syntaxBuilder) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
+func (b syntaxBuilder) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	grammar, err := b.spec.compileGrammar()
 	if err != nil {
 		return nil, err
@@ -252,9 +264,9 @@ func (b syntaxBuilder) generate(ctx StageContext, model *leanPassModel) ([]Sourc
 	app := emit.NewApp()
 	grammar.Package, grammar.Import = ctx.Package, ctx.ImportPath
 	if b.parser {
-		ast, ok := ctx.Dependencies[b.astStage]
+		ast, ok := ctx.Dependencies["syntax"]
 		if !ok {
-			return nil, fmt.Errorf("parser requires AST stage %q as a direct dependency", b.astStage)
+			return nil, fmt.Errorf("parser requires its syntax spec as a direct dependency")
 		}
 		grammar.Package, grammar.Import = ast.Package, ast.ImportPath
 		body, err := app.EmitParser(ctx.Package, grammar)

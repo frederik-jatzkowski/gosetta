@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -55,7 +57,8 @@ func (m leanPassModel) lower(a *lowerAnalysis) (SourceFile, error) {
 		}
 	}
 	contextType := a.leanType(a.contextName())
-	failure := leanGoName(m.importPath(), "CompileError")
+	failure := leanDiagnosticsType()
+	fmt.Fprintln(&out, "import", leanDiagnosticsModule)
 	fmt.Fprintf(&out, "\nnamespace %s\n\nmutual\n", m.namespace())
 	lists := map[string]attrField{}
 	for _, sort := range a.sorts {
@@ -106,8 +109,8 @@ func (m leanPassModel) lower(a *lowerAnalysis) (SourceFile, error) {
 		fmt.Fprintf(&out, "  | [] => pure []\n  | head :: tail => do\n    let first ← lower%s context%s head\n    let rest ← %s context%s tail\n    pure (first :: rest)\n\n",
 			field.sort, inputs, name, inputs)
 	}
-	fmt.Fprintf(&out, "end\n\ndef Run (program : %s) (context : %s)%s : Except %s %s :=\n  lower%s context%s program\n\nend %s\n",
-		leanGoName(a.ast, a.root), contextType, params, failure, a.leanType(a.shapes[a.root].value), a.root, inputs, m.namespace())
+	fmt.Fprintf(&out, "end\n\ndef Run (program : %s)%s : Except %s %s :=\n  lower%s (%s program)%s program\n\nend %s\n",
+		leanGoName(a.ast, a.root), params, failure, a.leanType(a.shapes[a.root].value), a.root, a.initializeLean, inputs, m.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
 }
 

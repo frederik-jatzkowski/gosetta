@@ -1,12 +1,15 @@
 package vm_test
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"strings"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
+
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/vm"
 )
 
@@ -28,7 +31,7 @@ func TestMalformedStackIR(t *testing.T) {
 				ops = lean.Cons(test.ops[i], ops)
 			}
 			result := vm.Run(ir.MakeProgram(ops))
-			err := result.Error().UnwrapOr(syntax.CompileError{})
+			err := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
 			if err.Stage != "vm" || !strings.Contains(err.Message, test.message) {
 				t.Fatalf("got %v, want VM error containing %q", err, test.message)
 			}

@@ -3,13 +3,14 @@
 package syntax
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tokens"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 // Spec declares MiniCalc's grammar and flat AST variants.
 func Spec() *gosetta.SyntaxSpec {
-	f := gosetta.NewSyntaxFactory()
+	f := gosetta.NewSyntaxFactory(build.Types())
 	program := f.NonTerminal("Program")
 	statements := f.NonTerminal("Statements")
 	stmt := f.NonTerminal("Stmt")

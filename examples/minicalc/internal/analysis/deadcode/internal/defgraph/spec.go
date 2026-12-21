@@ -3,13 +3,14 @@
 package defgraph
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 // Spec declares the MiniCalc binding dependency graph.
 func Spec() *gosetta.GraphIRSpec {
-	f := gosetta.NewGraphIRFactory()
+	f := gosetta.NewGraphIRFactory(build.Types())
 	binding := f.Vertex("Binding", f.Field[symbolsmodel.Key]("DefKey"))
 
 	return f.Spec(
@@ -20,11 +21,3 @@ func Spec() *gosetta.GraphIRSpec {
 }
 
 // Stage returns the graph schema stage.
-func Stage() gosetta.Stage {
-	return gosetta.Stage{
-		Name:      "analysis/deadcode/internal/defgraph",
-		Package:   "defgraph",
-		Builder:   Spec(),
-		DependsOn: []string{"symbols"},
-	}
-}

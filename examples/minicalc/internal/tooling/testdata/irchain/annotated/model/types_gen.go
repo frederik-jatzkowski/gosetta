@@ -8,11 +8,6 @@ import (
 	dep2 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/bindings/model"
 )
 
-type CompileError struct {
-	Stage   string
-	Message string
-}
-
 type Program struct {
 	Entries lean.List[Entry]
 	Key     dep2.Key

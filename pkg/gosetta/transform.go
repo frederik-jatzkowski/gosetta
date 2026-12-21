@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -14,6 +16,7 @@ type TransformStep[T any] = transformruntime.Step[T]
 
 // TransformSpec describes an endomorphic tree pass.
 type TransformSpec struct {
+	specSource
 	upstream treeSpec
 	driver   transformDriver
 	rules    transformRules
@@ -31,7 +34,7 @@ type transformDriver struct{ traversal transformTraversal }
 type transformRule struct {
 	sort   reflect.Type
 	helper any
-	index  IndexInput
+	index  indexInput
 	input  reflect.Type
 }
 type transformRules struct{ entries []transformRule }
@@ -57,12 +60,8 @@ func (transformFactory) Rewrite[S any](helper func(S) lean.Option[S]) transformR
 	return transformRule{sort: reflect.TypeFor[S](), helper: helper}
 }
 
-func (transformFactory) Index(spec indexProducer, stage string) IndexInput {
-	return IndexInput{stage: stage, spec: spec}
-}
-
-func (transformFactory) FromIndex[S, I any](input IndexInput, rewrite func(I, S) lean.Option[S]) transformRule {
-	return transformRule{sort: reflect.TypeFor[S](), helper: rewrite, index: input, input: reflect.TypeFor[I]()}
+func (transformFactory) FromIndex[S, I any](producer indexProducer, rewrite func(I, S) lean.Option[S]) transformRule {
+	return transformRule{sort: reflect.TypeFor[S](), helper: rewrite, index: indexFrom(producer), input: reflect.TypeFor[I]()}
 }
 
 func (transformFactory) Rules(rules ...transformRule) transformRules {
@@ -70,14 +69,14 @@ func (transformFactory) Rules(rules ...transformRule) transformRules {
 }
 
 func (f transformFactory) Pass(driver transformDriver, rules transformRules) *TransformSpec {
-	return &TransformSpec{upstream: f.upstream, driver: driver, rules: rules}
+	return &TransformSpec{specSource: captureSpecSource().withCompiler(f.upstream), upstream: f.upstream, driver: driver, rules: rules}
 }
 
-func (p *TransformSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (p *TransformSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return p.generate(ctx, nil)
 }
 
-func (p *TransformSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
+func (p *TransformSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if p.driver.traversal != transformTopDown && p.driver.traversal != transformBottomUp {
 		return nil, fmt.Errorf("transform requires a traversal strategy")
 	}
@@ -142,7 +141,7 @@ type transformArguments struct {
 }
 
 func (a *transformArguments) bind(r *attrRender, rule transformRule) (string, error) {
-	location, ok := r.ctx.Dependencies[rule.index.stage]
+	location, ok := dependencyLocation(r.ctx, rule.index.stage)
 	if !ok || rule.index.spec == nil {
 		return "", fmt.Errorf("invalid transform index dependency %q", rule.index.stage)
 	}
@@ -275,3 +274,6 @@ func transformListSorts(sorts []attrSort) []string {
 	}
 	return names
 }
+
+// Generate writes the artifacts owned by this spec.
+func (p *TransformSpec) Generate() error { return generateOwned(p) }

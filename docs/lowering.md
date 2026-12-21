@@ -12,7 +12,7 @@ The operations form an enum with a different payload for each instruction.
 
 ```go
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory()
+	f := gosetta.NewIRFactory(build.Types())
 	program := f.Sort("Program")
 	op := f.Sort("Op")
 	return f.Spec(program,
@@ -33,10 +33,10 @@ func Spec() *gosetta.IRSpec {
 
 ## Map the input variants
 
-Pass one expression for each concrete source variant to `Pass`. Use `For[Variant]()` to bind selectors and helpers to that source variant. Nest an expression inside another expression to supply a value.
+Pass a context initializer and one expression for each concrete source variant to `Pass`. Use `For[Variant]()` to bind selectors and helpers to that source variant. Nest an expression inside another expression to supply a value.
 
 ```go
-f := gosetta.NewLowerPassFactory[Context, CompileError](optir.Spec(), ir.Spec())
+f := gosetta.NewLowerPassFactory[Context](optir.Spec(), ir.Spec())
 program := f.For[optir.Program]()
 noop := f.For[optir.Noop]()
 literal := f.For[optir.Literal]()
@@ -69,40 +69,39 @@ rule := unless.Build(makeUnless,
 
 ## Pass context
 
-Declare the context and error type on `NewLowerPassFactory[C, E]`. The generated `Run` takes the context after the tree. Define a named empty record when a pass needs no state and pass its zero value at the call site.
+Declare the context type on `NewLowerPassFactory[C]`. Pass a named `func(Program) C` initializer as the first argument to `Pass`. The generated `Run` initializes context internally.
 
 ```go
 type Context struct{}
 
-// In the compiler driver.
-result := lowered.Run(program, lowered.Context{})
+func InitialContext(optir.Program) Context { return Context{} }
+
+// Pass the initializer before the rules in the lowering spec.
+return f.Pass(loweredmodel.InitialContext, rootRule, noopRule, literalRule)
 ```
 
-Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, E]`. It runs once before the child, including for an empty child list. Siblings inherit their parent’s context. The first failure stops the traversal.
+Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, build.Diagnostics]`. It runs once before the child, including for an empty child list. Siblings inherit their parent’s context. The first failure stops the traversal.
 
 ## Chain IR passes
 
 An IR schema can be the input to a definition, attribute, validation, or
-lowering pass. Each stage declares its direct generated package dependencies
-in the composer. Pass the successful result of the earlier lowering into the
-next stage’s `Run`.
+lowering pass. Put an earlier lowering and its consumer in the same pipeline
+to thread the earlier result into the next pass.
 
 ```go
-toCminor := gosetta.NewLowerPassFactory[Layout, CminorError](clight.Spec(), cminor.Spec())
-toWasm := gosetta.NewLowerPassFactory[WasmContext, WasmError](cminor.Spec(), wasm.Spec())
+toCminor := gosetta.NewLowerPassFactory[Layout](clight.Spec(), cminor.Spec())
+toWasm := gosetta.NewLowerPassFactory[WasmContext](cminor.Spec(), wasm.Spec())
 ```
 
-Definition, attribute, validation, and lowering stages each generate their own
-`CompileError`. The stage's fallible helpers return that package's error type.
-At the pipeline boundary, convert those failures to the public diagnostic type
-while preserving the stage and message.
+Fallible lowering helpers return shared diagnostics. The generated pipeline
+forwards them to its caller.
 
 The chained fixture uses the MiniCalc parser and runs definition collection,
 attributes, and validation between two lowerings. Regenerate and check it from
 the module root.
 
 ```console
-go run -tags=gosetta ./examples/minicalc/internal/tooling/testdata/irchain/gen
+go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen
 go test ./examples/minicalc/internal/tooling/testdata/irchain
 go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...
 lake build
@@ -111,8 +110,7 @@ lake build
 ## Generate and verify
 
 ```console
-go run -tags=gosetta ./examples/minicalc/tools/irgen
-go run -tags=gosetta ./examples/minicalc/tools/lowergen
+task gosetta:generate
 go tool go-lean verify ./examples/minicalc/internal/lowered
 ```
 
@@ -123,10 +121,10 @@ Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewIRFactory()`, `Sort(name)`, `Spec(root, declarations...)` | Name sorts and build the target schema. |
+| `NewIRFactory(build.Types())`, `Sort(name)`, `Spec(root, declarations...)` | Name sorts and build the target schema. |
 | `Record(sort, fields...)`, `Enum(sort, variants...)`, `Variant(name, fields...)` | Define records and enum payloads. |
 | `Field[T](name)`, `SortField(name, sort)`, `ListField(name, sort)` | Declare value, sort, and list fields. |
-| `NewLowerPassFactory[C, E](upstream, ir)`, `Pass(rules...)`, `For[Variant]()` | Select the trees, context, error, and variant for lowering. |
+| `NewLowerPassFactory[C](upstream, ir)`, `Pass(initializer, rules...)`, `For[Variant]()` | Select the trees, context, and variant for lowering. |
 | `Build(fn, args...)`, `Compute(helper)`, `Call(helper, args...)` | Apply a constructor or invoke a helper. |
 | `Sequence[I](steps...)`, `Emit(fn)` | Concatenate steps or emit a singleton list. |
 | `Child[R](selector)`, `Splice[I](selector)`, `Field(selector)` | Lower a child, splice a list of child results, or read a field. |

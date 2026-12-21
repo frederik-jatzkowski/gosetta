@@ -13,7 +13,7 @@ binding has a resolved `DefKey` from the front end.
 ~~~go
 func Spec() *gosetta.GraphProjectionSpec {
     f := gosetta.NewGraphProjectionPassFactory(
-        optir.Spec(), defgraph.Spec(), defgraph.Stage().Name,
+        optir.Spec(), defgraph.Spec(),
     )
     return f.Pass(
         f.VerticesFrom("Binding", projectmodel.Bindings),
@@ -70,17 +70,12 @@ destinations before projecting the graph.
 
 ## Generate Go and Lean
 
-Give the projection stage direct Composer dependencies on the source tree
-and target graph stages. The graph schema generates the modeled vertex and
-edge records used in collector signatures. Keep collectors in the
-projection stage's `model` package and export them to go-lean.
+Generate the source tree and graph schema before generating the projection spec.
 
 Run the MiniCalc generators and model checks from the module root:
 
 ~~~console
-go run -tags=gosetta ./examples/minicalc/tools/irgen
-go run -tags=gosetta ./examples/minicalc/tools/graphgen
-go run -tags=gosetta ./examples/minicalc/tools/projectiongen
+task gosetta:generate
 go tool go-lean transpile ./examples/minicalc/internal/optir
 go tool go-lean transpile ./examples/minicalc/internal/structured/model
 go tool go-lean transpile ./examples/minicalc/internal/analysis/deadcode/...
@@ -88,7 +83,7 @@ lake build
 ~~~
 
 The projection emits `pass_gen.go`, whose `Run` returns a
-`lean.Result[Graph, GraphError]`, and `pass_gen.lean`, which uses the translated
+`lean.Result[Graph, build.Diagnostics]`, and `pass_gen.lean`, which uses the translated
 collectors to define collection and linking. The generated
 `project_wellFormed` theorem proves that a successful Lean projection
 satisfies the graph schema's `WellFormed` predicate.

@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -9,12 +11,25 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 func updatePassRoots(root string, generated []string) error {
 	if len(generated) == 0 {
 		return nil
 	}
+	lock := filepath.Join(root, ".gosetta-lake-roots-lock")
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		err := os.Mkdir(lock, 0700)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrExist) || !time.Now().Before(deadline) {
+			return fmt.Errorf("lock Lake roots at %s: %w", lock, err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	defer os.Remove(lock)
 	const begin = "# BEGIN gosetta managed roots"
 	const end = "# END gosetta managed roots"
 	const goLean = "# BEGIN go-lean managed roots"

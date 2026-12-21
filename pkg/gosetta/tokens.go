@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -8,11 +10,12 @@ import (
 
 // TokenSpec builds the lexer for a Go package.
 type TokenSpec struct {
+	specSource
 	rules []lexgenvalue.Rule
 	err   error
 }
 
-type tokenFactory struct{}
+type tokenFactory struct{ compiler compilerBinding }
 
 type tokenPayload struct{ field, kind string }
 
@@ -22,10 +25,10 @@ type tokenRule struct {
 }
 
 // NewTokenFactory creates a factory for ordered lexer specifications.
-func NewTokenFactory() tokenFactory { return tokenFactory{} }
+func NewTokenFactory(compiler compilerBinding) tokenFactory { return tokenFactory{compiler: compiler} }
 
-func (tokenFactory) Spec(rules ...tokenRule) *TokenSpec {
-	spec := &TokenSpec{}
+func (f tokenFactory) Spec(rules ...tokenRule) *TokenSpec {
+	spec := &TokenSpec{specSource: captureSpecSource().withCompiler(f.compiler)}
 	for _, rule := range rules {
 		if spec.err == nil {
 			spec.err = rule.err
@@ -59,7 +62,7 @@ func (tokenFactory) String(field string) tokenPayload { return tokenPayload{fiel
 func (tokenFactory) Int64(field string) tokenPayload  { return tokenPayload{field, "int64"} }
 
 // Generate renders tokens_gen.go for a composer stage.
-func (s *TokenSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (s *TokenSpec) render(ctx stageContext) ([]SourceFile, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -69,3 +72,6 @@ func (s *TokenSpec) Generate(ctx StageContext) ([]SourceFile, error) {
 	}
 	return []SourceFile{{Filename: "tokens_gen.go", Source: source}}, nil
 }
+
+// Generate writes the artifacts owned by this spec.
+func (s *TokenSpec) Generate() error { return generateOwned(s) }

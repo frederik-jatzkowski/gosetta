@@ -4,12 +4,6 @@
 //golean:generate:enum Expr { IntLit default, TrueLit, FalseLit, AddExpr, SubExpr, EqExpr, LtExpr, AndExpr, NotExpr }
 package syntax
 
-// CompileError describes a failed compiler stage.
-type CompileError struct {
-	Stage   string
-	Message string
-}
-
 type ProgramNode struct {
 	Expression Expr
 }

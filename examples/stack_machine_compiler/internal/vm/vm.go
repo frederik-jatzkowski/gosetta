@@ -2,8 +2,9 @@ package vm
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir"
-	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax"
+
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/types"
 )
 
@@ -28,7 +29,7 @@ type machine struct {
 // Run executes instructions until halt or the first fault.
 //
 //golean:export
-func Run(program ir.Program) lean.Result[Value, syntax.CompileError] {
+func Run(program ir.Program) lean.Result[Value, build.Diagnostics] {
 	initial := machine{Stack: lean.Box[cell]{}, Halted: false, Failure: ""}
 	final := lean.FoldListUntil(program.Ops, initial, step).State
 	if final.Failure != "" {
@@ -41,11 +42,11 @@ func Run(program ir.Program) lean.Result[Value, syntax.CompileError] {
 	if !final.Stack.IsSome() || top.Rest.IsSome() {
 		return fail("expected one stack value at halt")
 	}
-	return lean.Ok[Value, syntax.CompileError](top.Value)
+	return lean.Ok[Value, build.Diagnostics](top.Value)
 }
 
-func fail(message string) lean.Result[Value, syntax.CompileError] {
-	return lean.Err[Value](syntax.CompileError{Stage: "vm", Message: message})
+func fail(message string) lean.Result[Value, build.Diagnostics] {
+	return lean.Err[Value](build.SingleDiagnostic("vm", "vm.failure", message))
 }
 
 func step(op ir.Op, current machine) lean.FoldControl[machine] {

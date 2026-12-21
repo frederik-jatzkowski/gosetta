@@ -7,10 +7,6 @@ import (
 	dep1 "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
 
-type AnalysisError struct {
-	Stage   string
-	Message string
-}
 type Index struct{ Root lean.Box[FactNode] }
 type FactNode struct {
 	Entry Entry

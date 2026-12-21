@@ -33,10 +33,6 @@ structure «Program» where
 def «CheckRebuilt» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/bindings/model».«Key» :=
   (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«fold».list _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«lastKey» («local:0»).«field:Entries» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/bindings/model».«Key».mk (0 : _root_.UInt32)))
 
-structure «CompileError» where
-  «field:Stage» : (_root_.List _root_.UInt8)
-  «field:Message» : (_root_.List _root_.UInt8)
-
 def «Program$UseEntries» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program») : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry») :=
   («local:0»).«field:Entries»
 

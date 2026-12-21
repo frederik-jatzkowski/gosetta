@@ -1,3 +1,5 @@
+//go:build gosetta
+
 // Package gosetta defines the public API for compiler stage specifications.
 package gosetta
 

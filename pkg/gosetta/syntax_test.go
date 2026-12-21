@@ -1,6 +1,9 @@
+//go:build gosetta
+
 package gosetta
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +18,7 @@ func (TestSecondToken) Kind() int { return 2 }
 func (TestThirdToken) Kind() int  { return 3 }
 
 func TestPrecedenceGroupsTokens(t *testing.T) {
-	f := NewSyntaxFactory()
+	f := NewSyntaxFactory(nil)
 	expr := f.NonTerminal("Expr")
 	productions := f.Productions(
 		f.Production(expr, "First", f.Term[TestFirstToken]()),
@@ -36,18 +39,18 @@ func TestPrecedenceGroupsTokens(t *testing.T) {
 		!slices.Equal(levels[1].Names, []string{"TestFirstToken", "TestSecondToken"}) {
 		t.Fatalf("unexpected precedence levels: %#v", levels)
 	}
-	ctx := StageContext{StageLocation: StageLocation{Package: "syntax", ImportPath: "example.test/syntax"}}
-	if _, err := f.AST(spec).Generate(ctx); err != nil {
+	ctx := stageContext{StageLocation: stageLocation{Package: "syntax", ImportPath: "example.test/syntax"}}
+	if _, err := specgen.Render(spec, ctx); err != nil {
 		t.Fatal(err)
 	}
 	spec = f.Spec(expr, productions, f.Precedence(low, high, f.Left(f.Term[TestFirstToken]())))
-	if _, err := f.AST(spec).Generate(ctx); err == nil || !strings.Contains(err.Error(), "duplicate precedence") {
+	if _, err := specgen.Render(spec, ctx); err == nil || !strings.Contains(err.Error(), "duplicate precedence") {
 		t.Fatalf("duplicated operator error = %v", err)
 	}
 }
 
 func TestSyntaxRejectsMultiplePrecedenceBlocks(t *testing.T) {
-	f := NewSyntaxFactory()
+	f := NewSyntaxFactory(nil)
 	spec := f.Spec(f.NonTerminal("Expr"), f.Productions(), f.Precedence(), f.Precedence())
 	if _, err := spec.compileGrammar(); err == nil || !strings.Contains(err.Error(), "at most one precedence block") {
 		t.Fatalf("multiple precedence block error = %v", err)

@@ -30,7 +30,7 @@ func (a App) EmitAst(g syntaxgenvalue.Grammar) (string, error) {
 		fmt.Fprintf(&out, "//golean:generate:enum %s { %s }\n", sort.Name, strings.Join(names, ", "))
 	}
 	fmt.Fprintf(&out, "package %s\n\n", g.Package)
-	out.WriteString("// CompileError describes a failed compiler stage.\ntype CompileError struct {\nStage string\nMessage string\n}\n")
+
 	for _, sort := range g.Sorts {
 		for _, variant := range m.Variants[sort.Name] {
 			fmt.Fprintf(&out, "\ntype %s struct {\n", variant.Variant)

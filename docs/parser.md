@@ -11,7 +11,7 @@ the Lean model.
 Use `NonTerminal` to name an AST sort and pass the entry sort as the first argument to `Spec`. Each production names its AST variant and lists the symbols in order. The first variant of each sort is its zero value, so put a finite case first.
 
 ~~~go
-f := gosetta.NewSyntaxFactory()
+f := gosetta.NewSyntaxFactory(build.Types())
 expr := f.NonTerminal("Expr")
 spec := f.Spec(expr,
     f.Productions(
@@ -37,27 +37,20 @@ never accepts it.
 
 ## Compose and call the parser
 
-Register `f.AST(spec)` as the `syntax` stage, then
-register `f.Parser(spec, "syntax")` as `syntax/parser` with the lexer and AST
-stages as dependencies. The parser builder obtains the AST import path from
-the composer using the supplied AST stage name.
-The AST transaction installs `ast_gen.go` and `lean.gen.go` together.
+Generate the AST with `syntax.Spec().Generate()`. In the parser package,
+define `Spec()` with `f.Parser(syntax.Spec())` and generate it after the AST and
+lexer. Compose the parser in a frontend pipeline as `f.Pipeline(parser.Spec())`.
 
-MiniCalc's `parser.Parse` accepts a `lean.ByteArray` and returns
-`lean.Result[syntax.Program, syntax.CompileError]`. It returns the first
-lexical error from scanning. If scanning succeeds, parsing stops at its
-first syntax error. Neither scanner nor parser recovers after failure.
-The standalone token kind text codec retains its Go marshaling signatures.
-
-The typed parser dependency remains outside Lean proofs until go-lean
-supports non-scalar abstract function signatures. The AST itself can be
-modeled and checked today.
+`parser.Parse` takes a `lean.ByteArray` and returns
+`lean.Result[syntax.Program, build.Diagnostics]`. It forwards lexical
+diagnostics from the scanner and stops at the first syntax error. The Lean
+frontend calls a parser operation under the generated diagnostic contract.
 
 ## eDSL reference
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewSyntaxFactory()`, `Spec(start, productions, precedence...)` | Build a grammar with a required productions block and optional precedence block. |
+| `NewSyntaxFactory(build.Types())`, `Spec(start, productions, precedence...)` | Build a grammar with a required productions block and optional precedence block. |
 | `NonTerminal(name)`, `Production(sort, variant, symbols...)` | Name a sort and define an alternative that constructs a variant. |
 | `Term[Token]()`, `NonTerm(sort)` | Match a token or a nonterminal without binding a field. |
 | `Payload[Token](field)`, `Child(sort, field)` | Bind a token payload or a parsed child. |

@@ -1,13 +1,14 @@
 package deadcode_test
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/optir"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 )
 
 func TestOptimizeReplacesDeadBindingWithNoop(t *testing.T) {
@@ -15,9 +16,9 @@ func TestOptimizeReplacesDeadBindingWithNoop(t *testing.T) {
 	statements := lean.Cons(optir.MakeLet(dead, optir.MakeLiteral(99)),
 		lean.Cons(optir.MakeLet(live, optir.MakeLiteral(2)), lean.List[optir.Stmt]{}))
 	program := optir.MakeProgram(statements, optir.MakeReference(live))
-	result := deadcode.Optimize(program)
+	result := deadcode.Run(build.DefaultSettings(), program)
 	if result.IsErr() {
-		t.Fatal(result.Error().UnwrapOr(syntax.CompileError{}))
+		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	optimized := result.Value().UnwrapOr(optir.Program{})
 	got := lean.FoldList(optimized.Statements, []optir.Stmt(nil), func(stmt optir.Stmt, out []optir.Stmt) []optir.Stmt {

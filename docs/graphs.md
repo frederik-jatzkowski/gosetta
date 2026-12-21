@@ -14,7 +14,7 @@ the program's final expression.
 
 ~~~go
 func Spec() *gosetta.GraphIRSpec {
-    f := gosetta.NewGraphIRFactory()
+    f := gosetta.NewGraphIRFactory(build.Types())
     binding := f.Vertex("Binding", f.Field[symbolsmodel.Key]("DefKey"))
 
     return f.Spec(
@@ -60,7 +60,7 @@ neighbors := graph.ReadsFrom(0)
 
 `NewGraph` rejects duplicate vertex keys within a family and undeclared edge
 endpoints or roots. It accepts cycles and repeated edges or roots. The
-constructor returns a `lean.Result[Graph, GraphError]`. It assigns vertex
+constructor returns a `lean.Result[Graph, build.Diagnostics]`. It assigns vertex
 indices in input order and builds one immutable array of neighbor arrays
 per edge family. `ReadsFrom` returns the destination indices for one
 binding. It returns an empty row for a binding with no outgoing edges and
@@ -70,13 +70,10 @@ repetition of its edges. `Bindings()` returns the vertex array, and
 
 ## Generate Go and Lean
 
-Register the schema as a stage with the [Composer](generation.md). Include
-the stages that provide its modeled field types as direct dependencies.
-MiniCalc's graph stage depends on `symbols` for `symbolsmodel.Key`. Run its
-generator from the module root:
+Generate the graph schema with `Spec().Generate()` before generating its projection and analysis consumers.
 
 ~~~console
-go run -tags=gosetta ./examples/minicalc/tools/graphgen
+task gosetta:generate
 go tool go-lean transpile ./examples/minicalc/internal/analysis/deadcode/internal/defgraph/model
 lake build
 ~~~

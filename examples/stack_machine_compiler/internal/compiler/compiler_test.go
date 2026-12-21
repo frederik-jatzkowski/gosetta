@@ -1,11 +1,14 @@
 package compiler
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir"
-	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax"
+
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/types"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/vm"
 )
@@ -28,13 +31,13 @@ func TestCompileAndRun(t *testing.T) {
 		{"and eq add 255 1 0 not false", vm.Value{Type: types.Bool, Bool: true}},
 	} {
 		t.Run(test.source, func(t *testing.T) {
-			compiled := Compile(lean.ByteArrayFromBytes([]byte(test.source)))
+			compiled := Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte(test.source)))
 			if compiled.IsErr() {
-				t.Fatalf("compile: %+v", compiled.Error().UnwrapOr(syntax.CompileError{}))
+				t.Fatalf("compile: %+v", compiled.Error().UnwrapOr(build.Diagnostics{}))
 			}
 			executed := vm.Run(compiled.Value().UnwrapOr(ir.Program{}))
 			if executed.IsErr() || executed.Value().UnwrapOr(vm.Value{}) != test.want {
-				t.Fatalf("run: value %+v, error %+v, want %+v", executed.Value().UnwrapOr(vm.Value{}), executed.Error().UnwrapOr(syntax.CompileError{}), test.want)
+				t.Fatalf("run: value %+v, error %+v, want %+v", executed.Value().UnwrapOr(vm.Value{}), executed.Error().UnwrapOr(build.Diagnostics{}), test.want)
 			}
 		})
 	}
@@ -61,8 +64,8 @@ func TestRejectInvalidSource(t *testing.T) {
 		{"and not 1 add false 1", "typed", "not operand must be Bool"},
 	} {
 		t.Run(test.source, func(t *testing.T) {
-			result := Compile(lean.ByteArrayFromBytes([]byte(test.source)))
-			err := result.Error().UnwrapOr(syntax.CompileError{})
+			result := Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte(test.source)))
+			err := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
 			if !result.IsErr() || err.Stage != test.stage || (test.message != "" && err.Message != test.message) {
 				t.Fatalf("got %+v, want stage %q and message %q", err, test.stage, test.message)
 			}
@@ -71,7 +74,7 @@ func TestRejectInvalidSource(t *testing.T) {
 }
 
 func TestCompileFoldsAddition(t *testing.T) {
-	result := Compile(lean.ByteArrayFromBytes([]byte("add 255 1")))
+	result := Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte("add 255 1")))
 	if result.IsErr() {
 		t.Fatal(result.Error())
 	}
@@ -87,5 +90,16 @@ func TestCompileFoldsAddition(t *testing.T) {
 	}
 	if _, ok := ops[1].Case().(ir.Halt); !ok {
 		t.Fatalf("second instruction = %v, want Halt", ops[1].Case())
+	}
+}
+
+func TestCompilePreservesLexerDiagnostic(t *testing.T) {
+	const source = "add 1 9223372036854775808"
+	result := Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte(source)))
+	failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
+	span := failure.Span.UnwrapOr(build.SourceSpan{})
+	if !result.IsErr() || failure.Stage != "lex" || failure.Code != "lex.invalid_integer" ||
+		!failure.Span.IsSome() || span.Start != 6 || span.End != uint(len(source)) {
+		t.Fatalf("got diagnostic %+v, span %+v", failure, span)
 	}
 }

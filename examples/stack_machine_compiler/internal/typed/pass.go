@@ -24,7 +24,3 @@ func Spec() *gosetta.AttrSpec {
 		f.For[syntax.NotExpr]().ComputeResult(typedmodel.InferNotExpr),
 	)
 }
-
-func Stage() gosetta.Stage {
-	return gosetta.Stage{Name: "typed", Package: "typed", Builder: Spec(), DependsOn: []string{"syntax"}}
-}

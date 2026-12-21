@@ -19,10 +19,10 @@
 --   ∀ input, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser».Allows (Parse dependency0 input)
 
 import Std
+import «examples».«minicalc».«internal».«build».«build»
 import «examples».«minicalc».«internal».«inferred».«model».«inferredmodel»
 import «examples».«minicalc».«internal».«symbols».«model».«symbolsmodel»
 import «examples».«minicalc».«internal».«syntax».«syntax»
-import «examples».«minicalc».«internal».«validation».«model».«validationmodel»
 import «examples».«minicalc».«internal».«symbols».«pass_gen»
 import «examples».«minicalc».«internal».«syntax».«parser».«spec_gen»
 import «examples».«minicalc».«internal».«validation».«pass_gen»
@@ -30,27 +30,27 @@ import «examples».«minicalc».«internal».«validation».«pass_gen»
 namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation/contract»
 
 structure «contract:Validate:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation.Run» where
-  operation : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program» → (_root_.Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program»)
+  operation : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program» → (_root_.Except (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program»)
   «matchesModel» : (let «Run» := operation;
     ∀ program, Run program = Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation».Run program)
 
-def «Validate» («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation.Run» : «contract:Validate:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation.Run») («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program») : (_root_.Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program») :=
+def «Validate» («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation.Run» : «contract:Validate:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation.Run») («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program») : (_root_.Except (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».«Program») :=
   («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation.Run».operation «local:0»)
 
 structure «contract:Definitions:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols.Run» where
-  operation : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Program» → (_root_.Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«DefTable»)
+  operation : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Program» → (_root_.Except (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«DefTable»)
   «preservesInput» : (let «Run» := operation;
     ∀ program, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols».Allows program (Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols».Observe Run program))
 
-def «Definitions» («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols.Run» : «contract:Definitions:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols.Run») («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Program») : (_root_.Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«DefTable») :=
+def «Definitions» («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols.Run» : «contract:Definitions:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols.Run») («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Program») : (_root_.Except (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model».«DefTable») :=
   («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols.Run».operation «local:0»)
 
 structure «contract:Parse:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser.Parse» where
-  operation : _root_.ByteArray → (_root_.Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Program»)
+  operation : _root_.ByteArray → (_root_.Except (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Program»)
   «diagnosticStage» : (let «Parse» := operation;
     ∀ input, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser».Allows (Parse input))
 
-def «Parse» («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser.Parse» : «contract:Parse:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser.Parse») («local:0» : _root_.ByteArray) : (_root_.Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Program») :=
+def «Parse» («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser.Parse» : «contract:Parse:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser.Parse») («local:0» : _root_.ByteArray) : (_root_.Except (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Program») :=
   («dependency:github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser.Parse».operation «local:0»)
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation/contract»

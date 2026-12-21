@@ -1,0 +1,42 @@
+version: "3"
+
+tasks:
+  gosetta:generate:
+    desc: Generate both Gosetta compilers in prerequisite order
+    cmds:
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/tokens.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/syntax.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/parser.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/ir.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/typed.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/constfold.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/lowered.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/frontend.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/middle.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/backend.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/compiler.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/tokens.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/syntax.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/parser.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/symbols.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolved.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/declared.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/inferred.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/validation.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/optir.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/structured.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/ir.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/lowered.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/defgraph.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/project.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/reachability.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/deadlet.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/frontend.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolve.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/types.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/semantics.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/deadcode.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/middle.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/backend.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/compiler.go
+      - go tool go-lean transpile ./...

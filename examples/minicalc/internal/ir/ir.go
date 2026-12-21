@@ -2,11 +2,14 @@
 
 package ir
 
-import "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
 
 // Spec defines the stack IR consumed by the MiniCalc VM.
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory()
+	f := gosetta.NewIRFactory(build.Types())
 	program := f.Sort("Program")
 	op := f.Sort("Op")
 	return f.Spec(program,

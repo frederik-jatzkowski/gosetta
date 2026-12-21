@@ -2,15 +2,16 @@ package inferredmodel
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/types"
 )
 
-func inferArithmetic(left, right types.Type) lean.Result[types.Type, CompileError] {
+func inferArithmetic(left, right types.Type) lean.Result[types.Type, build.Diagnostics] {
 	if left == types.Int && right == types.Int {
-		return lean.Ok[types.Type, CompileError](types.Int)
+		return lean.Ok[types.Type, build.Diagnostics](types.Int)
 	}
-	return lean.Err[types.Type](CompileError{Stage: "inferred", Message: "arithmetic operands must be int"})
+	return lean.Err[types.Type](build.SingleDiagnostic("inferred", "inferred.failure", "arithmetic operands must be int"))
 }
 
 // TypeOf returns the inferred type attached to the expression.
@@ -33,11 +34,11 @@ func TypeOf(expr Expr) types.Type {
 }
 
 //golean:export
-func InferAddExpr(node AddExpr) lean.Result[types.Type, CompileError] {
+func InferAddExpr(node AddExpr) lean.Result[types.Type, build.Diagnostics] {
 	return inferArithmetic(TypeOf(node.Left), TypeOf(node.Right))
 }
 
 //golean:export
-func InferMulExpr(node MulExpr) lean.Result[types.Type, CompileError] {
+func InferMulExpr(node MulExpr) lean.Result[types.Type, build.Diagnostics] {
 	return inferArithmetic(TypeOf(node.Left), TypeOf(node.Right))
 }

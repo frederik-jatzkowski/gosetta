@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -71,7 +73,8 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 	if err := modelRender.declarations(&declarations, p, rules); err != nil {
 		return nil, err
 	}
-	failure := "CompileError"
+	r.imports[diagnosticsImport] = "gosetta"
+	failure := r.qualifier(diagnosticsImport) + "Diagnostics"
 	attribute := r.typeName(p.typ)
 	index, err := attrIndexOf(p)
 	if err != nil {
@@ -87,7 +90,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 		fmt.Fprintf(&declarations, "\ntype AttributeIndex struct { Values lean.OrderedMap[%s,%s] }\ntype Output struct { Program %s; Index AttributeIndex }\n", index.scalar, attribute, r.root)
 		fmt.Fprintf(&declarations, "//golean:export\nfunc (index AttributeIndex) Lookup(key %s) lean.Option[%s] {return index.Values.Find(key%s)}\n", r.typeName(index.key), attribute, index.id)
 	}
-	modelNames := map[string]bool{"CompileError": true}
+	modelNames := map[string]bool{}
 	if r.model == nil {
 		out.WriteString(declarations.String())
 	} else {
@@ -195,9 +198,10 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 		walk.WriteString("}\n")
 	}
 	args, fields, init, reuse := r.stateInputs()
+	out.WriteString(diagnosticHelper)
 	fmt.Fprintf(&out, "\ntype passState struct { Clock uint64; Failure lean.Option[%s]; Index %s; %s }\n", failure, indexType, fields)
 	fmt.Fprintf(&out, "func (s passState) advance() passState {return passState{Clock:s.Clock+1,Failure:s.Failure,Index:s.Index,%s}}\n", reuse)
-	fmt.Fprintf(&out, "func (s passState) fail(message string) passState {return s.withFailure(lean.Some(%s{Stage:%q,Message:message}))}\n", failure, r.ctx.Package)
+	fmt.Fprintf(&out, "func (s passState) fail(message string) passState {return s.withFailure(lean.Some(failureDiagnostics(%q, %q, message)))}\n", r.ctx.Package, "attribute")
 	fmt.Fprintf(&out, "func (s passState) withFailure(failure lean.Option[%s]) passState {return passState{Clock:s.Clock,Failure:failure,Index:s.Index,%s}}\n", failure, reuse)
 	if index.key != nil {
 		fmt.Fprintf(&out, "func (s passState) withIndex(index AttributeIndex) passState {return passState{Clock:s.Clock,Failure:s.Failure,Index:index,%s}}\n", reuse)
@@ -219,7 +223,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 		}
 		fmt.Fprintln(&out, r.model.assume(strings.Join(binders, " ")))
 	}
-	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s] {\ninitial:=passState{Clock:0,Failure:lean.None[%s](),Index:%s,%s}\nfinal:=walk%s(program,initial)\nif final.State.Failure.IsSome() {return lean.Err[%s](final.State.Failure.UnwrapOr(%s{Stage:%q,Message:%q}))}\nreturn lean.Ok[%s,%s](%s)\n}\n", r.root, args, resultType, failure, failure, emptyIndex, init, r.root, resultType, failure, r.ctx.Package, "missing failure", resultType, failure, result)
+	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s] {\ninitial:=passState{Clock:0,Failure:lean.None[%s](),Index:%s,%s}\nfinal:=walk%s(program,initial)\nif final.State.Failure.IsSome() {return lean.Err[%s](final.State.Failure.UnwrapOr(failureDiagnostics(%q, %q, %q)))}\nreturn lean.Ok[%s,%s](%s)\n}\n", r.root, args, resultType, failure, failure, emptyIndex, init, r.root, resultType, r.ctx.Package, "missing_failure", "missing failure", resultType, failure, result)
 	body := out.String()
 	if r.model != nil {
 		body = qualifyModelNames(body, r.qualifier(r.model.importPath()), modelNames)
@@ -298,7 +302,7 @@ func (r *attrRender) ruleExpression(helpers *strings.Builder, p *AttrSpec, rules
 		prepared := strings.Join(append(append([]string(nil), fields...), p.attribute+":"+r.zero(p.typ)), ",")
 		expr = name + "(" + v.name + "{" + prepared + "})"
 	case "declaration", "reference":
-		dep := r.ctx.Dependencies[rule.table.stage]
+		dep, _ := dependencyLocation(r.ctx, rule.table.stage)
 		owner := dep.ImportPath
 		if r.model != nil {
 			owner = r.model.owner(rule.table.stage)

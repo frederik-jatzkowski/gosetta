@@ -1,6 +1,9 @@
 package tokens
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"reflect"
 	"strings"
 	"testing"
@@ -15,7 +18,7 @@ func TestLexMiniCalc(t *testing.T) {
 	}
 	result := Lex(src)
 	if result.IsErr() {
-		t.Fatal(result.Error().UnwrapOr(LexError{}))
+		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	found := result.Value().UnwrapOr(nil)
 	if !reflect.DeepEqual(found, want) {
@@ -29,7 +32,7 @@ func TestLexMiniCalc(t *testing.T) {
 func TestLexPrefersLongerIdentifiersAndThenEarlierKeywords(t *testing.T) {
 	result := Lex([]byte("let letter int integer int1"))
 	if result.IsErr() {
-		t.Fatal(result.Error().UnwrapOr(LexError{}))
+		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
 	found := result.Value().UnwrapOr(nil)
 	want := []Token{LetToken{}, IdentToken{Name: "letter"}, TypeIntToken{Name: "int"}, IdentToken{Name: "integer"}, IdentToken{Name: "int1"}}
@@ -48,8 +51,8 @@ func TestLexErrors(t *testing.T) {
 		{"1 + 9223372036854775808", 4, "Int"},
 	} {
 		result := Lex([]byte(test.source))
-		failure := result.Error().UnwrapOr(LexError{})
-		if result.Value().IsSome() || !result.IsErr() || failure.Offset != test.offset || !strings.Contains(failure.Message, test.part) {
+		failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
+		if result.Value().IsSome() || !result.IsErr() || failure.Span.UnwrapOr(build.SourceSpan{}).Start != uint(test.offset) || !strings.Contains(failure.Message, test.part) {
 			t.Errorf("Lex(%q) = %#v, want byte %d and error containing %q", test.source, failure, test.offset, test.part)
 		}
 	}

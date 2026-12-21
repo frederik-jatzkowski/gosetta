@@ -11,7 +11,7 @@ import (
 
 // Spec describes the resolved pass.
 func Spec() *gosetta.AttrSpec {
-	bindings := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "symbols")
+	bindings := symbols.Spec()
 
 	f := gosetta.NewAttrPassFactory[symbolsmodel.Key](syntax.Spec(), "DefKey")
 	return f.Pass(

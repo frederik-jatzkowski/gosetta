@@ -3,7 +3,10 @@
 package tooling
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 	"go/parser"
 	"go/token"
 	"reflect"
@@ -13,13 +16,12 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/secondary"
-	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
-func attrContext() gosetta.StageContext {
-	return gosetta.StageContext{
-		StageLocation: gosetta.StageLocation{Package: "tooling", ImportPath: reflect.TypeFor[attributeFixture]().PkgPath()},
-		Dependencies: map[string]gosetta.StageLocation{
+func attrContext() specgen.Context {
+	return specgen.Context{
+		StageLocation: specgen.StageLocation{Package: "tooling", ImportPath: reflect.TypeFor[attributeFixture]().PkgPath()},
+		Dependencies: map[string]specgen.StageLocation{
 			"syntax": {ImportPath: reflect.TypeFor[syntax.Program]().PkgPath()},
 			"first":  {ImportPath: reflect.TypeFor[symbolsmodel.Key]().PkgPath()},
 			"second": {ImportPath: reflect.TypeFor[secondary.Key]().PkgPath()},
@@ -30,10 +32,10 @@ func attrContext() gosetta.StageContext {
 type attributeFixture struct{}
 
 func TestAttributeReferenceUsesSelectedTable(t *testing.T) {
-	table := gosetta.NewDefPassFactory(syntax.Spec()).Table(symbols.Spec(), "first")
+	table := symbols.Spec()
 	f := gosetta.NewAttrPassFactory[symbolsmodel.Key](syntax.Spec(), "DefKey")
 	spec := f.Pass(f.For[syntax.VarExpr]().FromReference(table, syntax.VarExpr.UseName))
-	files, err := spec.Generate(attrContext())
+	files, err := specgen.Render(spec, attrContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,11 +60,11 @@ func TestAttributeInvalidRules(t *testing.T) {
 		{"collision", "field collision", name.Pass(name.For[syntax.VarExpr]().Use("test"))},
 		{"duplicate", "duplicate", extra.Pass(variable.Use(1), variable.Use(2))},
 		{"uncovered child", "missing attribute", extra.Pass(extra.For[syntax.GroupExpr]().FromChild(syntax.GroupExpr.UseInner))},
-		{"unknown variant", "not an upstream AST variant", extra.Pass(extra.For[syntax.CompileError]().Use(1))},
+		{"unknown variant", "missing direct dependency for AST", extra.Pass(extra.For[build.Diagnostic]().Use(1))},
 		{"invalid attribute type", "unsupported attribute type", unsupported.Pass(unsupported.For[syntax.VarExpr]().Use([]string{"value"}))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := tc.pass.Generate(attrContext()); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := specgen.Render(tc.pass, attrContext()); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("expected %s, got %v", tc.want, err)
 			}
 		})

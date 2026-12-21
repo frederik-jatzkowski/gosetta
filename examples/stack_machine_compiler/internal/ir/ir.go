@@ -3,11 +3,12 @@
 package ir
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory()
+	f := gosetta.NewIRFactory(build.Types())
 	program := f.Sort("Program")
 	op := f.Sort("Op")
 	return f.Spec(program,

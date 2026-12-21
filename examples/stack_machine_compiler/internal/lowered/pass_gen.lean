@@ -2,11 +2,12 @@
 import «examples».«stack_machine_compiler».«internal».«ir».«ir»
 import «examples».«stack_machine_compiler».«internal».«lowered».«model».«loweredmodel»
 import «examples».«stack_machine_compiler».«internal».«typed».«model».«typedmodel»
+import examples.stack_machine_compiler.internal.build.build
 
 namespace Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered»
 
 mutual
-def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model».«Program» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir».«Program»
+def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model».«Program» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir».«Program»
   | .«ProgramNode» (.mk field0) => do
     let node : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model».«ProgramNode» := .mk field0
     let step0 ← lowerExpr context field0
@@ -14,7 +15,7 @@ def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/goset
     let step2 := _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir».«MakeProgram» (step0 ++ [step1])
     pure step2
 
-def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model».«Expr» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«CompileError» (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir».«Op»)
+def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model».«Expr» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build».«Diagnostic») (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir».«Op»)
   | .«IntLit» (.mk field0 field1) => do
     let node : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model».«IntLit» := .mk field0 field1
     let step0 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«EmitU8» context node
@@ -65,7 +66,7 @@ def lowerExpr (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/
 
 end
 
-def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model».«Program») (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«Context») : Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir».«Program» :=
-  lowerProgram context program
+def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model».«Program») : Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/ir».«Program» :=
+  lowerProgram (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered/model».«InitialContext» program) program
 
 end Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/lowered»

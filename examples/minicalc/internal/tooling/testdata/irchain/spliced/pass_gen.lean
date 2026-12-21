@@ -2,17 +2,18 @@
 import «examples».«minicalc».«internal».«tooling».«testdata».«irchain».«annotated».«model».«annotatedmodel»
 import «examples».«minicalc».«internal».«tooling».«testdata».«irchain».«second».«second»
 import «examples».«minicalc».«internal».«tooling».«testdata».«irchain».«spliced».«model».«splicedmodel»
+import examples.minicalc.internal.build.build
 
 namespace Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced»
 
 mutual
-def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Program»
+def lowerProgram (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Program»
   | (.mk field0 _) => do
     let step0 ← lowerEntryList context field0
     let step1 := _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«MakeProgram» ((List.flatten step0))
     pure step1
 
-def lowerEntry (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«CompileError» (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Entry»)
+def lowerEntry (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«Context») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Entry»)
   | .«Declare» (.mk field0 field1) => do
     let node : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Declare» := .mk field0 field1
     let step0 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«EmitDeclaration» context node
@@ -23,7 +24,7 @@ def lowerEntry (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta
     let step1 ← _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«EmitReference» context node
     pure ([step0] ++ [step1])
 
-def lowerEntryList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«Context») : List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry» → Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«CompileError» (List (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Entry»))
+def lowerEntryList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«Context») : List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Entry» → Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») (List (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Entry»))
   | [] => pure []
   | head :: tail => do
     let first ← lowerEntry context head
@@ -32,7 +33,7 @@ def lowerEntryList (context : _root_.GoLean.«github.com/frederik-jatzkowski/gos
 
 end
 
-def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program») (context : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«Context») : Except _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«CompileError» _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Program» :=
-  lowerProgram context program
+def Run (program : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model».«Program») : Except (List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build».«Diagnostic») _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second».«Program» :=
+  lowerProgram (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model».«InitialContext» program) program
 
 end Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced»

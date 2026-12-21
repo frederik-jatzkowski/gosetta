@@ -2,7 +2,6 @@ package surface
 
 type Expr struct{ Payload any }
 type UnusedNode struct{}
-type CompileError struct{ Stage, Message string }
 type Literal struct{ Value int64 }
 type Group struct{ Inner Expr }
 type Unless struct{ Condition, Body Expr }

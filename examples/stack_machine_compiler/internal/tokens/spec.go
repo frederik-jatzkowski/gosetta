@@ -3,11 +3,12 @@
 package tokens
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 func Spec() *gosetta.TokenSpec {
-	f := gosetta.NewTokenFactory()
+	f := gosetta.NewTokenFactory(build.Types())
 	return f.Spec(
 		f.Symbol("Add", "add"),
 		f.Symbol("Sub", "sub"),

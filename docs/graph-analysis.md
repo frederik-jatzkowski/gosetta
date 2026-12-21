@@ -18,7 +18,7 @@ type Entry struct {
 
 func Spec() *gosetta.GraphAnalysisSpec {
     f := gosetta.NewGraphAnalysisPassFactory(
-        defgraph.Spec(), defgraph.Stage().Name,
+        defgraph.Spec(),
     )
     return f.Pass(algorithm.Compute)
 }
@@ -30,7 +30,7 @@ It seeds its worklist with `graph.ResultUses()` and follows
 `graph.ReadsFrom(index)`. The algorithm gets each original declaration key
 from `graph.Bindings()`.
 
-The generated `Run` returns `lean.Result[Index, AnalysisError]`. It rejects
+The generated `Run` returns `lean.Result[Index, build.Diagnostics]`. It rejects
 duplicate keys. `Lookup` returns `Some(false)` for a known dead binding and
 `None` for a key without a fact.
 
@@ -40,10 +40,10 @@ MiniCalc passes the reachability index to a bottom-up transform:
 
 ~~~go
 f := gosetta.NewTransformPassFactory(optir.Spec())
-live := f.Index(reachability.Spec(), reachability.Stage().Name)
+
 return f.Pass(
     f.Driver(f.BottomUp()),
-    f.Rules(f.FromIndex(live, deadletmodel.ReplaceDeadLet)),
+    f.Rules(f.FromIndex(reachability.Spec(), deadletmodel.ReplaceDeadLet)),
 )
 ~~~
 

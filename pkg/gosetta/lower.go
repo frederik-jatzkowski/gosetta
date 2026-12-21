@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -11,11 +13,12 @@ import (
 
 // LowerSpec describes exhaustive translations from an upstream AST to an IR.
 type LowerSpec struct {
-	context     reflect.Type
-	failureType reflect.Type
-	upstream    treeSpec
-	ir          *IRSpec
-	rules       []*lowerRule
+	specSource
+	context    reflect.Type
+	initialize any
+	upstream   treeSpec
+	ir         *IRSpec
+	rules      []*lowerRule
 }
 type lowerRule struct {
 	node reflect.Type
@@ -43,19 +46,19 @@ func (e lowerExpr[S, R]) expression() lowerArg { return e.arg }
 func (lowerExpr[S, R]) types(S, R)             {}
 func (e lowerUntyped) expression() lowerArg    { return e.arg }
 
-type lowerFactory[C, E any] struct {
+type lowerFactory[C any] struct {
 	upstream treeSpec
 	ir       *IRSpec
 }
-type lowerVariantFactory[C, E, S any] struct{}
+type lowerVariantFactory[C, S any] struct{}
 
 // NewLowerPassFactory creates a factory for lowering an upstream tree to an IR schema.
-func NewLowerPassFactory[C, E any](upstream treeSpec, ir *IRSpec) lowerFactory[C, E] {
-	return lowerFactory[C, E]{upstream, ir}
+func NewLowerPassFactory[C any](upstream treeSpec, ir *IRSpec) lowerFactory[C] {
+	return lowerFactory[C]{upstream, ir}
 }
 
-func (f lowerFactory[C, E]) Pass(rules ...lowerExpression) *LowerSpec {
-	spec := &LowerSpec{context: reflect.TypeFor[C](), failureType: reflect.TypeFor[E](), upstream: f.upstream, ir: f.ir}
+func (f lowerFactory[C]) Pass[P any](initialize func(P) C, rules ...lowerExpression) *LowerSpec {
+	spec := &LowerSpec{specSource: captureSpecSource().withCompiler(f.upstream), context: reflect.TypeFor[C](), initialize: initialize, upstream: f.upstream, ir: f.ir}
 	for _, rule := range rules {
 		arg := rule.expression()
 		spec.rules = append(spec.rules, &lowerRule{node: arg.node, expr: arg})
@@ -63,32 +66,32 @@ func (f lowerFactory[C, E]) Pass(rules ...lowerExpression) *LowerSpec {
 	return spec
 }
 
-func (lowerFactory[C, E]) For[S any]() lowerVariantFactory[C, E, S] {
-	return lowerVariantFactory[C, E, S]{}
+func (lowerFactory[C]) For[S any]() lowerVariantFactory[C, S] {
+	return lowerVariantFactory[C, S]{}
 }
 
-func (lowerVariantFactory[C, E, S]) Child[R, T any](selector func(S) T) lowerChild[S, R] {
+func (lowerVariantFactory[C, S]) Child[R, T any](selector func(S) T) lowerChild[S, R] {
 	return lowerChild[S, R]{lowerExpr[S, R]{lowerArg{kind: "child", value: selector, node: reflect.TypeFor[S](), result: reflect.TypeFor[R]()}}}
 }
 
-func (lowerVariantFactory[C, E, S]) Splice[I, L any](selector func(S) L) lowerChild[S, lean.List[I]] {
+func (lowerVariantFactory[C, S]) Splice[I, L any](selector func(S) L) lowerChild[S, lean.List[I]] {
 	return lowerChild[S, lean.List[I]]{lowerExpr[S, lean.List[I]]{lowerArg{kind: "splice", value: selector, node: reflect.TypeFor[S](), result: reflect.TypeFor[lean.List[I]]()}}}
 }
 
-func (lowerVariantFactory[C, E, S]) WithContext[R any](child lowerChild[S, R], helper func(C, S) lean.Result[C, E]) lowerChild[S, R] {
+func (lowerVariantFactory[C, S]) WithContext[R, D any](child lowerChild[S, R], helper func(C, S) lean.Result[C, lean.List[D]]) lowerChild[S, R] {
 	child.arg.contexts = append(slices.Clone(child.arg.contexts), helper)
 	return child
 }
 
-func (lowerVariantFactory[C, E, S]) Field[V any](selector func(S) V) lowerExpr[S, V] {
+func (lowerVariantFactory[C, S]) Field[V any](selector func(S) V) lowerExpr[S, V] {
 	return lowerExpr[S, V]{lowerArg{kind: "field", value: selector, node: reflect.TypeFor[S](), result: reflect.TypeFor[V]()}}
 }
 
-func (lowerVariantFactory[C, E, S]) Emit[I any](helper func(C, S) lean.Result[I, E]) lowerExpr[S, lean.List[I]] {
+func (lowerVariantFactory[C, S]) Emit[I, D any](helper func(C, S) lean.Result[I, lean.List[D]]) lowerExpr[S, lean.List[I]] {
 	return lowerExpr[S, lean.List[I]]{lowerArg{kind: "emit", value: helper, node: reflect.TypeFor[S](), result: reflect.TypeFor[lean.List[I]]()}}
 }
 
-func (lowerVariantFactory[C, E, S]) Sequence[I any](steps ...typedLowerExpression[S, lean.List[I]]) lowerExpr[S, lean.List[I]] {
+func (lowerVariantFactory[C, S]) Sequence[I any](steps ...typedLowerExpression[S, lean.List[I]]) lowerExpr[S, lean.List[I]] {
 	args := make([]lowerArg, 0, len(steps))
 	for _, step := range steps {
 		args = append(args, step.expression())
@@ -96,19 +99,19 @@ func (lowerVariantFactory[C, E, S]) Sequence[I any](steps ...typedLowerExpressio
 	return lowerExpr[S, lean.List[I]]{lowerArg{kind: "sequence", args: args, node: reflect.TypeFor[S](), result: reflect.TypeFor[lean.List[I]]()}}
 }
 
-func (lowerVariantFactory[C, E, S]) Compute[R any](helper func(C, S) lean.Result[R, E]) lowerExpr[S, R] {
+func (lowerVariantFactory[C, S]) Compute[R, D any](helper func(C, S) lean.Result[R, lean.List[D]]) lowerExpr[S, R] {
 	return lowerExpr[S, R]{lowerArg{kind: "ruleHelper", value: helper, node: reflect.TypeFor[S](), result: reflect.TypeFor[R]()}}
 }
 
-func (f lowerVariantFactory[C, E, S]) Build(constructor any, args ...lowerExpression) lowerUntyped {
+func (f lowerVariantFactory[C, S]) Build(constructor any, args ...lowerExpression) lowerUntyped {
 	return f.application("build", constructor, args)
 }
 
-func (f lowerVariantFactory[C, E, S]) Call(helper any, args ...lowerExpression) lowerUntyped {
+func (f lowerVariantFactory[C, S]) Call(helper any, args ...lowerExpression) lowerUntyped {
 	return f.application("call", helper, args)
 }
 
-func (lowerVariantFactory[C, E, S]) application(kind string, fn any, args []lowerExpression) lowerUntyped {
+func (lowerVariantFactory[C, S]) application(kind string, fn any, args []lowerExpression) lowerUntyped {
 	values := make([]lowerArg, 0, len(args))
 	for _, arg := range args {
 		values = append(values, arg.expression())
@@ -116,12 +119,12 @@ func (lowerVariantFactory[C, E, S]) application(kind string, fn any, args []lowe
 	return lowerUntyped{lowerArg{kind: kind, value: fn, args: values, node: reflect.TypeFor[S]()}}
 }
 
-func (lowerVariantFactory[C, E, S]) TableValue(table TableInput) lowerUntyped {
-	return lowerUntyped{lowerArg{kind: "table", value: table, node: reflect.TypeFor[S]()}}
+func (lowerVariantFactory[C, S]) TableValue(table *DefSpec) lowerUntyped {
+	return lowerUntyped{lowerArg{kind: "table", value: tableFrom(table), node: reflect.TypeFor[S]()}}
 }
 
-func (lowerVariantFactory[C, E, S]) IndexValue(index IndexInput) lowerUntyped {
-	return lowerUntyped{lowerArg{kind: "index", value: index, node: reflect.TypeFor[S]()}}
+func (lowerVariantFactory[C, S]) IndexValue(index indexProducer) lowerUntyped {
+	return lowerUntyped{lowerArg{kind: "index", value: indexFrom(index), node: reflect.TypeFor[S]()}}
 }
 
 type lowerShape struct{ value, item string }
@@ -131,7 +134,9 @@ type lowerNode struct {
 	sort    string
 }
 type lowerAnalysis struct {
-	context reflect.Type
+	context        reflect.Type
+	initialize     string
+	initializeLean string
 	*attrRender
 	spec      *IRSpec
 	target    string
@@ -143,11 +148,11 @@ type lowerAnalysis struct {
 	listSteps map[lowerShape]string
 }
 
-func (p *LowerSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (p *LowerSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return p.generate(ctx, nil)
 }
 
-func (p *LowerSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
+func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if p.ir == nil {
 		return nil, fmt.Errorf("lowering requires an IR schema")
 	}
@@ -164,9 +169,21 @@ func (p *LowerSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFi
 	}
 	r.model = model
 	a := lowerAnalysis{context: p.context, attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]reflect.Type{}, nodes: map[string]*lowerNode{}}
-	a.failure = "CompileError"
-	if p.failureType.Name() != a.failure || p.failureType.PkgPath() != a.errorPackage() {
-		return nil, fmt.Errorf("lowering error type must be %s.CompileError", a.errorPackage())
+	r.imports[diagnosticsImport] = "gosetta"
+	a.failure = r.qualifier(diagnosticsImport) + "Diagnostics"
+	initial, signature, err := r.helper(p.initialize)
+	if err != nil {
+		return nil, fmt.Errorf("lowering initializer: %w", err)
+	}
+	if signature.In(0).PkgPath() != r.ast || signature.In(0).Name() != r.root {
+		return nil, fmt.Errorf("lowering initializer takes %s, expected %s.%s", signature.In(0), r.ast, r.root)
+	}
+	a.initialize = initial
+	if model != nil {
+		a.initializeLean, err = model.helper(p.initialize)
+		if err != nil {
+			return nil, fmt.Errorf("lowering initializer: %w", err)
+		}
 	}
 	rules := map[string]*lowerRule{}
 	for _, rule := range p.rules {
@@ -352,7 +369,7 @@ func (a *lowerAnalysis) function(arg lowerArg) (string, reflect.Type, lowerShape
 		return "", nil, lowerShape{}, false, fmt.Errorf("invalid lowering helper signature %s", name)
 	}
 	out := typ.Out(0)
-	fallible := resultFrom(out, nil, a.errorPackage())
+	fallible := resultFrom(out, nil, a.ctx.Compiler.Diagnostics)
 	if fallible {
 		value, _ := out.MethodByName("Value")
 		unwrap, _ := value.Type.Out(0).MethodByName("UnwrapOr")
@@ -484,10 +501,10 @@ func (a *lowerAnalysis) arg(n *lowerNode, arg lowerArg, expected lowerShape) (lo
 func (a *lowerAnalysis) lowerInput(arg lowerArg) (string, string, error) {
 	var stage, typ string
 	if arg.kind == "table" {
-		stage = arg.value.(TableInput).stage
+		stage = arg.value.(tableInput).stage
 		typ = "DefTable"
 	} else {
-		handle := arg.value.(IndexInput)
+		handle := arg.value.(indexInput)
 		if handle.spec == nil {
 			return "", "", fmt.Errorf("invalid index dependency")
 		}
@@ -505,7 +522,8 @@ func (a *lowerAnalysis) lowerInput(arg lowerArg) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	return input, a.qualifier(a.ctx.Dependencies[stage].ImportPath) + typ, nil
+	dep, _ := dependencyLocation(a.ctx, stage)
+	return input, a.qualifier(dep.ImportPath) + typ, nil
 }
 func (a *lowerAnalysis) check(n *lowerNode) error {
 	result, err := a.arg(n, n.rule.expr, a.shapes[n.sort])
@@ -517,13 +535,6 @@ func (a *lowerAnalysis) check(n *lowerNode) error {
 
 func (a *lowerAnalysis) contextName() string { return a.typeName(a.context) }
 
-func (a *lowerAnalysis) errorPackage() string {
-	if a.model != nil {
-		return a.model.importPath()
-	}
-	return a.ctx.ImportPath
-}
-
 func (a *lowerAnalysis) matchesContext(typ reflect.Type) bool { return typ == a.context }
 
 func (a *lowerAnalysis) contextHelper(n *lowerNode, helper any) (string, error) {
@@ -532,10 +543,13 @@ func (a *lowerAnalysis) contextHelper(n *lowerNode, helper any) (string, error) 
 		return "", err
 	}
 	if fn.IsVariadic() || fn.NumIn() != 2 || !a.matchesContext(fn.In(0)) ||
-		fn.In(1) != n.rule.node || fn.NumOut() != 1 || !resultFrom(fn.Out(0), nil, a.errorPackage()) ||
+		fn.In(1) != n.rule.node || fn.NumOut() != 1 || !resultFrom(fn.Out(0), nil, a.ctx.Compiler.Diagnostics) ||
 		!a.matchesContext(lowerResultPayload(fn.Out(0))) {
 		return "", fmt.Errorf("context helper must have signature func(%s, %s) lean.Result[%s, %s]",
 			a.contextName(), n.rule.node, a.contextName(), a.failure)
 	}
 	return name, nil
 }
+
+// Generate writes the artifacts owned by this spec.
+func (p *LowerSpec) Generate() error { return generateOwned(p) }

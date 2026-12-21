@@ -3,13 +3,14 @@
 package optir
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 // Spec defines the structured IR on which MiniCalc runs optimizations.
 func Spec() *gosetta.IRSpec {
-	f := gosetta.NewIRFactory()
+	f := gosetta.NewIRFactory(build.Types())
 	program, stmt, expr := f.Sort("Program"), f.Sort("Stmt"), f.Sort("Expr")
 	return f.Spec(program,
 		f.Record(program, f.ListField("Statements", stmt), f.SortField("Final", expr)),
@@ -24,8 +25,4 @@ func Spec() *gosetta.IRSpec {
 			f.Variant("Times", f.SortField("Left", expr), f.SortField("Right", expr)),
 		),
 	)
-}
-
-func Stage() gosetta.Stage {
-	return gosetta.Stage{Name: "optir", Package: "optir", Builder: Spec()}
 }

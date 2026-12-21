@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -52,7 +54,7 @@ func (s *GraphIRSpec) projectionFamilies() []projectionFamily {
 	return families
 }
 
-func (s *GraphIRSpec) renderGraphEmissions(ctx StageContext) SourceFile {
+func (s *GraphIRSpec) renderGraphEmissions(ctx stageContext) SourceFile {
 	r := attrRender{ctx: ctx, imports: map[string]string{leanImport: "lean"}}
 	r.ctx.Package += "model"
 	r.ctx.ImportPath += "/model"
@@ -73,7 +75,7 @@ func (s *GraphIRSpec) renderGraphEmissions(ctx StageContext) SourceFile {
 				family.record, field.name, r.typeName(field.typ), field.name)
 		}
 	}
-	fmt.Fprintln(&out, "\ntype GraphError struct { Stage string; Message string }")
+
 	for _, vertex := range s.vertices {
 		fmt.Fprintf(&out, "type %sIndex uint\n", vertex.def.name)
 	}
@@ -96,7 +98,7 @@ func (s *GraphIRSpec) renderGraphEmissions(ctx StageContext) SourceFile {
 		fmt.Fprintf(&out, "%sData: %s{},\n", family.collection, family.arrayType())
 	}
 	fmt.Fprintln(&out, "} }")
-	fmt.Fprintln(&out, "//golean:export\nfunc NewGraphError(stage, message string) GraphError { return GraphError{Stage: stage, Message: message} }")
+
 	file := r.file(out.String())[0]
 	file.Filename = "model/types_gen.go"
 	return file
@@ -115,6 +117,7 @@ func (f projectionFamily) arrayType() string {
 
 // GraphProjectionSpec describes a tree walk that collects graph entries.
 type GraphProjectionSpec struct {
+	specSource
 	upstream   treeSpec
 	graph      *GraphIRSpec
 	graphStage string
@@ -136,8 +139,8 @@ type projectionRule struct {
 }
 
 // NewGraphProjectionPassFactory creates a projection factory for a tree and graph stage.
-func NewGraphProjectionPassFactory(upstream treeSpec, graph *GraphIRSpec, graphStage string) graphProjectionFactory {
-	return graphProjectionFactory{upstream, graph, graphStage}
+func NewGraphProjectionPassFactory(upstream treeSpec, graph *GraphIRSpec) graphProjectionFactory {
+	return graphProjectionFactory{upstream, graph, graph.producerKey()}
 }
 
 func (graphProjectionFactory) VerticesFrom[N, V any](family string, collect func(N) lean.List[V]) projectionRule {
@@ -153,7 +156,7 @@ func (graphProjectionFactory) RootsFrom[N, K any](family string, collect func(N)
 }
 
 func (f graphProjectionFactory) Pass(rules ...projectionRule) *GraphProjectionSpec {
-	return &GraphProjectionSpec{f.upstream, f.graph, f.graphStage, rules}
+	return &GraphProjectionSpec{specSource: captureSpecSource().withCompiler(f.upstream), upstream: f.upstream, graph: f.graph, graphStage: f.graphStage, rules: rules}
 }
 
 type projectionCollector struct {
@@ -164,18 +167,18 @@ type projectionCollector struct {
 }
 
 // Generate emits the Go driver and its mathematical Lean model.
-func (s *GraphProjectionSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (s *GraphProjectionSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return s.generate(ctx, nil)
 }
 
-func (s *GraphProjectionSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
+func (s *GraphProjectionSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if s.graph == nil {
 		return nil, fmt.Errorf("graph projection requires a target graph schema")
 	}
 	if err := s.graph.validate(); err != nil {
 		return nil, err
 	}
-	graph, ok := ctx.Dependencies[s.graphStage]
+	graph, ok := dependencyLocation(ctx, s.graphStage)
 	if !ok {
 		return nil, fmt.Errorf("graph projection requires direct graph dependency %q", s.graphStage)
 	}
@@ -248,3 +251,6 @@ func (f projectionFamily) checkItem(item reflect.Type, graphModel string) error 
 	}
 	return fmt.Errorf("modeled record %s has stale fields; regenerate the graph schema", item)
 }
+
+// Generate writes the artifacts owned by this spec.
+func (s *GraphProjectionSpec) Generate() error { return generateOwned(s) }

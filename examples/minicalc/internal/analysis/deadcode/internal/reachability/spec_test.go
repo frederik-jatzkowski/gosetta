@@ -3,6 +3,7 @@
 package reachability_test
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 	"strings"
 	"testing"
 
@@ -16,16 +17,16 @@ import (
 
 func TestAnalysisSpecRequiresSelectedGraphAndModeledEntries(t *testing.T) {
 	const prefix = "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/"
-	graph := defgraph.Stage().Name
-	ctx := gosetta.StageContext{
-		StageLocation: gosetta.StageLocation{
+	graph := "analysis/deadcode/internal/defgraph"
+	ctx := specgen.Context{
+		StageLocation: specgen.StageLocation{
 			Package: "reachability", ImportPath: prefix + "analysis/deadcode/internal/reachability", OutputDir: ".",
 		},
-		Dependencies: map[string]gosetta.StageLocation{
+		Dependencies: map[string]specgen.StageLocation{
 			graph: {Package: "defgraph", ImportPath: prefix + graph},
 		},
 	}
-	f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec(), graph)
+	f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec())
 	for _, test := range []struct {
 		spec *gosetta.GraphAnalysisSpec
 		err  string
@@ -35,7 +36,7 @@ func TestAnalysisSpecRequiresSelectedGraphAndModeledEntries(t *testing.T) {
 		{f.Pass(func(bool) lean.List[reachabilitymodel.Entry] { return lean.List[reachabilitymodel.Entry]{} }), "analysis input"},
 		{f.Pass(func(defgraph.Graph) lean.List[uint32] { return lean.List[uint32]{} }), "analysis entry"},
 	} {
-		_, err := test.spec.Generate(ctx)
+		_, err := specgen.Render(test.spec, ctx)
 		if test.err == "" {
 			if err != nil {
 				t.Fatal(err)

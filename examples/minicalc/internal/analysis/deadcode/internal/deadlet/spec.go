@@ -11,14 +11,5 @@ import (
 
 func Spec() *gosetta.TransformSpec {
 	f := gosetta.NewTransformPassFactory(optir.Spec())
-	live := f.Index(reachability.Spec(), reachability.Stage().Name)
-	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.FromIndex(live, deadletmodel.ReplaceDeadLet)))
-}
-
-func Stage() gosetta.Stage {
-	return gosetta.Stage{
-		Name: "analysis/deadcode/internal/deadlet", Package: "deadlet",
-		DependsOn: []string{"optir", "analysis/deadcode/internal/project", reachability.Stage().Name},
-		Builder:   Spec(),
-	}
+	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.FromIndex(reachability.Spec(), deadletmodel.ReplaceDeadLet)))
 }

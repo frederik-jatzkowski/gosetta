@@ -10,7 +10,7 @@ In the tagged stage spec, pass a named Go function to the factory. Go infers the
 
 ```go
 func Spec() *gosetta.ValidationSpec {
-	f := gosetta.NewValidationPassFactory[CompileError](inferred.Spec())
+	f := gosetta.NewValidationPassFactory(inferred.Spec())
 	return f.Pass(
 		f.Check(checkInitializer),
 	)
@@ -18,21 +18,18 @@ func Spec() *gosetta.ValidationSpec {
 ```
 
 The check takes the concrete variant and returns a `lean.Result` with the
-validation package’s generated `CompileError` as its error type. Put the helper in ordinary
+shared `build.Diagnostics` as its error type. Put the helper in ordinary
 Go source so the generated pass can call it with the default build tags.
 The success payload is ignored. MiniCalc uses an empty struct.
 
 ```go
 type valid struct{}
 
-func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, CompileError] {
+func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, build.Diagnostics] {
     if stmt.DeclaredType == inferred.TypeOf(stmt.Init) {
-        return lean.Ok[valid, CompileError](valid{})
+        return lean.Ok[valid, build.Diagnostics](valid{})
     }
-    return lean.Err[valid](CompileError{
-        Stage:   "validation",
-        Message: "initializer type does not match declaration",
-    })
+    return lean.Err[valid](build.SingleDiagnostic("validation", "validation.initializer_type", "initializer type does not match declaration"))
 }
 ```
 
@@ -54,7 +51,7 @@ From the module root, the validation tool regenerates the
 [MiniCalc pipeline](minicalc.md) through validation.
 
 ~~~console
-go run -tags=gosetta ./examples/minicalc/tools/validationgen
+task gosetta:generate
 go test ./examples/minicalc/internal/validation
 go tool go-lean verify ./examples/minicalc/internal/validation
 ~~~
@@ -63,6 +60,6 @@ go tool go-lean verify ./examples/minicalc/internal/validation
 
 | eDSL | Purpose |
 | --- | --- |
-| `NewValidationPassFactory[E](upstream)` | Create a validation factory for a tree and error type. |
+| `NewValidationPassFactory(upstream)` | Create a validation factory for a tree. |
 | `Check(helper)` | Describe a named function that takes the variant and returns `lean.Result[Payload, E]`. |
 | `Pass(checks...)` | Build the pass from checks in execution order. |

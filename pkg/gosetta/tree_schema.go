@@ -1,8 +1,19 @@
+//go:build gosetta
+
 package gosetta
 
 import "fmt"
 
-const compileErrorDecl = "\ntype CompileError struct { Stage string; Message string }\n"
+const diagnosticHelper = `
+func failureDiagnostics(stage string, code string, message string) gosetta.Diagnostics {
+    return lean.Cons(gosetta.NewDiagnostic(stage, code, message, lean.None[gosetta.SourceSpan]()), gosetta.Diagnostics{})
+}
+`
+
+func leanDiagnosticsType() string   { return leanGoName(diagnosticsImport, "Diagnostics") }
+func leanDiagnosticsSingle() string { return leanGoName(diagnosticsImport, "SingleDiagnostic") }
+
+const leanDiagnosticsModule = "pkg.gosetta.gosetta"
 
 func (p *SyntaxSpec) treeSchema(_ *attrRender) (string, []attrSort, error) {
 	grammar, err := p.compileGrammar()

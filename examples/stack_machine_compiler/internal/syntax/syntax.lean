@@ -177,13 +177,6 @@ local grind_pattern «AddExpr».«field_size:Right» => node.«field:Right»
 structure «ProgramNode» where
   «field:Expression» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«Expr»
 
-inductive «Program» where
-  | «ProgramNode» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«ProgramNode»)
-
-structure «CompileError» where
-  «field:Stage» : (_root_.List _root_.UInt8)
-  «field:Message» : (_root_.List _root_.UInt8)
-
 def «ProgramNode$UseExpression» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«ProgramNode») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«Expr» :=
   («local:0»).«field:Expression»
 
@@ -222,5 +215,8 @@ def «AndExpr$UseRight» («local:0» : _root_.GoLean.«github.com/frederik-jatz
 
 def «NotExpr$UseOperand» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«NotExpr») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«Expr» :=
   («local:0»).«field:Operand»
+
+inductive «Program» where
+  | «ProgramNode» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax».«ProgramNode»)
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax»

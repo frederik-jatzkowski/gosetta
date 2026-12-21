@@ -1,12 +1,10 @@
 package irchain_test
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/bindings/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/checked/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/fromsource/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/mapped/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/spliced/model"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"reflect"
 	"testing"
 
@@ -34,7 +32,7 @@ func must[T, E any](t *testing.T, result lean.Result[T, E]) T {
 
 func parse(t *testing.T, input string) first.Program {
 	t.Helper()
-	return must(t, fromsource.Run(must(t, parser.Parse(lean.ByteArrayFromBytes([]byte(input)))), fromsourcemodel.Context{}))
+	return must(t, fromsource.Run(must(t, parser.Parse(lean.ByteArrayFromBytes([]byte(input))))))
 }
 
 func annotate(t *testing.T, input string) annotatedmodel.Program {
@@ -56,7 +54,7 @@ func TestChainedIR(t *testing.T) {
 	if program.Key.ID != 1 {
 		t.Fatalf("root helper read key %d, want the last reference's key 1", program.Key.ID)
 	}
-	got := must(t, mapped.Run(program, mappedmodel.Context{Base: 10}))
+	got := must(t, mapped.Run(program))
 	want := second.MakeProgram(entries(
 		second.MakeEntry("a", 11), second.MakeEntry("b", 12),
 		second.MakeEntry("a", 11), second.MakeEntry("b", 12),
@@ -64,7 +62,7 @@ func TestChainedIR(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("mapped: got %+v, want %+v", got, want)
 	}
-	got = must(t, spliced.Run(program, splicedmodel.Context{}))
+	got = must(t, spliced.Run(program))
 	want = second.MakeProgram(entries(
 		second.MakeEntry("a", 0), second.MakeEntry("b", 1),
 		second.MakeEntry("a", 0), second.MakeEntry("a", 0),
@@ -74,34 +72,38 @@ func TestChainedIR(t *testing.T) {
 		t.Fatalf("spliced: got %+v, want %+v", got, want)
 	}
 	empty := annotate(t, "1")
-	if !reflect.DeepEqual(must(t, mapped.Run(empty, mappedmodel.Context{})), second.Program{}) ||
-		!reflect.DeepEqual(must(t, spliced.Run(empty, splicedmodel.Context{})), second.Program{}) {
+	if !reflect.DeepEqual(must(t, mapped.Run(empty)), second.Program{}) ||
+		!reflect.DeepEqual(must(t, spliced.Run(empty)), second.Program{}) {
 		t.Fatal("empty list should stay empty")
 	}
-	if failure := mapped.Run(empty, mappedmodel.Context{Reject: true}).Error().UnwrapOr(mappedmodel.CompileError{}); failure.Message != "context rejected" {
+	rejectEmpty := empty
+	rejectEmpty.Key.ID = 999
+	if failure := diagnosticstest.First(mapped.Run(rejectEmpty).Error().UnwrapOr(build.Diagnostics{})); failure.Message != "context rejected" {
 		t.Fatalf("empty list should still evaluate its context helper: %+v", failure)
 	}
 }
 
 func TestChainedIRFailures(t *testing.T) {
 	duplicate := parse(t, "let a: int = 1; let a: int = 2; a")
-	if failure := bindings.Run(duplicate).Error().UnwrapOr(bindingsmodel.CompileError{}); failure.Message != "duplicate declaration" {
+	if failure := diagnosticstest.First(bindings.Run(duplicate).Error().UnwrapOr(build.Diagnostics{})); failure.Message != "duplicate declaration" {
 		t.Fatal(failure)
 	}
 	unresolved := parse(t, "missing")
 	table := must(t, bindings.Run(unresolved))
-	if failure := annotated.Run(unresolved, table).Error().UnwrapOr(annotatedmodel.CompileError{}); failure.Message != "missing reference" {
+	if failure := diagnosticstest.First(annotated.Run(unresolved, table).Error().UnwrapOr(build.Diagnostics{})); failure.Message != "missing reference" {
 		t.Fatal(failure)
 	}
 	invalid := annotate(t, "let invalid: int = 0; invalid")
-	if failure := checked.Run(invalid).Error().UnwrapOr(checkedmodel.CompileError{}); failure.Message != "invalid" {
+	if failure := diagnosticstest.First(checked.Run(invalid).Error().UnwrapOr(build.Diagnostics{})); failure.Message != "invalid" {
 		t.Fatal(failure)
 	}
 	program := annotate(t, "let fail: int = 0; fail")
-	if failure := mapped.Run(program, mappedmodel.Context{Reject: true}).Error().UnwrapOr(mappedmodel.CompileError{}); failure.Message != "context rejected" {
+	rejectProgram := program
+	rejectProgram.Key.ID = 999
+	if failure := diagnosticstest.First(mapped.Run(rejectProgram).Error().UnwrapOr(build.Diagnostics{})); failure.Message != "context rejected" {
 		t.Fatal(failure)
 	}
-	if failure := mapped.Run(program, mappedmodel.Context{}).Error().UnwrapOr(mappedmodel.CompileError{}); failure.Message != "reference rejected" {
+	if failure := diagnosticstest.First(mapped.Run(program).Error().UnwrapOr(build.Diagnostics{})); failure.Message != "reference rejected" {
 		t.Fatal(failure)
 	}
 }

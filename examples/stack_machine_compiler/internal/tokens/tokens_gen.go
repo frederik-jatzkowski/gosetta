@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	build "github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
 )
 
 // TokenKind identifies a token variant.
@@ -216,14 +217,12 @@ var lexerTransitions = [...][256]int{
 
 var lexerAccept = [...]int{0, 0, 12, 11, 10, 10, 11, 11, 11, 11, 11, 11, 11, 9, 11, 11, 3, 11, 4, 11, 11, 11, 1, 5, 11, 6, 2, 11, 11, 7, 8}
 
-// LexError describes the first input byte that could not be tokenized.
-type LexError struct {
-	Offset  int
-	Message string
+func lexFailure(code, message string, start, end int) lean.List[build.Diagnostic] {
+	return lean.Cons(build.NewDiagnostic("lex", code, fmt.Sprintf("byte %d: %s", start, message), lean.Some(build.SourceSpan{Start: uint(start), End: uint(end)})), lean.List[build.Diagnostic]{})
 }
 
 // Lex scans src using longest match, preferring earlier rules on ties.
-func Lex(src []byte) lean.Result[[]Token, LexError] {
+func Lex(src []byte) lean.Result[[]Token, lean.List[build.Diagnostic]] {
 	var tokens []Token
 	for start := 0; start < len(src); {
 		state := 1
@@ -238,7 +237,7 @@ func Lex(src []byte) lean.Result[[]Token, LexError] {
 			}
 		}
 		if accept == 0 {
-			return lean.Err[[]Token](LexError{Offset: start, Message: fmt.Sprintf("unexpected byte %q", src[start])})
+			return lean.Err[[]Token](lexFailure("lex.unexpected_byte", fmt.Sprintf("unexpected byte %q", src[start]), start, start+1))
 		}
 		switch accept {
 		case 1:
@@ -262,7 +261,7 @@ func Lex(src []byte) lean.Result[[]Token, LexError] {
 		case 10:
 			value, err := strconv.ParseInt(string(src[start:end]), 10, 64)
 			if err != nil {
-				return lean.Err[[]Token](LexError{Offset: start, Message: fmt.Sprintf("Int: %v", err)})
+				return lean.Err[[]Token](lexFailure("lex.invalid_integer", fmt.Sprintf("Int: %v", err), start, end))
 			}
 			tokens = append(tokens, IntToken{Value: value})
 		case 11:
@@ -271,5 +270,5 @@ func Lex(src []byte) lean.Result[[]Token, LexError] {
 		}
 		start = end
 	}
-	return lean.Ok[[]Token, LexError](tokens)
+	return lean.Ok[[]Token, lean.List[build.Diagnostic]](tokens)
 }

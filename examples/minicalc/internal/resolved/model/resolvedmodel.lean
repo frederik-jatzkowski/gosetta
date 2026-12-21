@@ -136,10 +136,6 @@ structure «ProgramNode» where
 inductive «Program» where
   | «ProgramNode» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model».«ProgramNode»)
 
-structure «CompileError» where
-  «field:Stage» : (_root_.List _root_.UInt8)
-  «field:Message» : (_root_.List _root_.UInt8)
-
 def «ProgramNode$UseStatements» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model».«ProgramNode») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model».«Statements» :=
   («local:0»).«field:Statements»
 

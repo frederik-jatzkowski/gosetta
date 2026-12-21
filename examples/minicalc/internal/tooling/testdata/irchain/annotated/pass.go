@@ -11,7 +11,7 @@ import (
 )
 
 func Spec() *gosetta.AttrSpec {
-	table := gosetta.NewDefPassFactory(first.Spec()).Table(bindings.Spec(), "tooling/testdata/irchain/bindings")
+	table := bindings.Spec()
 	f := gosetta.NewAttrPassFactory[bindingsmodel.Key](first.Spec(), "Key")
 	return f.Pass(
 		f.For[first.Declare]().FromDeclaration(table),

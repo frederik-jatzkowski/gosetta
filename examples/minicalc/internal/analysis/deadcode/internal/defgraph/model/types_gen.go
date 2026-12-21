@@ -25,10 +25,6 @@ func (v ReadsEdge) UseFrom() dep1.Key { return v.From }
 //golean:export
 func (v ReadsEdge) UseTo() dep1.Key { return v.To }
 
-type GraphError struct {
-	Stage   string
-	Message string
-}
 type BindingIndex uint
 type Graph struct {
 	BindingsData   lean.Array[Binding]
@@ -54,9 +50,4 @@ func EmptyGraph() Graph {
 		ReadsData:      lean.Array[lean.Array[BindingIndex]]{},
 		ResultUsesData: lean.Array[BindingIndex]{},
 	}
-}
-
-//golean:export
-func NewGraphError(stage, message string) GraphError {
-	return GraphError{Stage: stage, Message: message}
 }

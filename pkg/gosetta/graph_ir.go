@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -11,12 +13,13 @@ import (
 
 // GraphIRSpec describes the vertex, edge, and root families of a graph.
 type GraphIRSpec struct {
+	specSource
 	vertices graphVertices
 	edges    graphEdges
 	roots    graphRoots
 }
 
-type graphIRFactory struct{}
+type graphIRFactory struct{ compiler compilerBinding }
 type graphField struct {
 	name string
 	typ  reflect.Type
@@ -42,7 +45,9 @@ type graphEdges []graphEdge
 type graphRoots []graphRootSet
 
 // NewGraphIRFactory creates a factory for directed graph schemas.
-func NewGraphIRFactory() graphIRFactory { return graphIRFactory{} }
+func NewGraphIRFactory(compiler compilerBinding) graphIRFactory {
+	return graphIRFactory{compiler: compiler}
+}
 
 func (graphIRFactory) Field[T any](name string) graphField {
 	return graphField{name, reflect.TypeFor[T]()}
@@ -64,8 +69,8 @@ func (graphIRFactory) Vertices(records ...graphVertex) graphVertices { return re
 func (graphIRFactory) Edges(edges ...graphEdge) graphEdges           { return edges }
 func (graphIRFactory) Roots(roots ...graphRootSet) graphRoots        { return roots }
 
-func (graphIRFactory) Spec(vertices graphVertices, edges graphEdges, roots graphRoots) *GraphIRSpec {
-	return &GraphIRSpec{vertices, edges, roots}
+func (f graphIRFactory) Spec(vertices graphVertices, edges graphEdges, roots graphRoots) *GraphIRSpec {
+	return &GraphIRSpec{specSource: captureSpecSource().withCompiler(f.compiler), vertices: vertices, edges: edges, roots: roots}
 }
 
 func (v *graphVertexDef) allFields() []graphField {
@@ -191,11 +196,11 @@ func isGraphEnum(typ reflect.Type) bool {
 }
 
 // Generate emits Go and Lean definitions for the graph.
-func (s *GraphIRSpec) Generate(ctx StageContext) ([]SourceFile, error) {
+func (s *GraphIRSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return s.generate(ctx, nil)
 }
 
-func (s *GraphIRSpec) generate(ctx StageContext, model *leanPassModel) ([]SourceFile, error) {
+func (s *GraphIRSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
@@ -214,7 +219,7 @@ func (s *GraphIRSpec) generate(ctx StageContext, model *leanPassModel) ([]Source
 	return append(files, s.renderGraphEmissions(ctx)), nil
 }
 
-func loadGraphStageModel(ctx StageContext) (*leanPassModel, error) {
+func loadGraphStageModel(ctx stageContext) (*leanPassModel, error) {
 	model := &leanPassModel{ctx: ctx}
 	output, err := filepath.Abs(ctx.OutputDir)
 	if err != nil {
@@ -230,3 +235,6 @@ func loadGraphStageModel(ctx StageContext) (*leanPassModel, error) {
 		}
 	}
 }
+
+// Generate writes the artifacts owned by this spec.
+func (s *GraphIRSpec) Generate() error { return generateOwned(s) }

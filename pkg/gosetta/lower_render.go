@@ -1,3 +1,5 @@
+//go:build gosetta
+
 package gosetta
 
 import (
@@ -63,8 +65,8 @@ func (e *lowerEmitter) local(expr string) string {
 }
 func (e *lowerEmitter) unwrap(expr string, shape lowerShape, zero string) string {
 	result := e.local(expr)
-	fmt.Fprintf(e.out, "if !%s.IsOk(){return lean.Err[%s](%s.Error().UnwrapOr(%s{Stage:%q,Message:%q}))}\n",
-		result, e.result.value, result, e.failure, e.ctx.Package, "missing lowering failure")
+	fmt.Fprintf(e.out, "if !%s.IsOk(){return lean.Err[%s](%s.Error().UnwrapOr(failureDiagnostics(%q, %q, %q)))}\n",
+		result, e.result.value, result, e.ctx.Package, "missing_failure", "missing lowering failure")
 	if zero == "" {
 		zero = e.zeroValue(shape)
 	}
@@ -137,7 +139,7 @@ func (e *lowerEmitter) listChild(arg lowerArg, field attrField, seed string) (st
 		keep += input + ":acc." + input + ","
 		args += ",acc." + input
 	}
-	fmt.Fprintf(e.helpers, "type %sState struct { Values %s; Context %s; Failure lean.Option[CompileError]; %s }\n", name, list.value, e.contextName(), fields)
+	fmt.Fprintf(e.helpers, "type %sState struct { Values %s; Context %s; Failure lean.Option[gosetta.Diagnostics]; %s }\n", name, list.value, e.contextName(), fields)
 	fmt.Fprintf(e.helpers, "func %sStep(value ast.%s,acc %sState) lean.FoldControl[%sState] {\n", name, field.sort, name, name)
 	fmt.Fprintf(e.helpers, "next:=lower%s(value%s,acc.Context%s)\n", field.sort, childSeed, args)
 	fmt.Fprintf(e.helpers, "if !next.IsOk(){return lean.FoldControl[%sState]{State:%sState{Values:acc.Values,Context:acc.Context,Failure:next.Error(),%s},Stop:true}}\n", name, name, keep)
@@ -151,9 +153,9 @@ func (e *lowerEmitter) listChild(arg lowerArg, field attrField, seed string) (st
 		}
 		fmt.Fprintf(e.helpers, "values:=lean.Cons(%s,acc.Values)\n", item)
 	}
-	fmt.Fprintf(e.helpers, "return lean.FoldControl[%sState]{State:%sState{Values:values,Context:acc.Context,Failure:lean.None[CompileError](),%s},Stop:false}\n}\n", name, name, keep)
-	result := e.local("lean.FoldListUntil(node." + field.name + "," + name + "State{Values:" + seed + ",Context:" + context + ",Failure:lean.None[CompileError]()," + init + "}," + name + "Step).State")
-	fmt.Fprintf(e.out, "if %s.Failure.IsSome(){return lean.Err[%s](%s.Failure.UnwrapOr(CompileError{Stage:%q,Message:%q}))}\n", result, e.result.value, result, e.ctx.Package, "missing lowering failure")
+	fmt.Fprintf(e.helpers, "return lean.FoldControl[%sState]{State:%sState{Values:values,Context:acc.Context,Failure:lean.None[gosetta.Diagnostics](),%s},Stop:false}\n}\n", name, name, keep)
+	result := e.local("lean.FoldListUntil(node." + field.name + "," + name + "State{Values:" + seed + ",Context:" + context + ",Failure:lean.None[gosetta.Diagnostics]()," + init + "}," + name + "Step).State")
+	fmt.Fprintf(e.out, "if %s.Failure.IsSome(){return lean.Err[%s](%s.Failure.UnwrapOr(failureDiagnostics(%q, %q, %q)))}\n", result, e.result.value, result, e.ctx.Package, "missing_failure", "missing lowering failure")
 	if splice {
 		return result + ".Values", nil
 	}
@@ -292,11 +294,7 @@ func (a *lowerAnalysis) reverse(shape lowerShape, value string) string {
 func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	var out, helpers strings.Builder
 	fmt.Fprintf(&out, "package %s\n", a.ctx.Package)
-	if a.model != nil {
-		a.qualifier(a.errorPackage())
-	} else {
-		out.WriteString(compileErrorDecl)
-	}
+	out.WriteString(diagnosticHelper)
 	a.listSteps = make(map[lowerShape]string)
 	emitListStep := func(shape lowerShape) {
 		if shape.item == "" || a.listSteps[shape] != "" {
@@ -388,8 +386,8 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 			if usesNode {
 				binder = "node:="
 			}
-			fmt.Fprintf(&out, "switch %sinput.Case().(type){\n%s}\nreturn lean.Err[%s](%s{Stage:%q,Message:%q})\n",
-				binder, cases.String(), result.value, a.failure, a.ctx.Package, "unknown AST variant")
+			fmt.Fprintf(&out, "switch %sinput.Case().(type){\n%s}\nreturn lean.Err[%s](failureDiagnostics(%q, %q, %q))\n",
+				binder, cases.String(), result.value, a.ctx.Package, "unknown_variant", "unknown AST variant")
 		} else {
 			if usesNode {
 				out.WriteString("node:=input\n")
@@ -400,25 +398,21 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	}
 	out.WriteString(helpers.String())
 	result := a.shapes[a.root]
-	params = ", context " + a.contextName() + params
 	if a.model != nil {
-		binders := append([]string{"program", "context"}, a.orderedInputs()...)
+		binders := append([]string{"program"}, a.orderedInputs()...)
 		fmt.Fprintln(&out, a.model.assume(strings.Join(binders, " ")))
 	} else {
 		fmt.Fprintln(&out, "//golean:export")
 	}
-	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s]{return lower%s(program%s)}\n", a.root, params, result.value, a.failure, a.root, args)
+	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s]{context := %s(program); return lower%s(program%s)}\n", a.root, params, result.value, a.failure, a.initialize, a.root, args)
 	body := out.String()
-	if a.model != nil {
-		body = qualifyModelNames(body, a.qualifier(a.errorPackage()), map[string]bool{"CompileError": true})
-	}
 	files := a.file(body)
 	if a.model != nil {
 		model, err := a.model.lower(a)
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, a.model.types(compileErrorDecl), model)
+		files = append(files, model)
 	}
 	return files, nil
 }

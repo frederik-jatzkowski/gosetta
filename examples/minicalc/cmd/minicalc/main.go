@@ -2,12 +2,14 @@ package main
 
 import (
 	"fmt"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
+
 	"os"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/compiler"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/ir"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
+
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/vm"
 )
 
@@ -26,19 +28,22 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	compiled := compiler.Compile(lean.ByteArrayFromBytes(source))
+	compiled := compiler.Compile(build.DefaultSettings(), lean.ByteArrayFromBytes(source))
 	if err := compiled.Error(); err.IsSome() {
-		return report(path, err.UnwrapOr(syntax.CompileError{}))
+		return report(path, err.UnwrapOr(build.Diagnostics{}))
 	}
 	executed := vm.Run(compiled.Value().UnwrapOr(ir.Program{}))
 	if err := executed.Error(); err.IsSome() {
-		return report(path, err.UnwrapOr(syntax.CompileError{}))
+		return report(path, err.UnwrapOr(build.Diagnostics{}))
 	}
 	fmt.Println(executed.Value().UnwrapOr(0))
 	return 0
 }
 
-func report(path string, err syntax.CompileError) int {
-	fmt.Fprintf(os.Stderr, "%s: %s: %s\n", path, err.Stage, err.Message)
+func report(path string, err build.Diagnostics) int {
+	lean.FoldList(err, struct{}{}, func(diagnostic build.Diagnostic, acc struct{}) struct{} {
+		fmt.Fprintf(os.Stderr, "%s: %s: %s\n", path, diagnostic.Stage, diagnostic.Message)
+		return acc
+	})
 	return 1
 }

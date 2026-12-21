@@ -13,7 +13,7 @@ import (
 
 // Spec emits binary operands right before left for the VM's pop order.
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[loweredmodel.Context, loweredmodel.CompileError](typed.Spec(), ir.Spec())
+	f := gosetta.NewLowerPassFactory[loweredmodel.Context](typed.Spec(), ir.Spec())
 	programNode := f.For[typedmodel.ProgramNode]()
 	intLit := f.For[typedmodel.IntLit]()
 	trueLit := f.For[typedmodel.TrueLit]()
@@ -24,7 +24,7 @@ func Spec() *gosetta.LowerSpec {
 	ltExpr := f.For[typedmodel.LtExpr]()
 	andExpr := f.For[typedmodel.AndExpr]()
 	notExpr := f.For[typedmodel.NotExpr]()
-	return f.Pass(
+	return f.Pass(loweredmodel.InitialContext,
 		programNode.Build(ir.MakeProgram, programNode.Sequence(
 			programNode.Child[lean.List[ir.Op]](typedmodel.ProgramNode.UseExpression),
 			programNode.Emit(loweredmodel.EmitHalt),
@@ -59,8 +59,4 @@ func Spec() *gosetta.LowerSpec {
 		),
 		notExpr.Sequence(notExpr.Child[lean.List[ir.Op]](typedmodel.NotExpr.UseOperand), notExpr.Emit(loweredmodel.EmitNot)),
 	)
-}
-
-func Stage() gosetta.Stage {
-	return gosetta.Stage{Name: "lowered", Package: "lowered", Builder: Spec(), DependsOn: []string{"typed", "ir", "syntax"}}
 }

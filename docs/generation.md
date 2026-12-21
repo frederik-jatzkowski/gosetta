@@ -1,111 +1,71 @@
-# Generation and rollback
+# Generate passes and pipelines
 
-Compose a generator executable from Go specs. Run it from the Go module root.
-The composer joins the output base with each stage name. For example, with
-`internal` as the base, `syntax/parser` writes to `internal/syntax/parser`.
+Run `task gosetta:generate` from the checkout to generate both example compilers in prerequisite order. The task runs each generator separately so dependent specs can import the generated Go types they use.
 
-~~~go
-//go:build gosetta
+A generator is a named Go file under `tools/gosettagen`:
+
+```go
+//go:build ignore
 
 package main
 
 import (
-    "fmt"
-    "os"
-
-    "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+    "log"
+    "example.com/compiler/internal/typed"
 )
 
 func main() {
-    composer := gosetta.NewComposerFactory().Composer(".", "internal")
-    tokens := gosetta.NewTokenFactory()
-    err := composer.Register(gosetta.Stage{
-        Name:    "tokens",
-        Package: "tokens",
-        Builder: tokens.Spec(tokens.Symbol("Plus", "+")),
-    })
-    if err != nil {
-        fmt.Fprintln(os.Stderr, err)
-        os.Exit(1)
+    if err := typed.Spec().Generate(); err != nil {
+        log.Fatal(err)
     }
-    os.Exit(composer.RunCLI(os.Args[1:], os.Stdout, os.Stderr))
-}
-~~~
-
-Declare prerequisite stage names in `DependsOn`. The composer checks the
-registered graph for unknown dependencies and cycles before writing. Run the
-executable without arguments to generate every registered stage, or pass
-`-through <stage>` to generate one stage and its prerequisites. From Go, call
-`composer.Generate("")` for all stages or pass a stage name.
-
-Put tagged stage declarations in `stage.go`. Use `pass.go` for pass specs, `ir.go` for IR schemas, and `spec.go` for syntax specs.
-The composer supplies each builder with its Go package name, output directory,
-import path, and the locations of its direct dependencies.
-
-Keep generated Go in version control. If a downstream spec uses generated
-Go types, generate the upstream package before compiling a tool that imports
-that spec. Keep an upstream-only executable available for this step.
-
-## Compose passes over an IR
-
-Register each IR schema as a stage. Gosetta generates Go backing files when
-the schema declares enums. A lowering stage depends on both its source tree package and
-its target IR package, plus any definition tables or indexes it reads.
-Definition, attribute, and validation stages can use that IR schema as their
-source too.
-
-```go
-lower := gosetta.NewLowerPassFactory[Context, CompileError](clight.Spec(), cminor.Spec())
-gosetta.Stage{
-    Name:      "clight2cminor",
-    Package:   "clight2cminor",
-    Builder:   lower.Pass(rules...),
-    DependsOn: []string{"clight", "cminor"},
 }
 ```
 
-`DependsOn` controls generation order and imports. The compiler driver calls
-each generated `Run` and passes its output to the next stage. See
-[chained lowering](lowering.md#chain-ir-passes) for list traversal and
-pass-local errors.
+```sh
+go run -tags gosetta,gosettagen ./tools/gosettagen/typed.go
+```
 
-## Lean pass models
+`Generate` resolves the spec's package from its defining source file and writes that package's Go and Lean artifacts. A generator checks its prerequisites without regenerating them. Generated runtime drivers use the `!gosettagen` build constraint so an outdated driver does not prevent rebuilding its spec. Generated model types used by rule helpers must be available when Go compiles the helper package. Keep those types in version control.
 
-Definition, attribute, validation, lowering, and parser stages generate
-spec-level Lean models automatically. The Go driver still calls `Run` in the
-stage package, or `Parse` for a parser.
+## Compose a compiler
 
-Put modeled types and named rule helpers in `<pass>/model`, with package name
-`<pass>model`. Mark each helper used by a rule with `//golean:export`. Specs
-refer directly to the helper and to the package that owns each modeled type.
+```go
+func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
+    f := gosetta.NewPipelineFactory(build.Types())
+    return f.Pipeline(frontend.Spec(), middle.Spec(), backend.Spec())
+}
+```
 
-Gosetta writes `pass_gen.go` and `pass_gen.lean` beside `pass.go`. The parser uses `parser_gen.go` and `spec_gen.lean`. IR schemas generate `ir_gen.go`. Run
-`go tool go-lean transpile` on the model package to translate its Go types and
-helpers. Gosetta registers the spec-level Lean module in its own managed block
-in the Lake workspace. Handwritten proof roots are listed explicitly. A modeled caller imports that module with
-`//golean:verify:import` and names the runtime call in `//golean:abstract`.
-The generated `//golean:assume` makes the caller's proof conditional on the Go
-pass satisfying its Lean model. The definition model preserves the input AST
-in its observation and leaves the table contents and outcome open. The parser
-model specifies the allowed error stages and leaves the successful AST open.
+A pipeline threads each step's primary result to the next step. A nested pipeline runs like a pass and exposes its final primary result. Its generated entry point receives settings first and returns `lean.Result[Output, build.Diagnostics]`. Settings flow unchanged through the child pipeline calls.
 
-## Ownership and rollback
+Use an analysis pipeline when later steps need side results and the current program:
 
-Each registered stage owns its directory's `*_gen.go` files. A builder returns
-the complete set of files to keep. A stage that declares enums also owns
-go-lean's `lean.gen.go` backing file. Emitted files can import other compiler
-stages and must be free of Gosetta generator imports.
+```go
+return f.Pipeline(
+    f.Analysis(project.Spec(), reachability.Spec()),
+    deadlet.Spec(),
+)
+```
 
-For modeled stages, the same transaction includes the generated Lean model and
-the generated Go files in the stage's model directory. Model helpers and
-proof files are handwritten inputs.
+Here the analysis passes the projected graph to reachability. The outer pipeline gives the original program to the transform and passes the index produced by reachability. Use direct producer specs where a dependency cannot be derived from the pass's upstream spec.
 
-The writer creates a `.gosetta-lock` directory and prepares all formatted
-replacements before moving the old generated files into the lock's backup.
-If installation fails, the writer restores the old files. Successful
-generation removes any generated file that the builder no longer emits.
-Earlier stages keep their installed output when a later stage fails.
+Lowering initializes its own context. Pass a named initializer to the lowering spec before its rules. A failed stage returns diagnostics directly. Parent pipelines forward those diagnostics without running later steps.
 
-If a process stops abruptly, a later run reports the existing lock. After
-confirming that generation has stopped, inspect the lock's `backup` directory
-and recover the prior files before removing the lock.
+## Runtime and Lean
+
+Keep the compiler's settings and diagnostics in an untagged package such as
+`internal/build`. Define a named `Settings`, `Diagnostic`, and `SourceSpan`
+there, with `Diagnostics = lean.List[Diagnostic]`. A tagged `Types()` function
+can return `gosetta.NewCompilerTypes[Settings](NewDiagnostic)`. Pass it to the
+root spec factories and pipeline factory.
+
+`NewDiagnostic` takes the stage, code, message, and optional source span. It
+constructs the compiler's diagnostic record and can initialize additional
+fields. Preserve the supplied stage, code, message, and span in the result.
+A span carries a path and half-open byte offsets. Generated compiler
+code imports these runtime types from the compiler's own module. Spec factories
+and generation code use the `gosetta` tag.
+
+The generated Lean drivers use the same call order and data bindings as their
+Go counterparts. Model the local constructor with `//golean:export`. Parser
+and other abstract stages continue to use contracts.

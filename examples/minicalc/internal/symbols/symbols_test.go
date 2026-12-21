@@ -1,7 +1,10 @@
 package symbols
 
 import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
+	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
+
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -47,7 +50,7 @@ func TestDuplicateDeclaration(t *testing.T) {
 		t.Fatal(parsed.Error())
 	}
 	result := Run(parsed.Value().UnwrapOr(syntax.Program{}))
-	if failure := result.Error().UnwrapOr(symbolsmodel.CompileError{}); failure.Stage != "symbols" || failure.Message != "duplicate declaration" {
+	if failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{})); failure.Stage != "symbols" || failure.Message != "duplicate declaration" {
 		t.Fatalf("duplicate declaration error = %+v", failure)
 	}
 }

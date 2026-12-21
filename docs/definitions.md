@@ -66,20 +66,18 @@ recursive AST sort. Mutual recursion across sorts is unsupported.
 ## Use the table
 
 The generated `Run(program)` returns a `lean.Result` containing the
-definition table or a typed `CompileError`. `DefTable.Lookup(key)` reads
+definition table or shared diagnostics. `DefTable.Lookup(key)` reads
 the binding and its final visibility timestamp. To resolve names in an
 Attribute Pass, use `FromDeclaration` and `FromReference` with a table
-handle such as `f.Table(symbols.Spec(), "symbols")`. The generated passes
+producer spec such as `symbols.Spec()`. The generated passes
 share occurrence numbering, so the spec only needs to select the name.
 
 ## Generate and verify
 
-From the module root, the symbols tool regenerates the
-[MiniCalc pipeline](minicalc.md#3-collect-definitions) through definition
-collection.
+Run the generation task from the module root to rebuild the MiniCalc definition pass and its consumers.
 
 ~~~console
-go run -tags=gosetta ./examples/minicalc/tools/symbolsgen
+task gosetta:generate
 go test ./examples/minicalc/internal/symbols
 go tool go-lean verify ./examples/minicalc/internal/symbols
 ~~~
@@ -93,4 +91,4 @@ go tool go-lean verify ./examples/minicalc/internal/symbols
 | `IndependentScope[Variant]()`, `ShadowingScope[Variant]()` | Open a scope with outer bindings hidden or accessible, respectively. |
 | `Declare(nameSelector, visibility)` | Select a declaration variant and its generated string accessor. |
 | `VisibleIn[Anchor]()`, `VisibleAfter[Anchor]()` | Activate a binding on entry to or exit from the nearest matching anchor. |
-| `Table(spec, stage)` | Refer to a generated table by composer stage name. |
+| `FromDeclaration(producer)`, `FromReference(producer, selector)` | Bind an attribute rule to the selected definition producer. |

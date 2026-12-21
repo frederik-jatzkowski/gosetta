@@ -11,7 +11,7 @@ import (
 )
 
 func Spec() *gosetta.LowerSpec {
-	f := gosetta.NewLowerPassFactory[fromsourcemodel.Context, fromsourcemodel.CompileError](syntax.Spec(), first.Spec())
+	f := gosetta.NewLowerPassFactory[fromsourcemodel.Context](syntax.Spec(), first.Spec())
 	programNode := f.For[syntax.ProgramNode]()
 	emptyStatements := f.For[syntax.EmptyStatements]()
 	moreStatements := f.For[syntax.MoreStatements]()
@@ -21,7 +21,7 @@ func Spec() *gosetta.LowerSpec {
 	addExpr := f.For[syntax.AddExpr]()
 	mulExpr := f.For[syntax.MulExpr]()
 	groupExpr := f.For[syntax.GroupExpr]()
-	return f.Pass(
+	return f.Pass(fromsourcemodel.InitialContext,
 		programNode.Build(first.MakeProgram, programNode.Sequence(
 			programNode.Child[lean.List[first.Entry]](syntax.ProgramNode.UseStatements),
 			programNode.Child[lean.List[first.Entry]](syntax.ProgramNode.UseFinal),

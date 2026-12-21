@@ -93,10 +93,6 @@ structure «LetStmt» where
   «field:TypeName» : (_root_.List _root_.UInt8)
   «field:Init» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr»
 
-structure «CompileError» where
-  «field:Stage» : (_root_.List _root_.UInt8)
-  «field:Message» : (_root_.List _root_.UInt8)
-
 structure «EmptyStatements» where
 
 inductive «Stmt» where
@@ -133,6 +129,9 @@ local grind_pattern «MoreStatements».«field_size:Tail» => node.«field:Tail�
 structure «ProgramNode» where
   «field:Statements» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Statements»
   «field:Final» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr»
+
+inductive «Program» where
+  | «ProgramNode» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«ProgramNode»)
 
 def «ProgramNode$UseStatements» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«ProgramNode») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Statements» :=
   («local:0»).«field:Statements»
@@ -175,8 +174,5 @@ def «MulExpr$UseRight» («local:0» : _root_.GoLean.«github.com/frederik-jatz
 
 def «GroupExpr$UseInner» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«GroupExpr») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«Expr» :=
   («local:0»).«field:Inner»
-
-inductive «Program» where
-  | «ProgramNode» (payload : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax».«ProgramNode»)
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax»

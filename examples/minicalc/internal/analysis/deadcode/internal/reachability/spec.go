@@ -9,13 +9,6 @@ import (
 )
 
 func Spec() *gosetta.GraphAnalysisSpec {
-	f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec(), defgraph.Stage().Name)
+	f := gosetta.NewGraphAnalysisPassFactory(defgraph.Spec())
 	return f.Pass(algorithm.Compute)
-}
-
-func Stage() gosetta.Stage {
-	return gosetta.Stage{
-		Name: "analysis/deadcode/internal/reachability", Package: "reachability",
-		DependsOn: []string{defgraph.Stage().Name}, Builder: Spec(),
-	}
 }
