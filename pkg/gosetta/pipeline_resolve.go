@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/constant"
 	"go/importer"
 	"go/token"
 	"go/types"
@@ -38,6 +39,9 @@ type pipelineCall struct {
 	output    types.Type
 	primary   pipelineValue
 	side      pipelineValue
+	published []pipelineValue
+	external  []pipelineValue
+	contracts []pipelineContract
 }
 
 type pipelineResolver struct {
@@ -46,6 +50,9 @@ type pipelineResolver struct {
 	loader     types.Importer
 	input      pipelineValue
 	calls      []pipelineCall
+	analysis   bool
+	external   []pipelineValue
+	results    []pipelineValue
 }
 
 func pipelineOwners(steps []pipelineStep, settings, diagnostic reflect.Type) ([]specLocation, error) {
@@ -62,20 +69,7 @@ func pipelineOwners(steps []pipelineStep, settings, diagnostic reflect.Type) ([]
 		}
 		owned, ok := step.(ownedSpec)
 		if !ok {
-			analysis, ok := step.(pipelineDescription)
-			if !ok {
-				return nil, fmt.Errorf("invalid pipeline step %T", step)
-			}
-			typ, children := analysis.pipelineDetails()
-			if typ != settings {
-				return nil, fmt.Errorf("analysis settings %s do not match pipeline settings %s", typ, settings)
-			}
-			nested, err := pipelineOwners(children, settings, diagnostic)
-			if err != nil {
-				return nil, err
-			}
-			owners = append(owners, nested...)
-			continue
+			return nil, fmt.Errorf("invalid pipeline step %T", step)
 		}
 		if child, ok := owned.(pipelineDescription); ok {
 			typ, _ := child.pipelineDetails()
@@ -132,27 +126,7 @@ func loadPipelinePackages(root string, owners []specLocation) (types.Importer, e
 
 func (r *pipelineResolver) resolve(steps []pipelineStep, current pipelineValue, available []pipelineValue) (pipelineValue, []pipelineValue, error) {
 	for _, step := range steps {
-		owned, ok := step.(ownedSpec)
-		if !ok {
-			_, analysis := step.(pipelineDescription).pipelineDetails()
-			firstCall := len(r.calls)
-			_, analysisValues, err := r.resolve(analysis, current, available)
-			if err != nil {
-				return pipelineValue{}, nil, err
-			}
-			if current.typ == nil {
-				current = r.input
-			}
-			available = analysisValues
-			for _, call := range r.calls[firstCall:] {
-				if !slices.ContainsFunc(available, func(value pipelineValue) bool {
-					return value.goRef == call.primary.goRef
-				}) {
-					available = append(available, call.primary)
-				}
-			}
-			continue
-		}
+		owned := step.(ownedSpec)
 		owner, err := owned.sourceLocation()
 		if err != nil {
 			return pipelineValue{}, nil, err
@@ -183,12 +157,28 @@ func (r *pipelineResolver) resolve(steps []pipelineStep, current pipelineValue, 
 		}
 		for i := first + 1; i < params.Len(); i++ {
 			want := params.At(i).Type()
+			var producers []string
+			if call.published != nil {
+				producers = []string{call.external[i-first-1].producer}
+			} else {
+				for _, dep := range dependencies {
+					producers = append(producers, dep.spec.producerKey())
+				}
+			}
 			var matches []pipelineValue
 			for _, value := range available {
-				if types.Identical(value.typ, want) && slices.ContainsFunc(dependencies, func(dep specDependency) bool {
-					return dep.spec.producerKey() == value.producer
-				}) {
+				if types.Identical(value.typ, want) && slices.Contains(producers, value.producer) {
 					matches = append(matches, value)
+				}
+			}
+			if len(matches) == 0 && r.analysis {
+				if call.published == nil {
+					producers = r.externalProducers(dependencies, want)
+				}
+				if len(producers) == 1 {
+					matches = []pipelineValue{r.externalInput(producers[0], want)}
+				} else {
+					return pipelineValue{}, nil, fmt.Errorf("%s input %s has %d declared external producers of %s", owner.ImportPath, params.At(i).Name(), len(producers), want)
 				}
 			}
 			if len(matches) != 1 {
@@ -197,6 +187,10 @@ func (r *pipelineResolver) resolve(steps []pipelineStep, current pipelineValue, 
 			call.inputs = append(call.inputs, matches[0])
 		}
 		r.calls = append(r.calls, call)
+		if call.published != nil {
+			available = append(available, call.published...)
+			continue
+		}
 		current = call.primary
 		if call.side.typ != nil {
 			available = append(append([]pipelineValue(nil), available...), call.side)
@@ -205,13 +199,60 @@ func (r *pipelineResolver) resolve(steps []pipelineStep, current pipelineValue, 
 	return current, available, nil
 }
 
+func (r *pipelineResolver) externalInput(producer string, typ types.Type) pipelineValue {
+	for _, input := range r.external {
+		if input.producer == producer && types.Identical(input.typ, typ) {
+			return input
+		}
+	}
+	name := fmt.Sprintf("input%d", len(r.external))
+	input := pipelineValue{typ: typ, goRef: name, lean: name, producer: producer}
+	r.external = append(r.external, input)
+	return input
+}
+
+func (r *pipelineResolver) externalProducers(deps []specDependency, want types.Type) []string {
+	var producers []string
+	for _, dep := range deps {
+		step, ok := dep.spec.(pipelineStep)
+		if !ok {
+			continue
+		}
+		owner, err := dep.spec.sourceLocation()
+		if err != nil {
+			continue
+		}
+		call, _, err := r.signature(step, owner)
+		if err != nil {
+			continue
+		}
+		for _, value := range append([]pipelineValue{call.primary, call.side}, call.published...) {
+			if value.typ != nil && types.Identical(value.typ, want) && !slices.Contains(producers, value.producer) {
+				producers = append(producers, value.producer)
+			}
+		}
+	}
+	return producers
+}
+
+func (r *pipelineResolver) published(available []pipelineValue) []pipelineValue {
+	for _, call := range r.calls {
+		if call.primary.typ != nil && !slices.ContainsFunc(available, func(value pipelineValue) bool {
+			return value.goRef == call.primary.goRef
+		}) {
+			available = append(available, call.primary)
+		}
+	}
+	return available
+}
+
 func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pipelineCall, *types.Signature, error) {
 	pkg, err := r.loader.Import(owner.ImportPath)
 	if err != nil {
 		return pipelineCall{}, nil, err
 	}
-	_, child := step.(pipelineDescription)
-	call := pipelineCall{owner: owner, entry: "Run", step: step, settings: child}
+	child, childPipeline := step.(pipelineDescription)
+	call := pipelineCall{owner: owner, entry: "Run", step: step, settings: childPipeline}
 	if _, parse := step.(*ParserSpec); parse {
 		call.entry = "Parse"
 	}
@@ -241,6 +282,39 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 		}
 	}
 	id := fmt.Sprintf("value%d", len(r.calls))
+	if childPipeline && child.isAnalysis() {
+		producer := func(name string) (string, error) {
+			value, ok := pkg.Scope().Lookup(name).(*types.Const)
+			if !ok || value.Val().Kind() != constant.String || constant.StringVal(value.Val()) == "" {
+				return "", fmt.Errorf("stale analysis interface: missing %s", name)
+			}
+			return constant.StringVal(value.Val()), nil
+		}
+		record, ok := call.output.Underlying().(*types.Struct)
+		if !call.fallible || !ok || record.NumFields() == 0 || signature.Params().Len() < 2 {
+			return call, nil, fmt.Errorf("stale analysis interface: expected typed Run inputs and results")
+		}
+		for i := 2; i < signature.Params().Len(); i++ {
+			key, err := producer(fmt.Sprintf("AnalysisInput%dProducer", i-2))
+			if err != nil {
+				return call, nil, err
+			}
+			call.external = append(call.external, pipelineValue{typ: signature.Params().At(i).Type(), producer: key})
+		}
+		for i := 0; i < record.NumFields(); i++ {
+			field := record.Field(i)
+			name := fmt.Sprintf("Value%d", i)
+			if field.Name() != name {
+				return call, nil, fmt.Errorf("stale analysis interface: expected result field %s", name)
+			}
+			key, err := producer("Analysis" + name + "Producer")
+			if err != nil {
+				return call, nil, err
+			}
+			call.published = append(call.published, pipelineValue{typ: field.Type(), goRef: id + "." + name, lean: fmt.Sprintf("%s.value%d", id, i), producer: key})
+		}
+		return call, signature, nil
+	}
 	producer := step.(ownedSpec).producerKey()
 	call.primary = pipelineValue{typ: call.output, goRef: id, lean: id, producer: producer}
 	if attr, ok := step.(*AttrSpec); ok {

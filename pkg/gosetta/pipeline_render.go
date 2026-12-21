@@ -19,7 +19,7 @@ func buildPipeline(spec interface {
 		return nil, err
 	}
 	settings, steps := spec.pipelineDetails()
-	resolver, output, err := resolvePipeline(location, settings, model.ctx.Compiler.Diagnostic, steps)
+	resolver, output, err := resolvePipeline(location, settings, model.ctx.Compiler.Diagnostic, steps, spec.isAnalysis())
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +31,7 @@ func buildPipeline(spec interface {
 	return append(files, lean), nil
 }
 
-func resolvePipeline(location specLocation, settings, diagnostic reflect.Type, steps []pipelineStep) (*pipelineResolver, pipelineValue, error) {
+func resolvePipeline(location specLocation, settings, diagnostic reflect.Type, steps []pipelineStep, analysis bool) (*pipelineResolver, pipelineValue, error) {
 	owners, err := pipelineOwners(steps, settings, diagnostic)
 	if err != nil {
 		return nil, pipelineValue{}, err
@@ -41,12 +41,34 @@ func resolvePipeline(location specLocation, settings, diagnostic reflect.Type, s
 			return nil, pipelineValue{}, fmt.Errorf("pipeline %s depends on itself", owner.ImportPath)
 		}
 	}
+	if analysis {
+		for _, step := range steps {
+			deps, err := dependenciesFor(step.(ownedSpec))
+			if err != nil {
+				return nil, pipelineValue{}, err
+			}
+			for _, dep := range deps {
+				if _, executable := dep.spec.(pipelineStep); executable {
+					owner, err := dep.spec.sourceLocation()
+					if err != nil {
+						return nil, pipelineValue{}, err
+					}
+					if owner.ImportPath != location.ImportPath {
+						owners = append(owners, owner)
+					}
+				}
+			}
+		}
+	}
 	loader, err := loadPipelinePackages(location.root, owners)
 	if err != nil {
 		return nil, pipelineValue{}, err
 	}
-	resolver := &pipelineResolver{settings: settings, diagnostic: diagnostic, loader: loader}
-	output, _, err := resolver.resolve(steps, pipelineValue{}, nil)
+	resolver := &pipelineResolver{settings: settings, diagnostic: diagnostic, loader: loader, analysis: analysis}
+	output, available, err := resolver.resolve(steps, pipelineValue{}, nil)
+	if analysis && err == nil {
+		resolver.results = resolver.published(available)
+	}
 	return resolver, output, err
 }
 
@@ -60,12 +82,29 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 	var body strings.Builder
 	fmt.Fprintf(&body, "package %s\n\n", ctx.Package)
 	outputType := typeName(output.typ)
+	if resolver.analysis {
+		outputType = "Results"
+		for i, input := range resolver.external {
+			fmt.Fprintf(&body, "const AnalysisInput%dProducer = %q\n", i, input.producer)
+		}
+		for i, value := range resolver.results {
+			fmt.Fprintf(&body, "const AnalysisValue%dProducer = %q\n", i, value.producer)
+		}
+		fmt.Fprintln(&body, "\n// Results contains the values published by the analysis.\ntype Results struct {")
+		for i, value := range resolver.results {
+			fmt.Fprintf(&body, "Value%d %s\n", i, typeName(value.typ))
+		}
+		fmt.Fprintln(&body, "}")
+	}
 	settingsType := "gosetta.Settings"
 	if settings.PkgPath() != ctx.Compiler.Diagnostic.PkgPath() {
 		settingsType = render.typeName(settings)
 	}
-	fmt.Fprintf(&body, "func Run(settings %s, input %s) lean.Result[%s, gosetta.Diagnostics] {\n",
-		settingsType, typeName(resolver.input.typ), outputType)
+	fmt.Fprintf(&body, "func Run(settings %s, input %s", settingsType, typeName(resolver.input.typ))
+	for _, input := range resolver.external {
+		fmt.Fprintf(&body, ", %s %s", input.goRef, typeName(input.typ))
+	}
+	fmt.Fprintf(&body, ") lean.Result[%s, gosetta.Diagnostics] {\n", outputType)
 	for i, call := range resolver.calls {
 		var args []string
 		if call.settings {
@@ -86,17 +125,29 @@ func renderGoPipeline(ctx stageContext, settings reflect.Type, resolver *pipelin
 		default:
 			fmt.Fprintf(&body, "%s := %s\n", name, operation)
 		}
-		used := output.goRef == call.primary.goRef
+		isUsed := func(input pipelineValue) bool {
+			return input.goRef == call.primary.goRef || input.goRef == call.side.goRef ||
+				slices.ContainsFunc(call.published, func(value pipelineValue) bool { return input.goRef == value.goRef })
+		}
+		used := !resolver.analysis && isUsed(output) || slices.ContainsFunc(resolver.results, isUsed)
 		for _, later := range resolver.calls[i+1:] {
 			for _, input := range later.inputs {
-				used = used || input.goRef == call.primary.goRef || input.goRef == call.side.goRef
+				used = used || isUsed(input)
 			}
 		}
 		if !used {
 			fmt.Fprintf(&body, "_ = %s\n", name)
 		}
 	}
-	fmt.Fprintf(&body, "return lean.Ok[%s, gosetta.Diagnostics](%s)\n}\n", outputType, output.goRef)
+	result := output.goRef
+	if resolver.analysis {
+		var fields []string
+		for i, value := range resolver.results {
+			fields = append(fields, fmt.Sprintf("Value%d: %s", i, value.goRef))
+		}
+		result = "Results{" + strings.Join(fields, ", ") + "}"
+	}
+	fmt.Fprintf(&body, "return lean.Ok[%s, gosetta.Diagnostics](%s)\n}\n", outputType, result)
 	return render.file(body.String())
 }
 
@@ -108,20 +159,27 @@ type pipelineContract struct {
 
 func pipelineContracts(resolver *pipelineResolver) ([]pipelineContract, error) {
 	var contracts []pipelineContract
-	for _, call := range resolver.calls {
+	for i := range resolver.calls {
+		call := &resolver.calls[i]
 		switch step := call.step.(type) {
 		case *ParserSpec, *DefSpec, *GraphAnalysisSpec:
-			contracts = append(contracts, pipelineContract{owner: call.owner, call: call})
+			contracts = append(contracts, pipelineContract{owner: call.owner, call: *call})
 		case pipelineDescription:
 			settings, children := step.pipelineDetails()
-			nested, _, err := resolvePipeline(call.owner, settings, resolver.diagnostic, children)
+			nested, _, err := resolvePipeline(call.owner, settings, resolver.diagnostic, children, step.isAnalysis())
 			if err != nil {
 				return nil, err
+			}
+			if step.isAnalysis() && (!sameAnalysisPorts(call.external, nested.external) ||
+				!sameAnalysisPorts(call.published, nested.results) ||
+				types.TypeString(call.inputs[0].typ, nil) != types.TypeString(nested.input.typ, nil)) {
+				return nil, fmt.Errorf("%s has a stale analysis interface; regenerate the analysis before its caller", call.owner.ImportPath)
 			}
 			deps, err := pipelineContracts(nested)
 			if err != nil {
 				return nil, err
 			}
+			call.contracts = deps
 			for _, dep := range deps {
 				if dep.child == nil {
 					dep.child = &call.owner
@@ -131,6 +189,13 @@ func pipelineContracts(resolver *pipelineResolver) ([]pipelineContract, error) {
 		}
 	}
 	return contracts, nil
+}
+
+func sameAnalysisPorts(generated, resolved []pipelineValue) bool {
+	return slices.EqualFunc(generated, resolved, func(a, b pipelineValue) bool {
+		// The driver and its caller may use different Go importers.
+		return a.producer == b.producer && types.TypeString(a.typ, nil) == types.TypeString(b.typ, nil)
+	})
 }
 
 func contractName(owner specLocation) string {
@@ -202,8 +267,21 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 			break
 		}
 	}
-	fmt.Fprintf(&body, "noncomputable def Run (%s : %s)%s (input : %s) : Except %s %s := do\n",
-		settingsName, settingsType, leanArgs(params), leanPipelineType(resolver.input.typ), diagnostics, leanPipelineType(output.typ))
+	outputType := leanPipelineType(output.typ)
+	if resolver.analysis {
+		outputType = "Results"
+		fmt.Fprintln(&body, "structure Results where")
+		for i, value := range resolver.results {
+			fmt.Fprintf(&body, "  value%d : %s\n", i, leanPipelineType(value.typ))
+		}
+		fmt.Fprintln(&body)
+	}
+	fmt.Fprintf(&body, "noncomputable def Run (%s : %s)%s (input : %s)",
+		settingsName, settingsType, leanArgs(params), leanPipelineType(resolver.input.typ))
+	for _, input := range resolver.external {
+		fmt.Fprintf(&body, " (%s : %s)", input.lean, leanPipelineType(input.typ))
+	}
+	fmt.Fprintf(&body, " : Except %s %s := do\n", diagnostics, outputType)
 	cursor := 0
 	for i, call := range resolver.calls {
 		callee := "Gosetta." + leanIdent(call.owner.ImportPath) + ".Run"
@@ -211,24 +289,15 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		if call.settings {
 			args = append(args, "settings")
 		}
-		switch step := call.step.(type) {
+		switch call.step.(type) {
 		case *GraphProjectionSpec:
 			callee = "Gosetta." + leanIdent(call.owner.ImportPath) + ".project"
 		case *ParserSpec, *DefSpec, *GraphAnalysisSpec:
 			callee = arguments[cursor] + ".operation"
 			cursor++
 		case pipelineDescription:
-			typ, children := step.pipelineDetails()
-			nested, _, err := resolvePipeline(call.owner, typ, resolver.diagnostic, children)
-			if err != nil {
-				return SourceFile{}, err
-			}
-			dependencies, err := pipelineContracts(nested)
-			if err != nil {
-				return SourceFile{}, err
-			}
-			args = append(args, arguments[cursor:cursor+len(dependencies)]...)
-			cursor += len(dependencies)
+			args = append(args, arguments[cursor:cursor+len(call.contracts)]...)
+			cursor += len(call.contracts)
 		}
 		for _, input := range call.inputs {
 			args = append(args, input.lean)
@@ -242,7 +311,15 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 			fmt.Fprintf(&body, "  let %s := %s %s\n", name, callee, strings.Join(args, " "))
 		}
 	}
-	fmt.Fprintf(&body, "  pure %s\n\nend %s\n", output.lean, model.namespace())
+	result := output.lean
+	if resolver.analysis {
+		var fields []string
+		for _, value := range resolver.results {
+			fields = append(fields, value.lean)
+		}
+		result = "⟨" + strings.Join(fields, ", ") + "⟩"
+	}
+	fmt.Fprintf(&body, "  pure %s\n\nend %s\n", result, model.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: body.String()}, nil
 }
 

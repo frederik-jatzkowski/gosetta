@@ -127,9 +127,6 @@ func executableDependencies(steps []pipelineStep) []specDependency {
 	for _, step := range steps {
 		if owned, ok := step.(ownedSpec); ok {
 			dependencies = append(dependencies, specDependency{spec: owned})
-		} else if analysis, ok := step.(pipelineDescription); ok {
-			_, children := analysis.pipelineDetails()
-			dependencies = append(dependencies, executableDependencies(children)...)
 		}
 	}
 	return dependencies

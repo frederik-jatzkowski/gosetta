@@ -20,6 +20,7 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/syntax.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/parser.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/symbols.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/semantics/resolve/tools/gosettagen/symbolanalysis.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolved_tree.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolved.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/declared_tree.go
@@ -34,6 +35,7 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/defgraph.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/project.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/reachability.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/reachabilitypipeline.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/analysis/deadcode/tools/gosettagen/deadlet.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/frontend.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolve.go

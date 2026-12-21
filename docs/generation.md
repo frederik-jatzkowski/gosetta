@@ -39,16 +39,22 @@ func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
 
 A pipeline threads each step's primary result to the next step. A nested pipeline runs like a pass and exposes its final primary result. Its generated entry point receives settings first and returns `lean.Result[Output, build.Diagnostics]`. Settings flow unchanged through the child pipeline calls.
 
-Use an analysis pipeline when later steps need side results and the current program:
+Use an analysis pipeline when later steps need side results and the current program. Define it in its own package, such as `reachabilitypipeline`:
 
 ```go
-return f.Pipeline(
-    f.Analysis(project.Spec(), reachability.Spec()),
-    deadlet.Spec(),
-)
+func Spec() *gosetta.AnalysisPipelineSpec[build.Settings, build.Diagnostic] {
+    f := gosetta.NewAnalysisPipelineFactory(build.Types())
+    return f.Analysis(project.Spec(), reachability.Spec())
+}
 ```
 
-Here the analysis passes the projected graph to reachability. The outer pipeline gives the original program to the transform and passes the index produced by reachability. Use direct producer specs where a dependency cannot be derived from the pass's upstream spec.
+In the enclosing pipeline spec, compose it as a step:
+
+```go
+return f.Pipeline(reachabilitypipeline.Spec(), deadlet.Spec())
+```
+
+Call `reachabilitypipeline.Spec().Generate()` after generating its passes and before generating the enclosing pipeline. The enclosing driver calls the generated analysis driver with the current program and any earlier results the analysis requires. Here the analysis passes the projected graph to reachability, and the enclosing pipeline gives the original program and reachability index to the transform. Use direct producer specs where a dependency cannot be derived from the pass's upstream spec.
 
 Lowering initializes its own context. Pass a named initializer to the lowering spec before its rules. A failed stage returns diagnostics directly. Parent pipelines forward those diagnostics without running later steps.
 
@@ -58,7 +64,7 @@ Keep the compiler's settings and diagnostics in an untagged package such as
 `internal/build`. Define a named `Settings`, `Diagnostic`, and `SourceSpan`
 there, with `Diagnostics = lean.List[Diagnostic]`. A tagged `Types()` function
 can return `gosetta.NewCompilerTypes[Settings](NewDiagnostic)`. Pass it to the
-root spec factories and pipeline factory.
+root spec factories and pipeline factories.
 
 `NewDiagnostic` takes the stage, code, message, and optional source span. It
 constructs the compiler's diagnostic record and can initialize additional

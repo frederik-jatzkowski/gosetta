@@ -10,10 +10,16 @@ import (
 type pipelineStep interface{ pipelineStep() }
 
 type pipelineFactory[S, D any] struct{ compiler compilerBinding }
+type analysisPipelineFactory[S, D any] struct{ compiler compilerBinding }
 
 // NewPipelineFactory constructs pipelines sharing the compiler's settings type.
 func NewPipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) pipelineFactory[S, D] {
 	return pipelineFactory[S, D]{compiler: compiler}
+}
+
+// NewAnalysisPipelineFactory constructs independently generated analysis pipelines.
+func NewAnalysisPipelineFactory[S, D, L any](compiler CompilerTypes[S, D, L]) analysisPipelineFactory[S, D] {
+	return analysisPipelineFactory[S, D]{compiler: compiler}
 }
 
 // PipelineSpec is a sequence of executable passes and nested pipelines.
@@ -33,8 +39,9 @@ func (f pipelineFactory[S, D]) Pipeline(steps ...pipelineStep) *PipelineSpec[S, 
 	return &PipelineSpec[S, D]{specSource: captureSpecSource().withCompiler(f.compiler), steps: append([]pipelineStep(nil), steps...)}
 }
 
-func (f pipelineFactory[S, D]) Analysis(steps ...pipelineStep) *AnalysisPipelineSpec[S, D] {
-	return &AnalysisPipelineSpec[S, D]{specSource: specSource{}.withCompiler(f.compiler), steps: append([]pipelineStep(nil), steps...)}
+// Analysis defines an analysis pipeline owned by the calling package.
+func (f analysisPipelineFactory[S, D]) Analysis(steps ...pipelineStep) *AnalysisPipelineSpec[S, D] {
+	return &AnalysisPipelineSpec[S, D]{specSource: captureSpecSource().withCompiler(f.compiler), steps: append([]pipelineStep(nil), steps...)}
 }
 
 func (*PipelineSpec[S, D]) pipelineStep()         {}
@@ -50,7 +57,11 @@ func (*GraphAnalysisSpec) pipelineStep()          {}
 
 type pipelineDescription interface {
 	pipelineDetails() (reflect.Type, []pipelineStep)
+	isAnalysis() bool
 }
+
+func (*PipelineSpec[S, D]) isAnalysis() bool         { return false }
+func (*AnalysisPipelineSpec[S, D]) isAnalysis() bool { return true }
 
 func (p *PipelineSpec[S, D]) pipelineDetails() (reflect.Type, []pipelineStep) {
 	return reflect.TypeFor[S](), p.steps
@@ -68,5 +79,16 @@ func (p *PipelineSpec[S, D]) render(ctx stageContext) ([]SourceFile, error) {
 }
 
 func (p *PipelineSpec[S, D]) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
+	return buildPipeline(p, model)
+}
+
+// Generate writes the Go and Lean drivers for this analysis pipeline.
+func (p *AnalysisPipelineSpec[S, D]) Generate() error { return generateOwned(p) }
+
+func (p *AnalysisPipelineSpec[S, D]) render(ctx stageContext) ([]SourceFile, error) {
+	return nil, fmt.Errorf("analysis pipeline %s requires a Go and Lean module", ctx.ImportPath)
+}
+
+func (p *AnalysisPipelineSpec[S, D]) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	return buildPipeline(p, model)
 }
