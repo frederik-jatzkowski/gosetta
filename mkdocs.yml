@@ -35,6 +35,7 @@ nav:
   - Examples:
       - MiniCalc: minicalc.md
       - Stack-machine compiler: stack-machine-compiler.md
+      - SAP-1 compiler: sap1-compiler.md
   - Project:
       - Roadmap: roadmap.md
       - Limitations: limitations.md
