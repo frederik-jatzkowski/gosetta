@@ -2,7 +2,7 @@ version: "3"
 
 tasks:
   gosetta:generate:
-    desc: Generate both Gosetta compilers in prerequisite order
+    desc: Generate the Gosetta compilers in prerequisite order
     cmds:
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/tokens.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/syntax.go
@@ -51,6 +51,18 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/annotated_tree.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/main.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/optional/gen/main.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/tokens.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/syntax.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/parser.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/symbols.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/bindings.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/resolved_tree.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/resolved.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/hints_tree.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/hints.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/typed_ir.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/typed.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/compiler.go
       - go tool go-lean transpile ./...
       - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...
       - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/optional/...

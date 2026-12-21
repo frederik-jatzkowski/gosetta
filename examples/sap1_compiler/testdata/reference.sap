@@ -1,0 +1,12 @@
+func main() {
+  let x = 0;
+  let step = 1;
+
+  while (true) {
+    print(x);
+    x = x + step;
+    if (x == 0) {
+      step = 0 - step;
+    }
+  }
+}

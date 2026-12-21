@@ -39,6 +39,14 @@ __pycache__/
 /examples/minicalc/internal/validation/contract/contract.lean
 /examples/minicalc/internal/validation/contract/contract_verify.lean
 /examples/minicalc/internal/validation/model/validationmodel.lean
+/examples/sap1_compiler/internal/build/build.lean
+/examples/sap1_compiler/internal/hints/hint/hint.lean
+/examples/sap1_compiler/internal/hints/model/hintsmodel.lean
+/examples/sap1_compiler/internal/resolved/model/resolvedmodel.lean
+/examples/sap1_compiler/internal/symbols/model/symbolsmodel.lean
+/examples/sap1_compiler/internal/syntax/syntax.lean
+/examples/sap1_compiler/internal/typed/model/typedmodel.lean
+/examples/sap1_compiler/internal/typedir/typedir.lean
 /examples/stack_machine_compiler/internal/build/build.lean
 /examples/stack_machine_compiler/internal/optimize/internal/constfold/model/constfoldmodel.lean
 /examples/stack_machine_compiler/internal/ir/ir.lean
