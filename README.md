@@ -21,9 +21,6 @@ go run ./examples/minicalc/cmd/minicalc ./examples/minicalc/testdata/reference.m
 Follow the [compiler walkthrough](docs/minicalc.md) for the actual specs.
 The [stack-machine compiler walkthrough](docs/stack-machine-compiler.md)
 shows how to resolve `U8` and `Bool` types and lower to a typed stack IR.
-The [SAP-1 compiler walkthrough](docs/sap1-compiler.md) follows an imperative
-language through generated compiler passes and a backend that reduces the
-reference program from 46 bytes to 14.
 See the [roadmap](docs/roadmap.md) and [current limitations](docs/limitations.md)
 before choosing Gosetta for a larger language.
 
