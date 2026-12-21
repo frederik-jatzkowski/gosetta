@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
@@ -19,29 +18,16 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
-	level := sap1.O0
-	report := len(args) == 2
-	if report {
-		switch args[0] {
-		case "-O0":
-		case "-O1":
-			level = sap1.O1
-		case "-O2":
-			level = sap1.O2
-		default:
-			return usage(errOut)
-		}
-		args = args[1:]
-	}
-	if len(args) != 1 || strings.HasPrefix(args[0], "-O") {
-		return usage(errOut)
+	if len(args) != 1 {
+		fmt.Fprintln(errOut, "usage: sap1-compiler <file>")
+		return 2
 	}
 	source, err := os.ReadFile(args[0])
 	if err != nil {
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
-	result := compiler.CompileAtLevel(source, level)
+	result := compiler.Compile(source)
 	if !result.IsOk() {
 		diagnostics := result.Error().UnwrapOr(build.Diagnostics{})
 		lean.FoldList(diagnostics, errOut, func(d build.Diagnostic, out io.Writer) io.Writer {
@@ -55,20 +41,9 @@ func run(args []string, out, errOut io.Writer) int {
 		})
 		return 1
 	}
-	program := result.Value().UnwrapOr(sap1.Program{})
-	if err := program.WriteAssembly(out); err != nil {
+	if err := result.Value().UnwrapOr(sap1.Program{}).WriteAssembly(out); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
-	if report {
-		code, data := program.Size()
-		fmt.Fprintf(errOut, "%d instruction bytes, %d data bytes, %d total bytes (fits in 16 bytes: %t)\n",
-			code, data, code+data, code+data <= 16)
-	}
 	return 0
-}
-
-func usage(errOut io.Writer) int {
-	fmt.Fprintln(errOut, "usage: sap1-compiler [-O0|-O1|-O2] <file>")
-	return 2
 }

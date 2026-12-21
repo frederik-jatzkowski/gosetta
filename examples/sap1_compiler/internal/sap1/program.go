@@ -44,52 +44,16 @@ type block struct {
 
 // Program holds code blocks and data independently of their physical layout.
 type Program struct {
-	blocks       []block
-	data         []uint8
-	fallthroughs bool
+	blocks []block
+	data   []uint8
 }
 
-// Size returns the number of emitted instruction and data bytes.
-func (p Program) Size() (instructions, data int) {
-	for i, block := range p.blocks {
-		instructions += len(block.code) + len(p.endInstructions(i))
-	}
-	return instructions, len(p.data)
-}
-
-type branchInstruction struct {
-	op     opcode
-	target label
-}
-
-func (p Program) endInstructions(index int) []branchInstruction {
-	end := p.blocks[index].end
-	fallsTo := func(target label) bool {
-		return p.fallthroughs && index+1 < len(p.blocks) && p.blocks[index+1].label == target
-	}
-	switch end.op {
-	case halt:
-		return []branchInstruction{{op: halt}}
-	case jump:
-		if fallsTo(end.taken) {
-			return nil
-		}
-		return []branchInstruction{{op: jump, target: end.taken}}
-	default:
-		branch := branchInstruction{op: end.op, target: end.taken}
-		if fallsTo(end.otherwise) {
-			return []branchInstruction{branch}
-		}
-		return []branchInstruction{branch, {op: jump, target: end.otherwise}}
-	}
-}
-
-// WriteAssembly prints the symbolic code and data sections in emission order.
+// WriteAssembly prints the symbolic code and data sections in lowering order.
 func (p Program) WriteAssembly(w io.Writer) error {
 	if _, err := fmt.Fprintln(w, ".text"); err != nil {
 		return err
 	}
-	for i, block := range p.blocks {
+	for _, block := range p.blocks {
 		if _, err := fmt.Fprintf(w, "L%d:\n", block.label); err != nil {
 			return err
 		}
@@ -98,16 +62,8 @@ func (p Program) WriteAssembly(w io.Writer) error {
 				return err
 			}
 		}
-		for _, branch := range p.endInstructions(i) {
-			var err error
-			if branch.op == halt {
-				_, err = fmt.Fprintln(w, "  HLT")
-			} else {
-				_, err = fmt.Fprintf(w, "  %s L%d\n", branch.op, branch.target)
-			}
-			if err != nil {
-				return err
-			}
+		if err := writeTerminator(w, block.end); err != nil {
+			return err
 		}
 	}
 	if _, err := fmt.Fprintln(w, ".data"); err != nil {
@@ -131,6 +87,20 @@ func writeInstruction(w io.Writer, inst instruction) error {
 		return err
 	default:
 		_, err := fmt.Fprintf(w, "  %s\n", inst.op)
+		return err
+	}
+}
+
+func writeTerminator(w io.Writer, end terminator) error {
+	switch end.op {
+	case halt:
+		_, err := fmt.Fprintln(w, "  HLT")
+		return err
+	case jump:
+		_, err := fmt.Fprintf(w, "  JMP L%d\n", end.taken)
+		return err
+	default:
+		_, err := fmt.Fprintf(w, "  %s L%d\n  JMP L%d\n", end.op, end.taken, end.otherwise)
 		return err
 	}
 }
