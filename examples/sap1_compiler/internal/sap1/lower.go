@@ -1,6 +1,7 @@
 package sap1
 
 import (
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/typedir"
 )
@@ -53,15 +54,11 @@ func (l *lowerer) allocate(value uint8) slot {
 	return next
 }
 
-func (l *lowerer) statements(input typedir.Stmt) {
-	for l.open() {
-		node, ok := input.Case().(typedir.More)
-		if !ok {
-			return
-		}
-		l.statement(node.Head)
-		input = node.Tail
-	}
+func (l *lowerer) statements(input lean.List[typedir.Stmt]) {
+	lean.FoldListUntil(input, l, func(stmt typedir.Stmt, state *lowerer) lean.FoldControl[*lowerer] {
+		state.statement(stmt)
+		return lean.FoldControl[*lowerer]{State: state, Stop: !state.open()}
+	})
 }
 
 func (l *lowerer) statement(stmt typedir.Stmt) {

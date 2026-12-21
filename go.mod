@@ -2,7 +2,7 @@ module github.com/frederik-jatzkowski/gosetta
 
 go 1.27.1
 
-require github.com/frederik-jatzkowski/go-lean v0.0.0-20261217154534-09b6088458ff
+require github.com/frederik-jatzkowski/go-lean v0.0.0-20261221202803-444179bff6e3
 
 require (
 	github.com/frederik-jatzkowski/go-harness v0.0.0-20261209161843-e93fe613b90a // indirect

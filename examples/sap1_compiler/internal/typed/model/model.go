@@ -17,6 +17,21 @@ func InitialContext(_ hintsmodel.Program) Context {
 	return Context{Types: lean.OrderedMap[uint32, typedir.Type]{}}
 }
 
+//golean:export
+func MakeProgram(_ Context, body typedir.Block) lean.Result[typedir.Program, build.Diagnostics] {
+	return lean.Ok[typedir.Program, build.Diagnostics](typedir.MakeProgram(body.Statements))
+}
+
+//golean:export
+func EmptyBlock(_ Context, _ hintsmodel.EmptyStatements) lean.Result[typedir.Block, build.Diagnostics] {
+	return lean.Ok[typedir.Block, build.Diagnostics](typedir.MakeBlock(lean.List[typedir.Stmt]{}))
+}
+
+//golean:export
+func Prepend(_ Context, head typedir.Stmt, tail typedir.Block) lean.Result[typedir.Block, build.Diagnostics] {
+	return lean.Ok[typedir.Block, build.Diagnostics](typedir.MakeBlock(lean.Cons(head, tail.Statements)))
+}
+
 // AfterStatement exposes a declaration only to following statements. The
 // generated pass checks the head before lowering the tail.
 //
@@ -183,22 +198,22 @@ func CheckPrint(_ Context, value typedir.Expr) lean.Result[typedir.Stmt, build.D
 }
 
 //golean:export
-func CheckIf(ctx Context, condition typedir.Expr, thenBody typedir.Stmt) lean.Result[typedir.Stmt, build.Diagnostics] {
-	return CheckIfElse(ctx, condition, thenBody, typedir.MakeEmpty())
+func CheckIf(ctx Context, condition typedir.Expr, thenBody typedir.Block) lean.Result[typedir.Stmt, build.Diagnostics] {
+	return CheckIfElse(ctx, condition, thenBody, typedir.MakeBlock(lean.List[typedir.Stmt]{}))
 }
 
 //golean:export
-func CheckIfElse(_ Context, condition typedir.Expr, thenBody typedir.Stmt, elseBody typedir.Stmt) lean.Result[typedir.Stmt, build.Diagnostics] {
+func CheckIfElse(_ Context, condition typedir.Expr, thenBody, elseBody typedir.Block) lean.Result[typedir.Stmt, build.Diagnostics] {
 	if typeOf(condition) != typedir.Bool {
 		return lean.Err[typedir.Stmt](diagnostic("condition_type", "if requires a Bool condition"))
 	}
-	return lean.Ok[typedir.Stmt, build.Diagnostics](typedir.MakeIf(condition, thenBody, elseBody))
+	return lean.Ok[typedir.Stmt, build.Diagnostics](typedir.MakeIf(condition, thenBody.Statements, elseBody.Statements))
 }
 
 //golean:export
-func CheckWhile(_ Context, condition typedir.Expr, body typedir.Stmt) lean.Result[typedir.Stmt, build.Diagnostics] {
+func CheckWhile(_ Context, condition typedir.Expr, body typedir.Block) lean.Result[typedir.Stmt, build.Diagnostics] {
 	if typeOf(condition) != typedir.Bool {
 		return lean.Err[typedir.Stmt](diagnostic("condition_type", "while requires a Bool condition"))
 	}
-	return lean.Ok[typedir.Stmt, build.Diagnostics](typedir.MakeWhile(condition, body))
+	return lean.Ok[typedir.Stmt, build.Diagnostics](typedir.MakeWhile(condition, body.Statements))
 }

@@ -27,6 +27,7 @@ func TestCompileAndExecute(t *testing.T) {
 		{"boolean storage", "let b = true; let c = ((b)); c = false && 0 < 1; if (!c) { print(7); } b = 1 < 2; if (b && c) { print(99); }", []byte{7}},
 		{"while and return", "let x = 0; while (x < 3) { print(x); x = x + 1; } if (x == 3) { return; } else { return; } print(99);", []byte{0, 1, 2}},
 		{"return from loop", "while (true) { print(8); return; } print(99);", []byte{8}},
+		{"nested loop bodies", "let x = 0; while (x < 2) { let y = 0; while (y < 2) { print(x + y); y = y + 1; } x = x + 1; } print(x);", []byte{0, 1, 1, 2, 2}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

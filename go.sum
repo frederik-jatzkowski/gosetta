@@ -9,6 +9,8 @@ github.com/frederik-jatzkowski/go-lean v0.0.0-20261215142531-bfb74edc9340 h1:A52
 github.com/frederik-jatzkowski/go-lean v0.0.0-20261215142531-bfb74edc9340/go.mod h1:i02q0DatQHds4c5gWYDvd4BlbKuCfBG0VzG2rihOk7M=
 github.com/frederik-jatzkowski/go-lean v0.0.0-20261217154534-09b6088458ff h1:9wtkP3qLTUpXCckgRHj1iyP06XKk5C/ENviwqAIonjs=
 github.com/frederik-jatzkowski/go-lean v0.0.0-20261217154534-09b6088458ff/go.mod h1:i02q0DatQHds4c5gWYDvd4BlbKuCfBG0VzG2rihOk7M=
+github.com/frederik-jatzkowski/go-lean v0.0.0-20261221202803-444179bff6e3 h1:ivHl6dyYOyqzNoEBBF4MNmIUxOT70BhygYIqqHITyp0=
+github.com/frederik-jatzkowski/go-lean v0.0.0-20261221202803-444179bff6e3/go.mod h1:i02q0DatQHds4c5gWYDvd4BlbKuCfBG0VzG2rihOk7M=
 github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S9k=
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/go-viper/mapstructure/v2 v2.4.0 h1:EBsztssimR/CONLSZZ04E8qAkxNYq4Qp9LvH92wZUgs=
