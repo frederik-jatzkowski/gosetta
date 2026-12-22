@@ -19,6 +19,21 @@ type Slot struct {
 }
 
 //golean:export
+func (s Slot) Equals(other Slot) bool {
+	return s.Kind == other.Kind && s.Block == other.Block && s.Edge == other.Edge && s.Register.Equals(other.Register)
+}
+
+//golean:export
+func (s Slot) IsScratch() bool {
+	return s.Kind == 2
+}
+
+//golean:export
+func (s Slot) IsRegister() bool {
+	return s.Kind == 0
+}
+
+//golean:export
 func MakeRegisterSlot(reg ssa.Register) Slot {
 	return Slot{Register: reg, Block: 0, Edge: 0, Kind: 0}
 }

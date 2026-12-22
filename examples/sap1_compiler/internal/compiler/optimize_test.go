@@ -250,26 +250,34 @@ func TestReferenceOptimizationOutput(t *testing.T) {
 	}
 	baseline := readListing(t, compileListing(t, string(source)))
 	foldingOnly := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableUnreachableBlockElimination: true, DisableCopyPropagation: true,
+		OptimizationLevel: 1, DisableUnreachableBlockElimination: true, DisableCopyPropagation: true, DisableEdgeTransferOptimization: true,
 	}, source))
 	withoutCopiesPass := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableCopyPropagation: true,
+		OptimizationLevel: 1, DisableCopyPropagation: true, DisableEdgeTransferOptimization: true,
+	}, source))
+	withoutEdgeTransfersPass := readListing(t, compileListingWithSettings(t, build.Settings{
+		OptimizationLevel: 1, DisableEdgeTransferOptimization: true,
 	}, source))
 	optimized := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1}, source))
 	want, _, _ := baseline.execute(40000)
-	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, optimized} {
+	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, withoutEdgeTransfersPass, optimized} {
 		got, halted, _ := program.execute(40000)
 		if halted || len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 			t.Fatalf("reference output differs from baseline (outputs %d, halted %v)", len(got), halted)
 		}
 	}
-	t.Logf("baseline: %d instructions, %d data bytes; folding only: %d instructions, %d data bytes; folding and pruning: %d instructions, %d data bytes; all passes: %d instructions, %d data bytes",
+	t.Logf("baseline: %d instructions, %d data bytes; folding only: %d instructions, %d data bytes; folding and pruning: %d instructions, %d data bytes; with copy propagation: %d instructions, %d data bytes; all passes: %d instructions, %d data bytes",
 		len(baseline.code), len(baseline.data), len(foldingOnly.code), len(foldingOnly.data),
-		len(withoutCopiesPass.code), len(withoutCopiesPass.data), len(optimized.code), len(optimized.data))
+		len(withoutCopiesPass.code), len(withoutCopiesPass.data),
+		len(withoutEdgeTransfersPass.code), len(withoutEdgeTransfersPass.data), len(optimized.code), len(optimized.data))
 	if len(withoutCopiesPass.code) >= len(foldingOnly.code) {
 		t.Fatal("expected unreachable-block removal to reduce instruction count")
 	}
-	if len(optimized.code) >= len(withoutCopiesPass.code) || len(optimized.data) >= len(withoutCopiesPass.data) {
+	if len(withoutEdgeTransfersPass.code) >= len(withoutCopiesPass.code) || len(withoutEdgeTransfersPass.data) >= len(withoutCopiesPass.data) {
 		t.Fatal("expected copy propagation to reduce code and data")
+	}
+	if len(optimized.code) != 55 || len(optimized.data) != 13 {
+		t.Fatalf("edge transfer optimization produced %d instructions and %d data bytes, want 55 and 13",
+			len(optimized.code), len(optimized.data))
 	}
 }

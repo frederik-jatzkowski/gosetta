@@ -5,8 +5,14 @@ import "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 type Settings struct {
 	OptimizationLevel                  uint
 	DisableCopyPropagation             bool
+	DisableEdgeTransferOptimization    bool
 	DisableConstantBranchFolding       bool
 	DisableUnreachableBlockElimination bool
+}
+
+//golean:export
+func (s Settings) ShouldOptimizeEdgeTransfers() bool {
+	return s.OptimizationLevel >= 1 && !s.DisableEdgeTransferOptimization
 }
 
 //golean:export
