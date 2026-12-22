@@ -8,12 +8,12 @@ import (
 )
 
 type Context struct {
-	Parameters lean.OrderedMap[uint, lean.Array[ssa.Parameter]]
+	Parameters lean.OrderedMap[uint64, lean.Array[ssa.Parameter]]
 }
 
 //golean:export
 func InitialContext(p ssa.Program) Context {
-	initial := Context{Parameters: lean.OrderedMap[uint, lean.Array[ssa.Parameter]]{}}
+	initial := Context{Parameters: lean.OrderedMap[uint64, lean.Array[ssa.Parameter]]{}}
 	return lean.FoldList(p.Blocks, initial, indexBlock)
 }
 
@@ -116,7 +116,7 @@ func declareParameter(value ssa.Parameter, e Emitter) Emitter {
 	return e.data(registerSlot(value.Register), 0)
 }
 
-func entryLabel(id uint) machine.Label { return machine.Label{Block: id, Sequence: 0, Role: 0} }
+func entryLabel(id uint64) machine.Label { return machine.Label{Block: id, Sequence: 0, Role: 0} }
 
 func registerSlot(value ssa.Register) machine.Slot {
 	return machine.MakeRegisterSlot(value)

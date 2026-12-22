@@ -29,7 +29,7 @@ func visitStatement(s State, item Statement) State {
 	return s
 }
 
-func bindStatement(s State, site uint, key uint32, expr sitesmodel.Expr, declare bool) State {
+func bindStatement(s State, site uint64, key uint32, expr sitesmodel.Expr, declare bool) State {
 	task := Bind{Key: key, Source: expressionRegister(expr, site+1), Site: site, Declare: declare}
 	return s.push(NewTaskBind(task)).evaluate(expr, site+1)
 }
@@ -43,7 +43,7 @@ func startIf(s State, item StartIf) State {
 	return schedule(next, item.Node.Then, item.Site+1+sitesmodel.ExprWidth(item.Node.Condition))
 }
 
-func jumpIfOpen(s State, target uint, keys lean.List[uint32]) State {
+func jumpIfOpen(s State, target uint64, keys lean.List[uint32]) State {
 	if !s.Open.Active {
 		return s
 	}
@@ -67,7 +67,7 @@ func finishIf(s State, item FinishIf) State {
 	return jumpIfOpen(s, join, item.Base.Keys).withEnv(params.Env).begin(join, params.Parameters)
 }
 
-func startLoop(s State, site uint, node sitesmodel.While) State {
+func startLoop(s State, site uint64, node sitesmodel.While) State {
 	id := blockKey(site, 1)
 	header := joinEnvironment(s.Env, site, 3)
 	next := s.close(ssa.MakeJump(edge(id, s.Env.Keys, s.Env))).begin(id, header.Parameters).withEnv(header.Env)

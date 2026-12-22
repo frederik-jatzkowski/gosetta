@@ -3,12 +3,25 @@ package build
 import "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 
 type Settings struct {
-	OptimizationLevel uint
+	OptimizationLevel                  uint
+	DisableCopyPropagation             bool
+	DisableConstantBranchFolding       bool
+	DisableUnreachableBlockElimination bool
+}
+
+//golean:export
+func (s Settings) ShouldPropagateCopies() bool {
+	return s.OptimizationLevel >= 1 && !s.DisableCopyPropagation
 }
 
 //golean:export
 func (s Settings) ShouldFoldConstantBranches() bool {
-	return s.OptimizationLevel >= 1
+	return s.OptimizationLevel >= 1 && !s.DisableConstantBranchFolding
+}
+
+//golean:export
+func (s Settings) ShouldEliminateUnreachableBlocks() bool {
+	return s.OptimizationLevel >= 1 && !s.DisableUnreachableBlockElimination
 }
 
 //golean:export

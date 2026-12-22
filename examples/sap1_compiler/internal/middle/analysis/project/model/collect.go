@@ -27,4 +27,4 @@ func Successors(block ssa.Block) lean.List[graphmodel.SuccessorEdge] {
 }
 
 //golean:export
-func Entry(_ ssa.Program) lean.List[uint] { return lean.Cons(uint(0), lean.List[uint]{}) }
+func Entry(_ ssa.Program) lean.List[uint64] { return lean.Cons(uint64(0), lean.List[uint64]{}) }

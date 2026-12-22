@@ -13,9 +13,9 @@ func Spec() *gosetta.IRSpec {
 	edge, end, parameter := f.Sort("Edge"), f.Sort("End"), f.Sort("Parameter")
 	return f.Spec(program,
 		f.Record(program, f.ListField("Blocks", block)),
-		f.Record(block, f.Field[uint]("ID"), f.ListField("Parameters", parameter), f.ListField("Code", instruction), f.SortField("End", end)),
+		f.Record(block, f.Field[uint64]("ID"), f.ListField("Parameters", parameter), f.ListField("Code", instruction), f.SortField("End", end)),
 		f.Record(parameter, f.Field[Register]("Register")),
-		f.Record(edge, f.Field[uint]("Target"), f.ListField("Arguments", parameter)),
+		f.Record(edge, f.Field[uint64]("Target"), f.ListField("Arguments", parameter)),
 		f.Enum(end,
 			f.Variant("Halt"),
 			f.Variant("Jump", f.SortField("Edge", edge)),

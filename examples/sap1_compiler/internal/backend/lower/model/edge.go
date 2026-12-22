@@ -33,7 +33,7 @@ type Transfer struct {
 type Transfers struct {
 	Index    uint
 	Target   lean.Array[ssa.Parameter]
-	Block    uint
+	Block    uint64
 	Arm      uint
 	Reversed lean.List[Transfer]
 }

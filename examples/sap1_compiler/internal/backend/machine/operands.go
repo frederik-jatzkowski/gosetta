@@ -6,14 +6,14 @@ import (
 )
 
 type Label struct {
-	Block    uint
+	Block    uint64
 	Sequence uint
 	Role     uint
 }
 
 type Slot struct {
 	Register ssa.Register
-	Block    uint
+	Block    uint64
 	Edge     uint
 	Kind     uint
 }
@@ -29,7 +29,7 @@ func MakeLiteralSlot(reg ssa.Register) Slot {
 }
 
 //golean:export
-func MakeScratchSlot(reg ssa.Register, block, edge uint) Slot {
+func MakeScratchSlot(reg ssa.Register, block uint64, edge uint) Slot {
 	return Slot{Register: reg, Block: block, Edge: edge, Kind: 2}
 }
 

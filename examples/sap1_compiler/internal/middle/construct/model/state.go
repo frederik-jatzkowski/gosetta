@@ -16,7 +16,7 @@ type Environment struct {
 }
 
 type OpenBlock struct {
-	ID         uint
+	ID         uint64
 	Parameters lean.List[ssa.Parameter]
 	Reversed   lean.List[ssa.Instruction]
 	Active     bool
@@ -52,7 +52,7 @@ func (s State) emit(inst ssa.Instruction) State {
 	return s.withOpen(OpenBlock{ID: block.ID, Parameters: block.Parameters, Reversed: lean.Cons(inst, block.Reversed), Active: true})
 }
 
-func (s State) begin(id uint, params lean.List[ssa.Parameter]) State {
+func (s State) begin(id uint64, params lean.List[ssa.Parameter]) State {
 	return s.withOpen(OpenBlock{ID: id, Parameters: params, Reversed: lean.List[ssa.Instruction]{}, Active: true})
 }
 
@@ -82,8 +82,8 @@ func (env Environment) bind(key uint32, value ssa.Register, declare bool) Enviro
 }
 
 type ParameterBuild struct {
-	Site       uint
-	Role       uint
+	Site       uint64
+	Role       uint64
 	Env        Environment
 	Parameters lean.List[ssa.Parameter]
 }
@@ -95,7 +95,7 @@ func addParameter(key uint32, state ParameterBuild) ParameterBuild {
 		Parameters: lean.Cons(ssa.MakeParameter(param), state.Parameters)}
 }
 
-func joinEnvironment(env Environment, site, role uint) ParameterBuild {
+func joinEnvironment(env Environment, site, role uint64) ParameterBuild {
 	return lean.FoldList(env.Keys, ParameterBuild{Site: site, Role: role, Env: env, Parameters: lean.List[ssa.Parameter]{}}, addParameter)
 }
 
@@ -109,17 +109,17 @@ func addArgument(key uint32, state ArgumentBuild) ArgumentBuild {
 	return ArgumentBuild{Env: state.Env, Args: lean.Cons(ssa.MakeParameter(value), state.Args)}
 }
 
-func edge(target uint, keys lean.List[uint32], env Environment) ssa.Edge {
+func edge(target uint64, keys lean.List[uint32], env Environment) ssa.Edge {
 	args := lean.FoldList(keys, ArgumentBuild{Env: env, Args: lean.List[ssa.Parameter]{}}, addArgument)
 	return ssa.MakeEdge(target, args.Args)
 }
 
-func emptyEdge(target uint) ssa.Edge {
+func emptyEdge(target uint64) ssa.Edge {
 	return ssa.MakeEdge(target, lean.List[ssa.Parameter]{})
 }
 
 // Eight labels at each source occurrence leave room for every control role.
-func blockKey(site, role uint) uint {
+func blockKey(site, role uint64) uint64 {
 	twice := site + site
 	four := twice + twice
 	return four + four + role
@@ -151,7 +151,7 @@ func LowerProgram(_ Context, program sitesmodel.Program) lean.Result[ssa.Program
 	// tasks. Eight steps per occurrence leave room for all continuations.
 	fuel := blockKey(program.Width, 0)
 	scheduled := schedule(initial, program.Statements, 1)
-	result := lean.FoldNUntil(fuel, scheduled, step).State
+	result := runTasks(fuel, scheduled)
 	if result.Tasks.Size() != 0 {
 		return failed("ssa.incomplete", "SSA traversal exceeded its structural step bound")
 	}

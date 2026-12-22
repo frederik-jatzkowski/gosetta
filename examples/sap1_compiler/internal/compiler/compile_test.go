@@ -145,7 +145,7 @@ func TestRejectInvalidSource(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.body, func(t *testing.T) {
-			result := Compile(build.Settings{}, []byte("func main() { " + tc.body + " }"))
+			result := Compile(build.Settings{}, []byte("func main() { "+tc.body+" }"))
 			if result.IsOk() {
 				t.Fatal("invalid source compiled successfully")
 			}
@@ -162,7 +162,12 @@ func messages(diagnostics build.Diagnostics) string {
 
 func compileListing(t *testing.T, source string) string {
 	t.Helper()
-	result := Compile(build.Settings{}, []byte(source))
+	return compileListingWithSettings(t, build.Settings{}, []byte(source))
+}
+
+func compileListingWithSettings(t *testing.T, settings build.Settings, source []byte) string {
+	t.Helper()
+	result := Compile(settings, source)
 	if !result.IsOk() {
 		t.Fatal(messages(result.Error().UnwrapOr(build.Diagnostics{})))
 	}

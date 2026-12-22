@@ -7,8 +7,8 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
-func Spec() *gosetta.AttrTreeSpec[uint] {
-	f := gosetta.Attributes().TreeFactory[uint]()
+func Spec() *gosetta.AttrTreeSpec[uint64] {
+	f := gosetta.Attributes().TreeFactory[uint64]()
 	return f.From(typedir.Spec(), "Width",
 		f.On[typedir.Program](),
 		f.On[typedir.Let](),

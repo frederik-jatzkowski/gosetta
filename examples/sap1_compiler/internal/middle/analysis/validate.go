@@ -14,13 +14,13 @@ import (
 )
 
 type location struct {
-	Block    uint
+	Block    uint64
 	Before   int
 	Register ssa.Register
 }
 
 type valueID struct {
-	Site, Role uint
+	Site, Role uint64
 	Binding    uint32
 }
 
@@ -29,9 +29,9 @@ func identity(reg ssa.Register) valueID {
 }
 
 type validator struct {
-	blocks      map[uint][]ssa.Parameter
+	blocks      map[uint64][]ssa.Parameter
 	definitions map[valueID]location
-	facts       map[uint]dominancemodel.Fact
+	facts       map[uint64]dominancemodel.Fact
 }
 
 // Validate checks edge and definition invariants before instruction selection.
@@ -41,7 +41,7 @@ func Validate(settings build.Settings, program ssa.Program) lean.Result[ssa.Prog
 		return lean.Err[ssa.Program](failure.UnwrapOr(build.Diagnostics{}))
 	}
 	facts := result.Value().UnwrapOr(Results{})
-	v := validator{blocks: make(map[uint][]ssa.Parameter), definitions: make(map[valueID]location), facts: make(map[uint]dominancemodel.Fact)}
+	v := validator{blocks: make(map[uint64][]ssa.Parameter), definitions: make(map[valueID]location), facts: make(map[uint64]dominancemodel.Fact)}
 	vertices := facts.Value0.Blocks()
 	for i := range vertices.Size() {
 		block := vertices.Get(i).UnwrapOr(graphmodel.Block{})
@@ -109,7 +109,7 @@ func definition(inst ssa.Instruction) (ssa.Register, bool) {
 	}
 }
 
-func (v validator) checkUse(reg ssa.Register, block uint, position int) error {
+func (v validator) checkUse(reg ssa.Register, block uint64, position int) error {
 	def, ok := v.definitions[identity(reg)]
 	if !ok || def.Register.Type != reg.Type {
 		return fmt.Errorf("undefined or mistyped SSA use %+v", reg)
@@ -206,7 +206,7 @@ func uses(inst ssa.Instruction) []ssa.Register {
 	}
 }
 
-func (v validator) checkEdge(edge ssa.Edge, block uint, position int) error {
+func (v validator) checkEdge(edge ssa.Edge, block uint64, position int) error {
 	params, exists := v.blocks[edge.Target]
 	args := asSlice(edge.Arguments)
 	if !exists || len(args) != len(params) {

@@ -5,8 +5,8 @@ import "github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/s
 // Register identifies one typed SSA definition. Role distinguishes results
 // and block parameters derived from the same source occurrence.
 type Register struct {
-	Site    uint
-	Role    uint
+	Site    uint64
+	Role    uint64
 	Binding uint32
 	Type    typedir.Type
 }

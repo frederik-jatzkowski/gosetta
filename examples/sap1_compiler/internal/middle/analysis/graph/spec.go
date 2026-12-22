@@ -9,6 +9,6 @@ import (
 
 func Spec() *gosetta.GraphIRSpec {
 	f := gosetta.Graphs().IRFactory(build.Types())
-	block := f.Vertex("Block", f.Field[uint]("ID"))
+	block := f.Vertex("Block", f.Field[uint64]("ID"))
 	return f.Spec(f.Vertices(block), f.Edges(f.Edge("Successor", block, block)), f.Roots(f.RootSet("Entry", block)))
 }

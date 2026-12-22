@@ -7,11 +7,11 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
 )
 
-func register(site uint, t typedir.Type) ssa.Register {
+func register(site uint64, t typedir.Type) ssa.Register {
 	return ssa.Register{Site: site, Role: 0, Binding: 0, Type: t}
 }
 
-func expressionRegister(expr sitesmodel.Expr, site uint) ssa.Register {
+func expressionRegister(expr sitesmodel.Expr, site uint64) ssa.Register {
 	switch node := expr.Case().(type) {
 	case sitesmodel.Reference:
 		return register(site, node.Type)

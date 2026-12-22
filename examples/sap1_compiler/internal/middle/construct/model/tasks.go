@@ -10,16 +10,16 @@ import (
 type NoTask struct{}
 type Statement struct {
 	Node sitesmodel.Stmt
-	Site uint
+	Site uint64
 }
 type Expression struct {
 	Node sitesmodel.Expr
-	Site uint
+	Site uint64
 }
 type Bind struct {
 	Key     uint32
 	Source  ssa.Register
-	Site    uint
+	Site    uint64
 	Declare bool
 }
 type Print struct{ Value ssa.Register }
@@ -30,40 +30,40 @@ type Binary struct {
 type Not struct{ Result, Operand ssa.Register }
 type StartIf struct {
 	Node sitesmodel.If
-	Site uint
+	Site uint64
 }
 type FinishThen struct {
 	Node sitesmodel.If
-	Site uint
+	Site uint64
 	Base Environment
 }
 type FinishIf struct {
-	Site          uint
+	Site          uint64
 	Base          Environment
 	ThenContinues bool
 }
 type TestLoop struct {
 	Node   sitesmodel.While
-	Site   uint
+	Site   uint64
 	Header Environment
 }
 type FinishLoop struct {
-	Site   uint
+	Site   uint64
 	Header Environment
 }
 type StartAnd struct {
 	Right     sitesmodel.Expr
-	RightSite uint
-	Site      uint
+	RightSite uint64
+	Site      uint64
 	Left      ssa.Register
 }
 type FinishAnd struct {
-	Site  uint
+	Site  uint64
 	Right ssa.Register
 }
 
 type Schedule struct {
-	Site     uint
+	Site     uint64
 	Reversed lean.List[Task]
 }
 
@@ -74,22 +74,23 @@ func scheduleStatement(stmt sitesmodel.Stmt, state Schedule) Schedule {
 
 func pushTask(task Task, stack lean.Array[Task]) lean.Array[Task] { return stack.Push(task) }
 
-func schedule(s State, body lean.List[sitesmodel.Stmt], site uint) State {
+func schedule(s State, body lean.List[sitesmodel.Stmt], site uint64) State {
 	list := lean.FoldList(body, Schedule{Site: site, Reversed: lean.List[Task]{}}, scheduleStatement)
 	return s.withTasks(lean.FoldList(list.Reversed, s.Tasks, pushTask))
 }
 
-func (s State) evaluate(expr sitesmodel.Expr, site uint) State {
+func (s State) evaluate(expr sitesmodel.Expr, site uint64) State {
 	return s.push(NewTaskExpression(Expression{Node: expr, Site: site}))
 }
 
-func step(_ uint, s State) lean.FoldControl[State] {
-	if s.Tasks.Size() == 0 {
-		return lean.FoldControl[State]{State: s, Stop: true}
+//golean:termination:by fuel.toNat
+func runTasks(fuel uint64, s State) State {
+	if fuel > 0 && s.Tasks.Size() > 0 {
+		task := s.Tasks.Get(s.Tasks.Size() - 1).UnwrapOr(Task{})
+		next := perform(s.withTasks(s.Tasks.Pop()), task)
+		return runTasks(fuel-1, next)
 	}
-	task := s.Tasks.Get(s.Tasks.Size() - 1).UnwrapOr(Task{})
-	next := perform(s.withTasks(s.Tasks.Pop()), task)
-	return lean.FoldControl[State]{State: next, Stop: next.Tasks.Size() == 0}
+	return s
 }
 
 func perform(s State, task Task) State {

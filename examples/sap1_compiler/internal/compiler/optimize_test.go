@@ -1,6 +1,8 @@
 package compiler
 
 import (
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -8,6 +10,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize/constantbranchfolding"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize/copypropagation"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
 	"github.com/frederik-jatzkowski/gosetta/pkg/transform"
@@ -15,6 +18,7 @@ import (
 
 func TestConstantBranchFolding(t *testing.T) {
 	condition := ssa.Register{Site: 1, Type: typedir.Bool}
+	copiedCondition := ssa.Register{Site: 4, Type: typedir.Bool}
 	arg := ssa.Register{Site: 2}
 	param := ssa.Register{Site: 3}
 	noParams := ssaList[ssa.Parameter]()
@@ -25,7 +29,7 @@ func TestConstantBranchFolding(t *testing.T) {
 		value   int64
 		limit   uint
 		changed bool
-		target  uint
+		target  uint64
 	}{
 		{"false", 0, 1, true, 16},
 		{"true", 1, 2, true, 8},
@@ -33,8 +37,13 @@ func TestConstantBranchFolding(t *testing.T) {
 		{"disabled", 1, 0, false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			entry := ssa.MakeBlock(0, noParams, ssaList(ssa.MakeLiteral(condition, tc.value), ssa.MakeLiteral(arg, 7)),
-				ssa.MakeBranch(condition, yes, no))
+			code := ssaList(ssa.MakeLiteral(condition, tc.value), ssa.MakeLiteral(arg, 7))
+			branchCondition := condition
+			if tc.name == "false" {
+				code = ssaList(ssa.MakeLiteral(condition, tc.value), ssa.MakeCopy(copiedCondition, condition), ssa.MakeLiteral(arg, 7))
+				branchCondition = copiedCondition
+			}
+			entry := ssa.MakeBlock(0, noParams, code, ssa.MakeBranch(branchCondition, yes, no))
 			program := ssa.MakeProgram(ssaList(entry,
 				ssa.MakeBlock(8, ssaList(ssa.MakeParameter(param)), ssaList(ssa.MakeOutput(param)), ssa.MakeJump(no)),
 				ssa.MakeBlock(16, noParams, ssaList[ssa.Instruction](), ssa.MakeJump(yes))))
@@ -98,5 +107,169 @@ func TestConstantBranchFoldingOptional(t *testing.T) {
 				t.Fatal("expected the optional pass to leave this block unchanged")
 			}
 		})
+	}
+}
+
+func TestUnreachableBlocks(t *testing.T) {
+	condition := ssa.Register{Site: 1, Type: typedir.Bool}
+	arg := ssa.Register{Site: 2}
+	param := ssa.Register{Site: 3}
+	noParams := ssaList[ssa.Parameter]()
+	noCode := ssaList[ssa.Instruction]()
+	const liveID, deadID = 1<<32 + 200, 1<<32 + 900
+	live := ssa.MakeEdge(liveID, ssaList(ssa.MakeParameter(arg)))
+	dead := ssa.MakeEdge(deadID, noParams)
+	for _, tc := range []struct {
+		name     string
+		end      ssa.End
+		settings build.Settings
+		want     []uint64
+	}{
+		{"cleanup only", ssa.MakeJump(live), build.Settings{OptimizationLevel: 1, DisableConstantBranchFolding: true}, []uint64{0, liveID, 8}},
+		{"folding only", ssa.MakeBranch(condition, live, dead), build.Settings{OptimizationLevel: 1, DisableUnreachableBlockElimination: true}, []uint64{0, liveID, deadID, 8, 42}},
+		{"both in one round", ssa.MakeBranch(condition, live, dead), build.Settings{OptimizationLevel: 1}, []uint64{0, liveID, 8}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			program := ssa.MakeProgram(ssaList(
+				ssa.MakeBlock(0, noParams, ssaList(ssa.MakeLiteral(condition, 1), ssa.MakeLiteral(arg, 7)), tc.end),
+				ssa.MakeBlock(liveID, ssaList(ssa.MakeParameter(param)), ssaList(ssa.MakeOutput(param)), ssa.MakeJump(ssa.MakeEdge(8, noParams))),
+				ssa.MakeBlock(deadID, noParams, noCode, ssa.MakeJump(ssa.MakeEdge(42, noParams))),
+				ssa.MakeBlock(8, noParams, noCode, ssa.MakeJump(live)),
+				ssa.MakeBlock(42, noParams, noCode, ssa.MakeJump(dead)),
+			))
+			result := optimize.RunTracked(tc.settings, program)
+			if !result.IsOk() {
+				t.Fatal(messages(result.Error().UnwrapOr(build.Diagnostics{})))
+			}
+			step := result.Value().UnwrapOr(transform.Step[ssa.Program]{})
+			if !step.Changed {
+				t.Fatal("expected a rewrite")
+			}
+			var ids []uint64
+			lean.FoldList(step.Value.Blocks, false, func(block ssa.Block, _ bool) bool {
+				ids = append(ids, block.ID)
+				if block.ID == 0 || block.ID == 8 {
+					jump, ok := block.End.Case().(ssa.Jump)
+					args := lean.FoldList(jump.Edge.Arguments, nil, func(p ssa.Parameter, args []ssa.Register) []ssa.Register {
+						return append(args, p.Register)
+					})
+					if !ok || jump.Edge.Target != live.Target || !slices.Equal(args, []ssa.Register{arg}) {
+						t.Errorf("block %d did not preserve the live edge", block.ID)
+					}
+				}
+				return true
+			})
+			if !slices.Equal(ids, tc.want) {
+				t.Fatalf("block order = %v, want %v", ids, tc.want)
+			}
+			if tc.settings.ShouldEliminateUnreachableBlocks() {
+				if checked := analysis.Validate(tc.settings, step.Value); !checked.IsOk() {
+					t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
+				}
+			}
+			repeated := optimize.RunTracked(tc.settings, step.Value)
+			if !repeated.IsOk() || repeated.Value().UnwrapOr(transform.Step[ssa.Program]{}).Changed {
+				t.Fatal("expected convergence after the first round")
+			}
+		})
+	}
+}
+
+func TestCopyPropagationAcrossBlocks(t *testing.T) {
+	original := ssa.Register{Site: 1, Type: typedir.Bool}
+	first := ssa.Register{Site: 2, Type: typedir.Bool}
+	second := ssa.Register{Site: 3, Type: typedir.Bool}
+	value := ssa.Register{Site: 4, Type: typedir.U8}
+	copiedValue := ssa.Register{Site: 5, Type: typedir.U8}
+	param := ssa.Register{Site: 6, Type: typedir.U8}
+	noParams := ssaList[ssa.Parameter]()
+	program := ssa.MakeProgram(ssaList(
+		ssa.MakeBlock(0, noParams, ssaList(ssa.MakeLiteral(original, 1), ssa.MakeCopy(first, original),
+			ssa.MakeLiteral(value, 7), ssa.MakeCopy(copiedValue, value)), ssa.MakeJump(ssa.MakeEdge(8, noParams))),
+		ssa.MakeBlock(16, ssaList(ssa.MakeParameter(param)), ssaList(ssa.MakeOutput(param)), ssa.MakeHalt()),
+		ssa.MakeBlock(8, noParams, ssaList(ssa.MakeCopy(second, first), ssa.MakeOutput(copiedValue)),
+			ssa.MakeBranch(second, ssa.MakeEdge(16, ssaList(ssa.MakeParameter(copiedValue))),
+				ssa.MakeEdge(16, ssaList(ssa.MakeParameter(value))))),
+	))
+	settings := build.Settings{OptimizationLevel: 1}
+	if checked := analysis.Validate(settings, program); !checked.IsOk() {
+		t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
+	}
+	result := copypropagation.RunTracked(settings, program)
+	step := result.Value().UnwrapOr(transform.Step[ssa.Program]{})
+	if !result.IsOk() || !step.Changed {
+		t.Fatal("expected copy propagation to change the program")
+	}
+	if checked := analysis.Validate(settings, step.Value); !checked.IsOk() {
+		t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
+	}
+	blocks := lean.FoldList(step.Value.Blocks, nil, func(block ssa.Block, blocks []ssa.Block) []ssa.Block {
+		return append(blocks, block)
+	})
+	if len(blocks) != 3 || blocks[0].ID != 0 || blocks[1].ID != 16 || blocks[2].ID != 8 {
+		t.Fatal("expected the original block order")
+	}
+	branch, ok := blocks[2].End.Case().(ssa.Branch)
+	if !ok || !branch.Condition.Equals(original) || branch.Yes.Target != 16 || branch.No.Target != 16 {
+		t.Fatal("expected the original branch with its condition resolved")
+	}
+	arg := lean.FoldList(branch.Yes.Arguments, ssa.Register{}, func(arg ssa.Parameter, _ ssa.Register) ssa.Register {
+		return arg.Register
+	})
+	instruction := lean.FoldList(blocks[2].Code, ssa.Instruction{}, func(inst ssa.Instruction, _ ssa.Instruction) ssa.Instruction {
+		return inst
+	})
+	output, ok := instruction.Case().(ssa.Output)
+	if !ok || !arg.Equals(value) || !output.Value.Equals(value) {
+		t.Fatal("expected the original value in the output and edge argument")
+	}
+	for _, block := range blocks {
+		hasCopy := lean.FoldList(block.Code, false, func(inst ssa.Instruction, found bool) bool {
+			_, isCopy := inst.Case().(ssa.Copy)
+			return found || isCopy
+		})
+		if hasCopy {
+			t.Fatalf("block %d still has a copy", block.ID)
+		}
+	}
+	repeated := copypropagation.RunTracked(settings, step.Value)
+	if !repeated.IsOk() || repeated.Value().UnwrapOr(transform.Step[ssa.Program]{}).Changed {
+		t.Fatal("expected convergence in one round")
+	}
+	settings.DisableCopyPropagation = true
+	disabled := copypropagation.RunTracked(settings, program)
+	if !disabled.IsOk() || disabled.Value().UnwrapOr(transform.Step[ssa.Program]{}).Changed {
+		t.Fatal("expected the pass to respect its settings toggle")
+	}
+}
+
+func TestReferenceOptimizationOutput(t *testing.T) {
+	source, err := os.ReadFile("../../testdata/reference.sap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline := readListing(t, compileListing(t, string(source)))
+	foldingOnly := readListing(t, compileListingWithSettings(t, build.Settings{
+		OptimizationLevel: 1, DisableUnreachableBlockElimination: true, DisableCopyPropagation: true,
+	}, source))
+	withoutCopiesPass := readListing(t, compileListingWithSettings(t, build.Settings{
+		OptimizationLevel: 1, DisableCopyPropagation: true,
+	}, source))
+	optimized := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1}, source))
+	want, _, _ := baseline.execute(40000)
+	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, optimized} {
+		got, halted, _ := program.execute(40000)
+		if halted || len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+			t.Fatalf("reference output differs from baseline (outputs %d, halted %v)", len(got), halted)
+		}
+	}
+	t.Logf("baseline: %d instructions, %d data bytes; folding only: %d instructions, %d data bytes; folding and pruning: %d instructions, %d data bytes; all passes: %d instructions, %d data bytes",
+		len(baseline.code), len(baseline.data), len(foldingOnly.code), len(foldingOnly.data),
+		len(withoutCopiesPass.code), len(withoutCopiesPass.data), len(optimized.code), len(optimized.data))
+	if len(withoutCopiesPass.code) >= len(foldingOnly.code) {
+		t.Fatal("expected unreachable-block removal to reduce instruction count")
+	}
+	if len(optimized.code) >= len(withoutCopiesPass.code) || len(optimized.data) >= len(withoutCopiesPass.data) {
+		t.Fatal("expected copy propagation to reduce code and data")
 	}
 }

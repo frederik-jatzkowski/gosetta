@@ -51,6 +51,14 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/annotated_tree.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/main.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/optional/gen/main.go
+      - task: sap1:generate
+      - go tool go-lean transpile ./...
+      - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...
+      - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/optional/...
+
+  sap1:generate:
+    desc: Regenerate the SAP-1 compiler in prerequisite order
+    cmds:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/tokens.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/syntax.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/parser.go
@@ -73,19 +81,23 @@ tasks:
       - go tool go-lean generate ./examples/sap1_compiler/internal/middle/construct/model
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_graph.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_projection.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_reachability.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_dominance.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_analysis.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/copypropagation/tools/gosettagen/propagate.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/copypropagation.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/constantbranchfolding/tools/gosettagen/fold.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/constantbranchfolding.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/unreachableblocks/tools/gosettagen/reachabilitypipeline.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/unreachableblocks/tools/gosettagen/prune.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/unreachableblocks.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/optimize.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/middle.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine_lower.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/backend.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/compiler.go
-      - go tool go-lean transpile ./...
-      - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...
-      - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/optional/...
+      - go tool go-lean transpile ./examples/sap1_compiler/...
 
   test:
     deps: [gosetta:generate]
