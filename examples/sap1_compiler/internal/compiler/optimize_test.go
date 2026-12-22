@@ -250,25 +250,30 @@ func TestReferenceOptimizationOutput(t *testing.T) {
 	}
 	baseline := readListing(t, compileListing(t, string(source)))
 	foldingOnly := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableUnreachableBlockElimination: true, DisableCopyPropagation: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableUnreachableBlockElimination: true, DisableCopyPropagation: true,
 		DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	withoutCopiesPass := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableCopyPropagation: true, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableCopyPropagation: true, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true,
 		DisableSlotAllocation: true,
 	}, source))
 	withoutEdgeTransfersPass := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	withoutFusion := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	withoutAllocation := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableSlotAllocation: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableSlotAllocation: true,
 	}, source))
-	optimized := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1}, source))
+	allocated := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true}, source))
+	accumulatorOptimized := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1}, source))
+	if len(allocated.code) != 45 || len(allocated.data) != 3 || len(accumulatorOptimized.code) != 33 || len(accumulatorOptimized.data) != 3 {
+		t.Fatalf("accumulator optimization changed reference size from %d+%d to %d+%d, want 45+3 to 33+3",
+			len(allocated.code), len(allocated.data), len(accumulatorOptimized.code), len(accumulatorOptimized.data))
+	}
 	want, _, _ := baseline.execute(40000)
-	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, withoutEdgeTransfersPass, withoutFusion, withoutAllocation, optimized} {
+	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, withoutEdgeTransfersPass, withoutFusion, withoutAllocation, allocated, accumulatorOptimized} {
 		got, halted, _ := program.execute(40000)
 		if halted || len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 			t.Fatalf("reference output differs from baseline (outputs %d, halted %v)", len(got), halted)
@@ -276,7 +281,7 @@ func TestReferenceOptimizationOutput(t *testing.T) {
 	}
 	t.Logf("comparison fusion reduced the reference from %d instructions and %d data bytes to %d instructions and %d data bytes",
 		len(withoutFusion.code), len(withoutFusion.data), len(withoutAllocation.code), len(withoutAllocation.data))
-	t.Logf("slot allocation reduced the reference to %d instructions and %d data bytes", len(optimized.code), len(optimized.data))
+	t.Logf("slot allocation reduced the reference to %d instructions and %d data bytes", len(allocated.code), len(allocated.data))
 	if len(withoutCopiesPass.code) >= len(foldingOnly.code) {
 		t.Fatal("expected unreachable-block removal to reduce instruction count")
 	}
@@ -291,8 +296,8 @@ func TestReferenceOptimizationOutput(t *testing.T) {
 		t.Fatalf("comparison fusion produced %d instructions and %d data bytes, want 45 and 12",
 			len(withoutAllocation.code), len(withoutAllocation.data))
 	}
-	if len(optimized.code) != len(withoutAllocation.code) || len(optimized.data) >= len(withoutAllocation.data) {
+	if len(allocated.code) != len(withoutAllocation.code) || len(allocated.data) >= len(withoutAllocation.data) {
 		t.Fatalf("slot allocation produced %d instructions and %d data bytes",
-			len(optimized.code), len(optimized.data))
+			len(allocated.code), len(allocated.data))
 	}
 }

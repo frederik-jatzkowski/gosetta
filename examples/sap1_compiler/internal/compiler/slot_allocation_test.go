@@ -82,7 +82,7 @@ func TestSlotAllocation(t *testing.T) {
 				}
 				return listing(result.Value().UnwrapOr(transform.Step[machine.Program]{}).Value)
 			}
-			settings := build.Settings{OptimizationLevel: 1}
+			settings := build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true}
 			optimized := run(settings)
 			if run(settings) != optimized {
 				t.Fatal("allocation should be deterministic")
