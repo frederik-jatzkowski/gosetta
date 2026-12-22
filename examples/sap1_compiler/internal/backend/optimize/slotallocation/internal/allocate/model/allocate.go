@@ -2,6 +2,7 @@ package allocatemodel
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/internal/ramliveness"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/machine"
 )
 
@@ -71,7 +72,7 @@ func rewriteInstruction(inst machine.Instruction, state instructions) instructio
 	alloc := state.Allocation
 	switch node := inst.Case().(type) {
 	case machine.Memory:
-		slot := slotIndex(alloc.Data, node.Slot)
+		slot := ramliveness.SlotIndex(alloc.Data, node.Slot)
 		owner := alloc.Owners.Get(slot).UnwrapOr(slot)
 		item := alloc.Data.Get(owner).UnwrapOr(machine.MakeData(node.Slot, 0))
 		result := machine.MakeMemory(node.Op, item.Slot)
@@ -108,7 +109,7 @@ type declarations struct {
 }
 
 func keepData(item machine.Data, state declarations) declarations {
-	index := slotIndex(state.Allocation.Data, item.Slot)
+	index := ramliveness.SlotIndex(state.Allocation.Data, item.Slot)
 	if state.Allocation.Graph.Used.Contains(index) && state.Allocation.Owners.Get(index).UnwrapOr(index) == index {
 		return declarations{Allocation: state.Allocation, Reversed: lean.Cons(item, state.Reversed)}
 	}
@@ -140,11 +141,11 @@ func prependFragment(fragment machine.Fragment, tail lean.List[machine.Fragment]
 
 //golean:export
 func RewriteProgram(program machine.Program) lean.Option[machine.Program] {
-	index := indexProgram(program)
+	index := ramliveness.IndexProgram(program)
 	if !index.Valid {
 		return lean.None[machine.Program]()
 	}
-	live := solveLiveness(index)
+	live := ramliveness.Solve(index)
 	if live.Changed {
 		return lean.None[machine.Program]()
 	}

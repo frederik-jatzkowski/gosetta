@@ -3,6 +3,7 @@ package build
 import "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 
 type Settings struct {
+	DisableDeadStoreElimination        bool
 	DisableBranchCompaction            bool
 	OptimizationLevel                  uint
 	DisableCopyPropagation             bool
@@ -89,4 +90,9 @@ func (s Settings) ShouldEliminateDeadAccumulatorWrites() bool {
 //golean:export
 func (s Settings) ShouldCompactBranches() bool {
 	return s.OptimizationLevel >= 1 && !s.DisableBranchCompaction
+}
+
+//golean:export
+func (s Settings) ShouldEliminateDeadStores() bool {
+	return s.OptimizationLevel >= 1 && !s.DisableDeadStoreElimination
 }

@@ -103,6 +103,8 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/slotallocation.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/accumulator/tools/gosettagen/eliminate.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/accumulator.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/deadstores/tools/gosettagen/eliminate.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/deadstores.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/deadaccumulator/tools/gosettagen/eliminate.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/deadaccumulator.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/compactbranches/tools/gosettagen/compact.go
