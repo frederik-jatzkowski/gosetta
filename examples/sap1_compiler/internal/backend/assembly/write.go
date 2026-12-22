@@ -49,7 +49,7 @@ func Write(w io.Writer, program machine.Program) error {
 				return err
 			}
 		}
-		if err := names.terminator(&text, block.End); err != nil {
+		if err := names.terminator(&text, block.End, i+1); err != nil {
 			return err
 		}
 	}
@@ -89,13 +89,18 @@ func (s symbols) jump(w *bytes.Buffer, opcode string, target machine.Label) erro
 	return nil
 }
 
-func (s symbols) terminator(w *bytes.Buffer, end machine.End) error {
+func (s symbols) terminator(w *bytes.Buffer, end machine.End, next int) error {
 	switch node := end.Case().(type) {
 	case machine.Halt:
 		fmt.Fprintln(w, "  HLT")
 		return nil
 	case machine.Jump:
 		return s.jump(w, "JMP", node.Target)
+	case machine.Fallthrough:
+		if target, ok := s.labels[node.Target]; !ok || target != next {
+			return fmt.Errorf("fallthrough target must be the next machine block %+v", node.Target)
+		}
+		return nil
 	case machine.Branch:
 		op := "JZ"
 		if node.Flag == machine.Carry {

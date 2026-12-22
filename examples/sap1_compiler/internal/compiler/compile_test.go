@@ -256,11 +256,7 @@ func readListing(t *testing.T, listing string) testMachine {
 			t.Fatalf("invalid opcode %q", inst.op)
 		}
 	}
-	for _, next := range p.labels {
-		if next > 0 && p.code[next-1].op != "HLT" && p.code[next-1].op != "JMP" {
-			t.Fatalf("block at instruction %d follows an unterminated block", next)
-		}
-	}
+
 	if last := p.code[len(p.code)-1].op; last != "HLT" && last != "JMP" {
 		t.Fatal("code falls into data")
 	}

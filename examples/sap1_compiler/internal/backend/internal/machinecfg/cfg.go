@@ -41,6 +41,9 @@ func CollectSuccessors(end machine.End, blocks lean.Array[machine.Block]) Succes
 	case machine.Jump:
 		index := LabelIndex(blocks, node.Target)
 		return Successors{Indices: lean.Cons(index, empty), Valid: index < blocks.Size()}
+	case machine.Fallthrough:
+		index := LabelIndex(blocks, node.Target)
+		return Successors{Indices: lean.Cons(index, empty), Valid: index < blocks.Size()}
 	case machine.Branch:
 		set := LabelIndex(blocks, node.Set)
 		clear := LabelIndex(blocks, node.Clear)

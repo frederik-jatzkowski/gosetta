@@ -197,6 +197,7 @@ func rewriteBlock(block machine.Block, state blocks) blocks {
 		head := lean.FoldN(start, prefix{Code: code, Reversed: lean.List[machine.Instruction]{}}, prependPrefix)
 		rewritten := machine.MakeBlock(block.Label, lean.FoldList(head.Reversed, tail, prependInstruction), block.End)
 		return blocks{Original: state.Original, Reversed: lean.Cons(rewritten, state.Reversed), Removed: result.State.Removed}
+	case machine.Fallthrough:
 	case machine.Halt:
 	case machine.Branch:
 	}

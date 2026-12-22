@@ -250,35 +250,40 @@ func TestReferenceOptimizationOutput(t *testing.T) {
 	}
 	baseline := readListing(t, compileListing(t, string(source)))
 	foldingOnly := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableUnreachableBlockElimination: true, DisableCopyPropagation: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableUnreachableBlockElimination: true, DisableCopyPropagation: true,
 		DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	withoutCopiesPass := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableCopyPropagation: true, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableCopyPropagation: true, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true,
 		DisableSlotAllocation: true,
 	}, source))
 	withoutEdgeTransfersPass := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	withoutFusion := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	withoutAllocation := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableSlotAllocation: true,
+		OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableSlotAllocation: true,
 	}, source))
-	allocated := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true}, source))
-	accumulatorOptimized := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableDeadAccumulatorElimination: true}, source))
+	allocated := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true}, source))
+	accumulatorOptimized := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true}, source))
 	if len(allocated.code) != 45 || len(allocated.data) != 3 || len(accumulatorOptimized.code) != 33 || len(accumulatorOptimized.data) != 3 {
 		t.Fatalf("accumulator optimization changed reference size from %d+%d to %d+%d, want 45+3 to 33+3",
 			len(allocated.code), len(allocated.data), len(accumulatorOptimized.code), len(accumulatorOptimized.data))
 	}
-	deadWritesEliminated := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1}, source))
+	deadWritesEliminated := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableBranchCompaction: true}, source))
 	if len(deadWritesEliminated.code) != 27 || len(deadWritesEliminated.data) != 3 {
 		t.Fatalf("dead accumulator elimination produced %d instructions and %d data bytes, want 27 and 3",
 			len(deadWritesEliminated.code), len(deadWritesEliminated.data))
 	}
+	compacted := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1}, source))
+	if len(compacted.code) != 21 || len(compacted.data) != 3 {
+		t.Fatalf("branch compaction produced %d instructions and %d data bytes, want 21 and 3",
+			len(compacted.code), len(compacted.data))
+	}
 	want, _, _ := baseline.execute(40000)
-	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, withoutEdgeTransfersPass, withoutFusion, withoutAllocation, allocated, accumulatorOptimized, deadWritesEliminated} {
+	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, withoutEdgeTransfersPass, withoutFusion, withoutAllocation, allocated, accumulatorOptimized, deadWritesEliminated, compacted} {
 		got, halted, _ := program.execute(40000)
 		if halted || len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 			t.Fatalf("reference output differs from baseline (outputs %d, halted %v)", len(got), halted)

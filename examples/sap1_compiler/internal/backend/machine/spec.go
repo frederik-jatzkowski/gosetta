@@ -24,6 +24,7 @@ func Spec() *gosetta.IRSpec {
 		f.Enum(end,
 			f.Variant("Halt"),
 			f.Variant("Jump", f.Field[Label]("Target")),
+			f.Variant("Fallthrough", f.Field[Label]("Target")),
 			f.Variant("Branch", f.Field[Flag]("Flag"), f.Field[Label]("Set"), f.Field[Label]("Clear")),
 		),
 	)

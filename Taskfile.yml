@@ -105,6 +105,8 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/accumulator.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/deadaccumulator/tools/gosettagen/eliminate.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/deadaccumulator.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/compactbranches/tools/gosettagen/compact.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/compactbranches.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/backend.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/compiler.go
       - go tool go-lean transpile ./examples/sap1_compiler/...

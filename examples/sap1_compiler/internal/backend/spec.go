@@ -5,6 +5,7 @@ package backend
 import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/lower"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/accumulator"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/compactbranches"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/deadaccumulator"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/edgetransfers"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/slotallocation"
@@ -13,5 +14,5 @@ import (
 )
 
 func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
-	return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(lower.Spec(), edgetransfers.Spec(), slotallocation.Spec(), accumulator.Spec(), deadaccumulator.Spec())
+	return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(lower.Spec(), edgetransfers.Spec(), slotallocation.Spec(), accumulator.Spec(), deadaccumulator.Spec(), compactbranches.Spec())
 }
