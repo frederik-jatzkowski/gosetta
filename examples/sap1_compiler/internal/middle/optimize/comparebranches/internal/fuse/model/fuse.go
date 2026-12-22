@@ -25,6 +25,7 @@ func instructionUses(instruction ssa.Instruction, search useSearch) useSearch {
 		return search.read(node.Operand)
 	case ssa.Output:
 		return search.read(node.Value)
+	case ssa.StaticLiteral:
 	case ssa.Literal:
 	}
 	return search
@@ -97,6 +98,7 @@ func fuseBranch(program ssa.Program, block ssa.Block, branch ssa.Branch) lean.Op
 	case ssa.Copy:
 	case ssa.Not:
 	case ssa.Output:
+	case ssa.StaticLiteral:
 	case ssa.Literal:
 	}
 	return lean.None[ssa.Block]()

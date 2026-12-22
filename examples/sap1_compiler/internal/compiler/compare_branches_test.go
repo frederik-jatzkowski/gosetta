@@ -23,9 +23,9 @@ if (255 < 0) { print(9); } else { print(6); }
 if (255 < 255) { print(9); } else { print(7); }
 }
 `)
-	enabled := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableConstantExpressionFolding: true, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableStaticInitializerPromotion: true, DisableSlotAllocation: true}, source))
+	enabled := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableConstantExpressionFolding: true, DisableStaticOperands: true, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableStaticInitializerPromotion: true, DisableSlotAllocation: true}, source))
 	disabled := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableConstantExpressionFolding: true, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableStaticInitializerPromotion: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
+		OptimizationLevel: 1, DisableConstantExpressionFolding: true, DisableStaticOperands: true, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableStaticInitializerPromotion: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	for _, program := range []testMachine{enabled, disabled} {
 		got, halted, _ := program.execute(40000)

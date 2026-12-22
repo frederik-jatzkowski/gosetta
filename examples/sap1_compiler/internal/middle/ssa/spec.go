@@ -24,6 +24,7 @@ func Spec() *gosetta.IRSpec {
 		),
 		f.Enum(instruction,
 			f.Variant("Literal", f.Field[Register]("Result"), f.Field[int64]("Value")),
+			f.Variant("StaticLiteral", f.Field[Register]("Result"), f.Field[int64]("Value")),
 			f.Variant("Copy", f.Field[Register]("Result"), f.Field[Register]("Source")),
 			f.Variant("Binary", f.Field[Register]("Result"), f.Field[Operator]("Operator"), f.Field[Register]("Left"), f.Field[Register]("Right")),
 			f.Variant("Not", f.Field[Register]("Result"), f.Field[Register]("Operand")),

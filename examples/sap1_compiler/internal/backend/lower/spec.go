@@ -23,6 +23,7 @@ func Spec() *gosetta.LowerSpec {
 		f.For[ssa.Branch]().Call(lowermodel.Unreachable),
 		f.For[ssa.CompareBranch]().Call(lowermodel.Unreachable),
 		f.For[ssa.Literal]().Call(lowermodel.Unreachable),
+		f.For[ssa.StaticLiteral]().Call(lowermodel.Unreachable),
 		f.For[ssa.Copy]().Call(lowermodel.Unreachable),
 		f.For[ssa.Binary]().Call(lowermodel.Unreachable),
 		f.For[ssa.Not]().Call(lowermodel.Unreachable),

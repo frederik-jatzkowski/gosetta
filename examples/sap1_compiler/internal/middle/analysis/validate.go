@@ -98,6 +98,8 @@ func definition(inst ssa.Instruction) (ssa.Register, bool) {
 	switch node := inst.Case().(type) {
 	case ssa.Literal:
 		return node.Result, true
+	case ssa.StaticLiteral:
+		return node.Result, true
 	case ssa.Copy:
 		return node.Result, true
 	case ssa.Binary:
@@ -183,6 +185,8 @@ func validInstruction(inst ssa.Instruction) bool {
 		if node.Result.Type == typedir.Bool {
 			return node.Value == 0 || node.Value == 1
 		}
+		return node.Result.Type == typedir.U8 && node.Value >= 0 && node.Value <= 255
+	case ssa.StaticLiteral:
 		return node.Result.Type == typedir.U8 && node.Value >= 0 && node.Value <= 255
 	case ssa.Copy:
 		return node.Result.Type == node.Source.Type

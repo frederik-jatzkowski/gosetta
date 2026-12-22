@@ -69,8 +69,8 @@ func TestOptimizationLevel(t *testing.T) {
 					t.Fatal("the default level should match -O=0")
 				}
 			case "-O=1", "-O=2":
-				if strings.Count(stdout.String(), ".byte") != strings.Count(baseline, ".byte")-1 {
-					t.Fatalf("%q should remove the unused zero slot", level)
+				if strings.Contains(stdout.String(), ".byte") {
+					t.Fatalf("%q should remove all unused data slots", level)
 				}
 			}
 		}

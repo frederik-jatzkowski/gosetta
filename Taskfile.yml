@@ -96,6 +96,8 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/optimize.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/comparebranches/tools/gosettagen/fuse.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/comparebranches.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/staticoperands/tools/gosettagen/promote.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/staticoperands.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/middle.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine_lower.go
@@ -119,6 +121,7 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/deadaccumulator.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/compactbranches/tools/gosettagen/compact.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/compactbranches.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/late_slotallocation.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/backend.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/compiler.go
       - go tool go-lean transpile ./examples/sap1_compiler/...

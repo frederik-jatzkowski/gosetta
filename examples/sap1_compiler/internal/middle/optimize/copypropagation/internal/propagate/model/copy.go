@@ -20,6 +20,7 @@ func collectInstruction(instruction ssa.Instruction, copies aliases) aliases {
 	case ssa.Copy:
 		entry := alias{Result: node.Result, Source: node.Source}
 		return aliases{Entries: lean.Cons(entry, copies.Entries), Count: copies.Count + 1}
+	case ssa.StaticLiteral:
 	case ssa.Literal:
 	case ssa.Binary:
 	case ssa.Not:
@@ -85,6 +86,7 @@ func rewriteInstruction(instruction ssa.Instruction, state codeRewrite) codeRewr
 	case ssa.Output:
 		rewritten := ssa.MakeOutput(copies.resolve(node.Value))
 		return codeRewrite{Copies: copies, Reversed: lean.Cons(rewritten, state.Reversed)}
+	case ssa.StaticLiteral:
 	case ssa.Literal:
 	}
 	return codeRewrite{Copies: copies, Reversed: lean.Cons(instruction, state.Reversed)}

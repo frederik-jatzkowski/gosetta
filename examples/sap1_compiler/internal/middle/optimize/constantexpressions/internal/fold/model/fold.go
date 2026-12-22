@@ -87,6 +87,7 @@ func foldInstruction(inst ssa.Instruction, state scan) scan {
 		if value == 0 || value == 1 {
 			return appendFolded(node.Result, 1-value, state)
 		}
+	case ssa.StaticLiteral:
 	case ssa.Copy:
 	case ssa.Output:
 	}

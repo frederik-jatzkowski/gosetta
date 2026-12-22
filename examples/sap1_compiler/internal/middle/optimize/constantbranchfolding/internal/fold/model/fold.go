@@ -12,6 +12,7 @@ type literalLookup struct {
 
 func findLiteral(instruction ssa.Instruction, state literalLookup) lean.FoldControl[literalLookup] {
 	switch node := instruction.Case().(type) {
+	case ssa.StaticLiteral:
 	case ssa.Literal:
 		if node.Result.Equals(state.Condition) {
 			return lean.FoldControl[literalLookup]{

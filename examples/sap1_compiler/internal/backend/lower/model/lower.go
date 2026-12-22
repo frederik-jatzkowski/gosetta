@@ -128,6 +128,8 @@ func lowerInstruction(inst ssa.Instruction, e Emitter) Emitter {
 	switch node := inst.Case().(type) {
 	case ssa.Literal:
 		return loadLiteral(e, node.Result, node.Value).storeResult(node.Result)
+	case ssa.StaticLiteral:
+		return e.data(registerSlot(node.Result), node.Value)
 	case ssa.Copy:
 		return e.memory(machine.Load, registerSlot(node.Source)).storeResult(node.Result)
 	case ssa.Binary:
