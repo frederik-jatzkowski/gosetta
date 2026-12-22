@@ -86,6 +86,8 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_analysis.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/copypropagation/tools/gosettagen/propagate.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/copypropagation.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/constantexpressions/tools/gosettagen/fold.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/constantexpressions.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/constantbranchfolding/tools/gosettagen/fold.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/constantbranchfolding.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/unreachableblocks/tools/gosettagen/reachabilitypipeline.go

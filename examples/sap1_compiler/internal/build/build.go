@@ -3,6 +3,7 @@ package build
 import "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 
 type Settings struct {
+	DisableConstantExpressionFolding   bool
 	DisableStaticInitializerPromotion  bool
 	DisableRedundantStoreElimination   bool
 	DisableDeadStoreElimination        bool
@@ -107,4 +108,9 @@ func (s Settings) ShouldEliminateRedundantStores() bool {
 //golean:export
 func (s Settings) ShouldPromoteStaticInitializers() bool {
 	return s.OptimizationLevel >= 1 && !s.DisableStaticInitializerPromotion
+}
+
+//golean:export
+func (s Settings) ShouldFoldConstantExpressions() bool {
+	return s.OptimizationLevel >= 1 && !s.DisableConstantExpressionFolding
 }
