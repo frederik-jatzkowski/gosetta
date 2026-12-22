@@ -56,7 +56,7 @@ func TestEdgeTransferOptimization(t *testing.T) {
 			code := machine.MakeFragment(ssaList(machine.MakeBlock(entry, originalCode, machine.MakeJump(target)),
 				targetBlock), ssaList[machine.Data]())
 			program := machine.MakeProgram(ssaList(data, scratch, code))
-			settings := build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableEdgeTransferOptimization: tt.disabled}
+			settings := build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableStaticInitializerPromotion: true, DisableEdgeTransferOptimization: tt.disabled}
 			result := edgetransfers.RunTracked(settings, program)
 			step := result.Value().UnwrapOr(transform.Step[machine.Program]{})
 			if !result.IsOk() || step.Changed != tt.wantChanged {
