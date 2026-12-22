@@ -1,0 +1,13 @@
+//go:build gosetta
+
+package backend
+
+import (
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/lower"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
+	return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(lower.Spec())
+}

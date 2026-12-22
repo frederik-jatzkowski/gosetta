@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/hints"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/hints"
 	"log"
 )
 

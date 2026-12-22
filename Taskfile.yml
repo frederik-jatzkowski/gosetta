@@ -54,6 +54,7 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/tokens.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/syntax.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/parser.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/frontend.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/symbols.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/bindings.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/resolved_tree.go
@@ -62,6 +63,22 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/hints.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/typed_ir.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/typed.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/semantics.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/sites_tree.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/sites.go
+      - go tool go-lean generate ./examples/sap1_compiler/internal/middle/construct/model
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/construct.go
+      # The pass generator replaces generated files under its model directory.
+      - go tool go-lean generate ./examples/sap1_compiler/internal/middle/construct/model
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_graph.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_projection.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_dominance.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/ssa_analysis.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/middle.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine_lower.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/backend.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/compiler.go
       - go tool go-lean transpile ./...
       - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...

@@ -8,9 +8,10 @@ import (
 	"os"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/assembly"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/machine"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/compiler"
-	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/sap1"
 )
 
 func main() {
@@ -41,7 +42,7 @@ func run(args []string, out, errOut io.Writer) int {
 		})
 		return 1
 	}
-	if err := result.Value().UnwrapOr(sap1.Program{}).WriteAssembly(out); err != nil {
+	if err := assembly.Write(out, result.Value().UnwrapOr(machine.Program{})); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 1
 	}

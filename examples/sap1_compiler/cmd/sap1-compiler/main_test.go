@@ -28,7 +28,7 @@ func TestRun(t *testing.T) {
 				t.Fatalf("status = %d, want %d; stderr: %s", status, tc.status, &stderr)
 			}
 			if tc.status == 0 {
-				const listing = ".text\nL0:\n  LAI 0x7\n  OUT\n  HLT\n.data\n"
+				const listing = ".text\nL0:\n  LAI 0x7\n  STA D1\n  LAM D1\n  OUT\n  HLT\n.data\nD0: .byte 0x00\nD1: .byte 0x00\n"
 				if stdout.String() != listing || stderr.Len() != 0 {
 					t.Fatalf("stdout = %q, stderr = %q", &stdout, &stderr)
 				}

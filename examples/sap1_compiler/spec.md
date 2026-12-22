@@ -16,9 +16,29 @@ physical addresses are assigned.
 
 A later hardware fit check validates that an assembled program can be loaded
 into the target's shared RAM. Subsequent optimizations reduce instruction
-count so more complex programs can fit. The first compiler's output provides
-the baseline for measuring those reductions. The example below emits 37
-instructions and 9 data bytes.
+count so more complex programs can fit. The unoptimized SSA pipeline provides
+the baseline for measuring those reductions. The example below emits 95
+instructions and 30 data bytes.
+
+## Compiler pipeline
+
+- `internal/frontend` generates lexing and parsing. `internal/semantics`
+  resolves bindings and lowers to a checked, typed tree.
+- `internal/middle` assigns structural positions using a subtree-width
+  attribute and lowers the whole program into the generated SSA schema.
+  Blocks and registers derive their identities from source positions and
+  roles. Block parameters convey binding values across joins and loop
+  backedges. A generated CFG projection and dominance analysis supply facts
+  for validating SSA definitions and edge arguments.
+- `internal/backend` lowers SSA blocks into a generated SAP-1 IR with typed
+  labels and slots. Each SSA definition gets a slot. Edge arguments pass
+  through scratch slots before the destination slots are written, preserving
+  parallel-copy semantics. The assembly package renders the finished
+  symbolic program.
+
+The SSA and machine lowering helpers use immutable inputs and results.
+Gosetta generates Go and Lean drivers for both stages. The reference
+program's behavior is checked by interpreting the emitted assembly.
 
 ## Source language
 
