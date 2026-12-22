@@ -9,6 +9,7 @@ type Settings struct {
 	DisableEdgeTransferOptimization    bool
 	DisableSlotAllocation              bool
 	DisableAccumulatorOptimization     bool
+	DisableDeadAccumulatorElimination  bool
 	DisableConstantBranchFolding       bool
 	DisableUnreachableBlockElimination bool
 }
@@ -77,4 +78,9 @@ func NewDiagnostic(stage, code, message string, span lean.Option[SourceSpan]) Di
 //golean:export
 func (s Settings) ShouldOptimizeAccumulator() bool {
 	return s.OptimizationLevel >= 1 && !s.DisableAccumulatorOptimization
+}
+
+//golean:export
+func (s Settings) ShouldEliminateDeadAccumulatorWrites() bool {
+	return s.OptimizationLevel >= 1 && !s.DisableDeadAccumulatorElimination
 }

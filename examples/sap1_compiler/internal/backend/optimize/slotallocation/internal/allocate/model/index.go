@@ -2,6 +2,7 @@ package allocatemodel
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/internal/machinecfg"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/machine"
 )
 
@@ -41,28 +42,6 @@ func slotIndex(data lean.Array[machine.Data], slot machine.Slot) uint {
 	return lean.FoldNUntil(data.Size(), slotLookup{Data: data, Slot: slot, Index: data.Size()}, findSlot).State.Index
 }
 
-type labelLookup struct {
-	Blocks lean.Array[machine.Block]
-	Label  machine.Label
-	Index  uint
-}
-
-func blockAt(blocks lean.Array[machine.Block], index uint) machine.Block {
-	return blocks.Get(index).UnwrapOr(machine.MakeBlock(machine.Label{Block: 0, Sequence: 0, Role: 0},
-		lean.List[machine.Instruction]{}, machine.MakeHalt()))
-}
-
-func findLabel(index uint, state labelLookup) lean.FoldControl[labelLookup] {
-	if blockAt(state.Blocks, index).Label.Equals(state.Label) {
-		return lean.FoldControl[labelLookup]{State: labelLookup{Blocks: state.Blocks, Label: state.Label, Index: index}, Stop: true}
-	}
-	return lean.FoldControl[labelLookup]{State: state, Stop: false}
-}
-
-func labelIndex(blocks lean.Array[machine.Block], label machine.Label) uint {
-	return lean.FoldNUntil(blocks.Size(), labelLookup{Blocks: blocks, Label: label, Index: blocks.Size()}, findLabel).State.Index
-}
-
 type access struct {
 	Slot  uint
 	Write bool
@@ -92,26 +71,6 @@ func collectAccess(inst machine.Instruction, state blockScan) blockScan {
 	return state
 }
 
-type successors struct {
-	Indices lean.List[uint]
-	Valid   bool
-}
-
-func collectSuccessors(end machine.End, blocks lean.Array[machine.Block]) successors {
-	empty := lean.List[uint]{}
-	switch node := end.Case().(type) {
-	case machine.Jump:
-		index := labelIndex(blocks, node.Target)
-		return successors{Indices: lean.Cons(index, empty), Valid: index < blocks.Size()}
-	case machine.Branch:
-		set := labelIndex(blocks, node.Set)
-		clear := labelIndex(blocks, node.Clear)
-		return successors{Indices: lean.Cons(set, lean.Cons(clear, empty)), Valid: set < blocks.Size() && clear < blocks.Size()}
-	case machine.Halt:
-	}
-	return successors{Indices: empty, Valid: true}
-}
-
 type flowIndex struct {
 	Layout layout
 	Blocks lean.Array[blockFlow]
@@ -119,12 +78,12 @@ type flowIndex struct {
 }
 
 func indexBlock(index uint, state flowIndex) flowIndex {
-	block := blockAt(state.Layout.Blocks, index)
+	block := machinecfg.BlockAt(state.Layout.Blocks, index)
 	code := lean.FoldList(block.Code, blockScan{Data: state.Layout.Data, Reverse: lean.List[access]{}, Valid: true}, collectAccess)
-	edges := collectSuccessors(block.End, state.Layout.Blocks)
+	edges := machinecfg.CollectSuccessors(block.End, state.Layout.Blocks)
 	return flowIndex{
 		Layout: state.Layout, Blocks: state.Blocks.Push(blockFlow{Reverse: code.Reverse, Successors: edges.Indices}),
-		Valid: state.Valid && code.Valid && edges.Valid && labelIndex(state.Layout.Blocks, block.Label) == index,
+		Valid: state.Valid && code.Valid && edges.Valid && machinecfg.LabelIndex(state.Layout.Blocks, block.Label) == index,
 	}
 }
 
