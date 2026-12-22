@@ -105,6 +105,12 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/accumulator.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/deadstores/tools/gosettagen/eliminate.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/deadstores.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/redundantstores/tools/gosettagen/graph.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/redundantstores/tools/gosettagen/project.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/redundantstores/tools/gosettagen/knownram.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/redundantstores/tools/gosettagen/remove.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/redundantstores/tools/gosettagen/analysis.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/redundantstores/tools/gosettagen/redundantstores.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/deadaccumulator/tools/gosettagen/eliminate.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/deadaccumulator.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/compactbranches/tools/gosettagen/compact.go
