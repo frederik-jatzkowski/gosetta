@@ -1,0 +1,7 @@
+func main() {
+  let remaining = 4;
+  while (remaining != 0) {
+    print(remaining);
+    remaining = remaining - 1;
+  }
+}

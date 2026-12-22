@@ -1,0 +1,14 @@
+func main() {
+  let left = 2;
+  let right = 9;
+  let remaining = 3;
+  while (remaining != 0) {
+    print(left);
+    let saved = left;
+    left = right;
+    right = saved;
+    remaining = remaining - 1;
+  }
+  print(left);
+  print(right);
+}

@@ -1,0 +1,9 @@
+func main() {
+  let current = 4;
+  current = 11;
+  current = 7;
+  print(current);
+  current = 90;
+  current = 8;
+  print(current);
+}

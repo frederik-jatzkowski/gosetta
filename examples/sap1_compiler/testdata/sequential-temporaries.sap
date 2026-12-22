@@ -1,0 +1,8 @@
+func main() {
+  let first = 5 + 6;
+  print(first);
+  let second = 17 + 3;
+  print(second);
+  let third = 40 - 7;
+  print(third);
+}

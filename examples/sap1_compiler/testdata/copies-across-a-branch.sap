@@ -1,0 +1,12 @@
+func main() {
+  let original = 21;
+  let copy = original;
+  let result = 0;
+  if (copy < 22) {
+    result = copy;
+  } else {
+    result = 99;
+  }
+  let finalValue = result;
+  print(finalValue);
+}

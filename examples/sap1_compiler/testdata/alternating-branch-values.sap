@@ -1,0 +1,14 @@
+func main() {
+  let index = 0;
+  while (index < 4) {
+    let value = 10;
+    if (index == 1) {
+      value = 20;
+    }
+    if (index == 3) {
+      value = 30;
+    }
+    print(value);
+    index = index + 1;
+  }
+}

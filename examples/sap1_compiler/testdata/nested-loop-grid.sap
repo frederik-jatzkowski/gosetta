@@ -1,0 +1,11 @@
+func main() {
+  let row = 0;
+  while (row < 3) {
+    let column = 0;
+    while (column < 2) {
+      print(row + column);
+      column = column + 1;
+    }
+    row = row + 1;
+  }
+}

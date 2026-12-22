@@ -1,0 +1,13 @@
+func main() {
+  let selected = 7;
+  if (false) {
+    selected = 99;
+  }
+  if (true) {
+    print(selected);
+  } else {
+    print(88);
+  }
+  return;
+  print(77);
+}
