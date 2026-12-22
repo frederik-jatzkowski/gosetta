@@ -99,6 +99,8 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine_lower.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/edgetransfers/tools/gosettagen/transfer.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/edgetransfers.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/backend/optimize/slotallocation/tools/gosettagen/allocate.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/slotallocation.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/backend.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/compiler.go
       - go tool go-lean transpile ./examples/sap1_compiler/...

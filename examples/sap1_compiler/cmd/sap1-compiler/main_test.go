@@ -64,9 +64,13 @@ func TestOptimizationLevel(t *testing.T) {
 			switch level {
 			case "":
 				baseline = stdout.String()
-			case "-O=0", "-O=1", "-O=2":
+			case "-O=0":
 				if stdout.String() != baseline {
-					t.Fatalf("%q changed the listing of a program without a branch", level)
+					t.Fatal("the default level should match -O=0")
+				}
+			case "-O=1", "-O=2":
+				if strings.Count(stdout.String(), ".byte") != strings.Count(baseline, ".byte")-1 {
+					t.Fatalf("%q should remove the unused zero slot", level)
 				}
 			}
 		}

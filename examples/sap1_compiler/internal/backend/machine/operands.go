@@ -11,6 +11,11 @@ type Label struct {
 	Role     uint
 }
 
+//golean:export
+func (l Label) Equals(other Label) bool {
+	return l.Block == other.Block && l.Sequence == other.Sequence && l.Role == other.Role
+}
+
 type Slot struct {
 	Register ssa.Register
 	Block    uint64

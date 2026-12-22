@@ -7,8 +7,14 @@ type Settings struct {
 	DisableCopyPropagation             bool
 	DisableCompareBranchFusion         bool
 	DisableEdgeTransferOptimization    bool
+	DisableSlotAllocation              bool
 	DisableConstantBranchFolding       bool
 	DisableUnreachableBlockElimination bool
+}
+
+//golean:export
+func (s Settings) ShouldAllocateSlots() bool {
+	return s.OptimizationLevel >= 1 && !s.DisableSlotAllocation
 }
 
 //golean:export

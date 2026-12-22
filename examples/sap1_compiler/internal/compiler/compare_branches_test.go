@@ -23,9 +23,9 @@ if (255 < 0) { print(9); } else { print(6); }
 if (255 < 255) { print(9); } else { print(7); }
 }
 `)
-	enabled := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1}, source))
+	enabled := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1, DisableSlotAllocation: true}, source))
 	disabled := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableCompareBranchFusion: true,
+		OptimizationLevel: 1, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	for _, program := range []testMachine{enabled, disabled} {
 		got, halted, _ := program.execute(40000)

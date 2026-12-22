@@ -251,27 +251,32 @@ func TestReferenceOptimizationOutput(t *testing.T) {
 	baseline := readListing(t, compileListing(t, string(source)))
 	foldingOnly := readListing(t, compileListingWithSettings(t, build.Settings{
 		OptimizationLevel: 1, DisableUnreachableBlockElimination: true, DisableCopyPropagation: true,
-		DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true,
+		DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	withoutCopiesPass := readListing(t, compileListingWithSettings(t, build.Settings{
 		OptimizationLevel: 1, DisableCopyPropagation: true, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true,
+		DisableSlotAllocation: true,
 	}, source))
 	withoutEdgeTransfersPass := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true,
+		OptimizationLevel: 1, DisableEdgeTransferOptimization: true, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
 	}, source))
 	withoutFusion := readListing(t, compileListingWithSettings(t, build.Settings{
-		OptimizationLevel: 1, DisableCompareBranchFusion: true,
+		OptimizationLevel: 1, DisableCompareBranchFusion: true, DisableSlotAllocation: true,
+	}, source))
+	withoutAllocation := readListing(t, compileListingWithSettings(t, build.Settings{
+		OptimizationLevel: 1, DisableSlotAllocation: true,
 	}, source))
 	optimized := readListing(t, compileListingWithSettings(t, build.Settings{OptimizationLevel: 1}, source))
 	want, _, _ := baseline.execute(40000)
-	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, withoutEdgeTransfersPass, withoutFusion, optimized} {
+	for _, program := range []testMachine{foldingOnly, withoutCopiesPass, withoutEdgeTransfersPass, withoutFusion, withoutAllocation, optimized} {
 		got, halted, _ := program.execute(40000)
 		if halted || len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 			t.Fatalf("reference output differs from baseline (outputs %d, halted %v)", len(got), halted)
 		}
 	}
 	t.Logf("comparison fusion reduced the reference from %d instructions and %d data bytes to %d instructions and %d data bytes",
-		len(withoutFusion.code), len(withoutFusion.data), len(optimized.code), len(optimized.data))
+		len(withoutFusion.code), len(withoutFusion.data), len(withoutAllocation.code), len(withoutAllocation.data))
+	t.Logf("slot allocation reduced the reference to %d instructions and %d data bytes", len(optimized.code), len(optimized.data))
 	if len(withoutCopiesPass.code) >= len(foldingOnly.code) {
 		t.Fatal("expected unreachable-block removal to reduce instruction count")
 	}
@@ -282,8 +287,12 @@ func TestReferenceOptimizationOutput(t *testing.T) {
 		t.Fatalf("edge transfer optimization produced %d instructions and %d data bytes, want 55 and 13",
 			len(withoutFusion.code), len(withoutFusion.data))
 	}
-	if len(optimized.code) != 45 || len(optimized.data) != 12 {
+	if len(withoutAllocation.code) != 45 || len(withoutAllocation.data) != 12 {
 		t.Fatalf("comparison fusion produced %d instructions and %d data bytes, want 45 and 12",
+			len(withoutAllocation.code), len(withoutAllocation.data))
+	}
+	if len(optimized.code) != len(withoutAllocation.code) || len(optimized.data) >= len(withoutAllocation.data) {
+		t.Fatalf("slot allocation produced %d instructions and %d data bytes",
 			len(optimized.code), len(optimized.data))
 	}
 }
