@@ -7,21 +7,28 @@ import (
 )
 
 func lowerEnd(ctx Context, e Emitter, end ssa.End) Emitter {
-	id := e.Label.Block
 	switch node := end.Case().(type) {
 	case ssa.Halt:
 		return e.finish(machine.MakeHalt())
 	case ssa.Jump:
 		return finishEdge(ctx, e, node.Edge, 0)
 	case ssa.Branch:
-		yes := machine.Label{Block: id, Sequence: 0, Role: 1}
-		no := machine.Label{Block: id, Sequence: 0, Role: 2}
 		check := e.memory(machine.Load, registerSlot(node.Condition)).memory(machine.Sub, zeroSlot())
-		branched := check.finish(machine.MakeBranch(machine.Zero, no, yes))
-		thenEdge := finishEdge(ctx, branched.withLabel(yes), node.Yes, 1)
-		return finishEdge(ctx, thenEdge.withLabel(no), node.No, 2)
+		return finishBranch(ctx, check, ssa.NotEqual, node.Yes, node.No)
+	case ssa.CompareBranch:
+		check := e.memory(machine.Load, registerSlot(node.Left)).memory(machine.Sub, registerSlot(node.Right))
+		return finishBranch(ctx, check, node.Operator, node.Yes, node.No)
 	}
 	return e.finish(machine.MakeHalt())
+}
+
+func finishBranch(ctx Context, e Emitter, op ssa.Operator, yesEdge, noEdge ssa.Edge) Emitter {
+	id := e.Label.Block
+	yes := machine.Label{Block: id, Sequence: 0, Role: 1}
+	no := machine.Label{Block: id, Sequence: 0, Role: 2}
+	branched := e.finish(compareBranch(op, yes, no))
+	thenEdge := finishEdge(ctx, branched.withLabel(yes), yesEdge, 1)
+	return finishEdge(ctx, thenEdge.withLabel(no), noEdge, 2)
 }
 
 type Transfer struct {

@@ -112,6 +112,9 @@ func rewriteEnd(end ssa.End, copies aliases) ssa.End {
 		return ssa.MakeJump(rewriteEdge(node.Edge, copies))
 	case ssa.Branch:
 		return ssa.MakeBranch(copies.resolve(node.Condition), rewriteEdge(node.Yes, copies), rewriteEdge(node.No, copies))
+	case ssa.CompareBranch:
+		return ssa.MakeCompareBranch(node.Operator, copies.resolve(node.Left), copies.resolve(node.Right),
+			rewriteEdge(node.Yes, copies), rewriteEdge(node.No, copies))
 	case ssa.Halt:
 	}
 	return end

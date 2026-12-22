@@ -154,12 +154,27 @@ func (v validator) checkBlock(block ssa.Block) error {
 		if err := v.checkUse(end.Condition, block.ID, len(code)); err != nil {
 			return err
 		}
-		if err := v.checkEdge(end.Yes, block.ID, len(code)); err != nil {
+		return v.checkBranchEdges(end.Yes, end.No, block.ID, len(code))
+	case ssa.CompareBranch:
+		if !end.Operator.IsComparison() || end.Left.Type != typedir.U8 || end.Right.Type != typedir.U8 {
+			return fmt.Errorf("comparison branch in block %d requires a comparison of U8 operands", block.ID)
+		}
+		if err := v.checkUse(end.Left, block.ID, len(code)); err != nil {
 			return err
 		}
-		return v.checkEdge(end.No, block.ID, len(code))
+		if err := v.checkUse(end.Right, block.ID, len(code)); err != nil {
+			return err
+		}
+		return v.checkBranchEdges(end.Yes, end.No, block.ID, len(code))
 	}
 	return fmt.Errorf("unknown terminator in block %d", block.ID)
+}
+
+func (v validator) checkBranchEdges(yes, no ssa.Edge, block uint64, position int) error {
+	if err := v.checkEdge(yes, block, position); err != nil {
+		return err
+	}
+	return v.checkEdge(no, block, position)
 }
 
 func validInstruction(inst ssa.Instruction) bool {

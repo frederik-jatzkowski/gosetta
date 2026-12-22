@@ -42,6 +42,7 @@ func FoldBlock(block ssa.Block) lean.Option[ssa.Block] {
 		}
 	case ssa.Halt:
 	case ssa.Jump:
+	case ssa.CompareBranch:
 	}
 	return lean.None[ssa.Block]()
 }

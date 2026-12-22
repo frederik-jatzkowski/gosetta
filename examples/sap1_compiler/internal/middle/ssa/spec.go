@@ -20,6 +20,7 @@ func Spec() *gosetta.IRSpec {
 			f.Variant("Halt"),
 			f.Variant("Jump", f.SortField("Edge", edge)),
 			f.Variant("Branch", f.Field[Register]("Condition"), f.SortField("Yes", edge), f.SortField("No", edge)),
+			f.Variant("CompareBranch", f.Field[Operator]("Operator"), f.Field[Register]("Left"), f.Field[Register]("Right"), f.SortField("Yes", edge), f.SortField("No", edge)),
 		),
 		f.Enum(instruction,
 			f.Variant("Literal", f.Field[Register]("Result"), f.Field[int64]("Value")),

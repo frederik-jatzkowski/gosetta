@@ -5,9 +5,15 @@ import "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 type Settings struct {
 	OptimizationLevel                  uint
 	DisableCopyPropagation             bool
+	DisableCompareBranchFusion         bool
 	DisableEdgeTransferOptimization    bool
 	DisableConstantBranchFolding       bool
 	DisableUnreachableBlockElimination bool
+}
+
+//golean:export
+func (s Settings) ShouldFuseCompareBranches() bool {
+	return s.OptimizationLevel >= 1 && !s.DisableCompareBranchFusion
 }
 
 //golean:export

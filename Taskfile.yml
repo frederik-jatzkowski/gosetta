@@ -92,6 +92,8 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/unreachableblocks/tools/gosettagen/prune.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/unreachableblocks.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/optimize.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/internal/middle/optimize/comparebranches/tools/gosettagen/fuse.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/comparebranches.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/middle.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/machine_lower.go

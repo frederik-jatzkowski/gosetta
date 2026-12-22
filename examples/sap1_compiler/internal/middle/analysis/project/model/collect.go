@@ -22,6 +22,9 @@ func Successors(block ssa.Block) lean.List[graphmodel.SuccessorEdge] {
 	case ssa.Branch:
 		no := lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.No.Target}, empty)
 		return lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.Yes.Target}, no)
+	case ssa.CompareBranch:
+		no := lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.No.Target}, empty)
+		return lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.Yes.Target}, no)
 	}
 	return empty
 }

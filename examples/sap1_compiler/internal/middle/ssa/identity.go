@@ -23,6 +23,11 @@ func (r Register) Equals(other Register) bool {
 
 type Operator uint8
 
+//golean:export
+func (op Operator) IsComparison() bool {
+	return op == Equal || op == NotEqual || op == Less
+}
+
 const (
 	Add Operator = iota
 	Sub
