@@ -139,8 +139,9 @@ func attrFunction(fn any) (string, reflect.Type, error) {
 // ValidationSpec describes checks that run on an existing AST.
 type ValidationSpec struct {
 	specSource
-	upstream treeSpec
-	checks   []validationCheck
+	upstream   treeSpec
+	checks     []validationCheck
+	collecting bool
 }
 type validationCheck struct {
 	node   reflect.Type
@@ -155,6 +156,12 @@ func (PassFactories) ValidationFactory(upstream treeSpec) validationFactory {
 func (f validationFactory) Pass(checks ...validationCheck) *ValidationSpec {
 	return &ValidationSpec{specSource: captureSpecSource().withCompiler(f.upstream), upstream: f.upstream, checks: checks}
 }
+
+// CollectingPass runs every check and returns failures in traversal order.
+func (f validationFactory) CollectingPass(checks ...validationCheck) *ValidationSpec {
+	return &ValidationSpec{specSource: captureSpecSource().withCompiler(f.upstream), upstream: f.upstream, checks: checks, collecting: true}
+}
+
 func (validationFactory) Check[S, V, D any](helper func(S) lean.Result[V, lean.List[D]]) validationCheck {
 	return validationCheck{reflect.TypeFor[S](), helper}
 }

@@ -91,7 +91,7 @@ func (m leanPassModel) assume(args string) string {
 		args, args, m.namespace(), args)
 }
 
-func (m leanPassModel) validation(r *attrRender, checks map[string][]string) (SourceFile, error) {
+func (m leanPassModel) validation(r *attrRender, checks map[string][]string, collecting bool) (SourceFile, error) {
 	astModule := m.dependencyModule(r.ast)
 	if astModule == "" {
 		return SourceFile{}, fmt.Errorf("no Lean module location for input AST %s", r.ast)
@@ -101,11 +101,24 @@ func (m leanPassModel) validation(r *attrRender, checks map[string][]string) (So
 	fmt.Fprintln(&out, "import", leanDiagnosticsModule)
 	fmt.Fprintln(&out, "import", astModule)
 	fmt.Fprintln(&out, "import", m.moduleName(m.importPath(), m.ctx.Package+"model"))
-	fmt.Fprintf(&out, "\nnamespace %s\n\nmutual\n", m.namespace())
+	fmt.Fprintf(&out, "\nnamespace %s\n\n", m.namespace())
 	failure := leanDiagnosticsType()
+	checkType := "Except " + failure + " Unit"
+	if collecting {
+		fmt.Fprintf(&out, `abbrev Findings := Option %s
+
+def collectFailure (state : Findings) (result : Except %s α) : Findings :=
+  match result with
+  | .ok _ => state
+  | .error diagnostics => some (diagnostics.reverseAux (state.getD []))
+
+`, failure, failure)
+		checkType = "Findings → Findings"
+	}
+	fmt.Fprintln(&out, "mutual")
 	for _, sort := range r.sorts {
-		fmt.Fprintf(&out, "def check%s : %s → Except %s Unit\n",
-			sort.name, leanGoName(r.ast, sort.name), failure)
+		fmt.Fprintf(&out, "def check%s : %s → %s\n",
+			sort.name, leanGoName(r.ast, sort.name), checkType)
 		for _, variant := range sort.variants {
 			var fields []string
 			for i, field := range variant.fields {
@@ -119,21 +132,43 @@ func (m leanPassModel) validation(r *attrRender, checks map[string][]string) (So
 			if sort.enum {
 				fmt.Fprintf(&out, ".%s ", leanIdent(variant.name))
 			}
-			fmt.Fprintf(&out, "(.mk%s) => do\n", leanArgs(fields))
+			fmt.Fprintf(&out, "(.mk%s)", leanArgs(fields))
+			state := "state"
+			if collecting {
+				fmt.Fprintln(&out, ", state =>")
+			} else {
+				fmt.Fprintln(&out, " => do")
+			}
 			for i, field := range variant.fields {
 				if field.sort == "" {
 					continue
 				}
+				name := "check" + field.sort
 				if field.list {
-					fmt.Fprintf(&out, "    check%sList %s\n", field.sort, fields[i])
+					name += "List"
+				}
+				if collecting {
+					next := fmt.Sprintf("child%d", i)
+					fmt.Fprintf(&out, "    let %s := %s %s %s\n", next, name, fields[i], state)
+					state = next
 				} else {
-					fmt.Fprintf(&out, "    check%s %s\n", field.sort, fields[i])
+					fmt.Fprintf(&out, "    %s %s\n", name, fields[i])
 				}
 			}
-			for _, check := range checks[variant.name] {
-				fmt.Fprintf(&out, "    let _ ← %s (.mk%s)\n", check, leanArgs(fields))
+			for i, check := range checks[variant.name] {
+				if collecting {
+					next := fmt.Sprintf("checked%d", i)
+					fmt.Fprintf(&out, "    let %s := collectFailure %s (%s (.mk%s))\n", next, state, check, leanArgs(fields))
+					state = next
+				} else {
+					fmt.Fprintf(&out, "    let _ ← %s (.mk%s)\n", check, leanArgs(fields))
+				}
 			}
-			fmt.Fprintln(&out, "    pure ()")
+			if collecting {
+				fmt.Fprintln(&out, "    "+state)
+			} else {
+				fmt.Fprintln(&out, "    pure ()")
+			}
 		}
 		fmt.Fprintln(&out)
 	}
@@ -143,16 +178,25 @@ func (m leanPassModel) validation(r *attrRender, checks map[string][]string) (So
 			for _, field := range variant.fields {
 				if field.list && !lists[field.sort] {
 					lists[field.sort] = true
-					fmt.Fprintf(&out, "def check%sList : List %s → Except %s Unit\n  | [] => pure ()\n  | head :: tail => do\n    check%s head\n    check%sList tail\n\n",
-						field.sort, leanGoName(r.ast, field.sort), failure, field.sort, field.sort)
+					fmt.Fprintf(&out, "def check%sList : List %s → %s\n", field.sort, leanGoName(r.ast, field.sort), checkType)
+					if collecting {
+						fmt.Fprintf(&out, "  | [], state => state\n  | head :: tail, state => check%sList tail (check%s head state)\n\n", field.sort, field.sort)
+					} else {
+						fmt.Fprintf(&out, "  | [] => pure ()\n  | head :: tail => do\n    check%s head\n    check%sList tail\n\n", field.sort, field.sort)
+					}
 				}
 			}
 		}
 	}
 	fmt.Fprintln(&out, "end")
 	root := leanGoName(r.ast, r.root)
-	fmt.Fprintf(&out, "\ndef Run (program : %s) : Except %s %s := do\n  check%s program\n  pure program\n\nend %s\n",
-		root, failure, root, r.root, m.namespace())
+	fmt.Fprintf(&out, "\ndef Run (program : %s) : Except %s %s :=", root, failure, root)
+	if collecting {
+		fmt.Fprintf(&out, "\n  match check%s program none with\n  | none => .ok program\n  | some reversed => .error reversed.reverse\n", r.root)
+	} else {
+		fmt.Fprintf(&out, " do\n  check%s program\n  pure program\n", r.root)
+	}
+	fmt.Fprintf(&out, "\nend %s\n", m.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
 }
 

@@ -82,10 +82,27 @@ package main
 import (
  "log"
  "example.test/compiler/pipeline"
+ "example.test/compiler/collectpipeline"
 )
 
 func main() {
  if err := pipeline.Spec().Generate(); err != nil { log.Fatal(err) }
+ if err := collectpipeline.Spec().Generate(); err != nil { log.Fatal(err) }
+}
+`,
+		"collectpipeline/spec.go": `//go:build gosetta
+
+package collectpipeline
+
+import (
+ "example.test/compiler/build"
+ "example.test/compiler/check"
+ "example.test/compiler/collect"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
+ return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(collect.Spec(), check.Spec())
 }
 `,
 		"generateast/main.go": `//go:build gosetta
@@ -95,10 +112,55 @@ package main
 import (
 	"log"
 	"example.test/compiler/ast"
+	"example.test/compiler/listast"
 )
 
 func main() {
 	if err := ast.Spec().Generate(); err != nil { log.Fatal(err) }
+	if err := listast.Spec().Generate(); err != nil { log.Fatal(err) }
+}
+`,
+		"listast/spec.go": `//go:build gosetta
+
+package listast
+
+import (
+ "example.test/compiler/build"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.IRSpec {
+ f := gosetta.IR().Factory(build.Types())
+ root, item := f.Sort("Program"), f.Sort("Item")
+ return f.Spec(root, f.Record(root, f.ListField("Items", item)), f.Record(item, f.Field[uint]("Value")))
+}
+`,
+		"listcheck/model/helpers.go": `package listcheckmodel
+
+import (
+ "example.test/compiler/build"
+ "example.test/compiler/listast"
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+
+//golean:export
+func Check(item listast.Item) lean.Result[bool, build.Diagnostics] {
+ return lean.Err[bool](lean.Cons(build.Diagnostic{Stage:"", Code:"", Message:"", Span:lean.None[build.SourceSpan](), Detail:item.Value}, build.Diagnostics{}))
+}
+`,
+		"listcheck/spec.go": `//go:build gosetta
+
+package listcheck
+
+import (
+ "example.test/compiler/listast"
+ "example.test/compiler/listcheck/model"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.ValidationSpec {
+ f := gosetta.Passes().ValidationFactory(listast.Spec())
+ return f.CollectingPass(f.Check(listcheckmodel.Check))
 }
 `,
 		"check/model/helpers.go": `package checkmodel
@@ -166,6 +228,57 @@ func Spec() *gosetta.ValidationSpec {
 	return f.Pass(f.Check(checkmodel.Check))
 }
 `,
+		"collect/spec.go": `//go:build gosetta
+
+package collect
+
+import (
+ "example.test/compiler/ast"
+ "example.test/compiler/build"
+ "example.test/compiler/collect/model"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.ValidationSpec {
+ f := gosetta.Passes().ValidationFactory(ast.Spec())
+ return f.CollectingPass(
+  f.Check(collectmodel.Leaf),
+  f.Check[ast.Leaf, bool, build.Diagnostic](collectmodel.Second),
+  f.Check(collectmodel.Branch),
+ )
+}
+`,
+		"collect/model/helpers.go": `package collectmodel
+
+import (
+ "example.test/compiler/ast"
+ "example.test/compiler/build"
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+
+func findings(code string, detail uint, tail build.Diagnostics) build.Diagnostics {
+ return lean.Cons(build.Diagnostic{Stage:"collect", Code:code, Message:"", Span:lean.Some(build.SourceSpan{Path:"fixture", Start:detail, End:detail+1}), Detail:detail}, tail)
+}
+
+//golean:export
+func Leaf(node ast.Leaf) lean.Result[bool, build.Diagnostics] {
+ if node.Value == 1 { return lean.Err[bool](findings("a", 1, findings("b", 2, build.Diagnostics{}))) }
+ if node.Value == 2 { return lean.Err[bool](findings("d", 4, build.Diagnostics{})) }
+ if node.Value == 3 { return lean.Err[bool](build.Diagnostics{}) }
+ return lean.Ok[bool, build.Diagnostics](true)
+}
+
+//golean:export
+func Second(node ast.Leaf) lean.Result[bool, build.Diagnostics] {
+ if node.Value == 1 { return lean.Err[bool](findings("c", 3, build.Diagnostics{})) }
+ return lean.Ok[bool, build.Diagnostics](true)
+}
+
+//golean:export
+func Branch(_ ast.Branch) lean.Result[bool, build.Diagnostics] {
+ return lean.Err[bool](findings("e", 5, build.Diagnostics{}))
+}
+`,
 		"defs/spec.go": `//go:build gosetta
 
 package defs
@@ -187,13 +300,29 @@ package main
 
 import (
 	"log"
+	"os"
+	"path/filepath"
 	"example.test/compiler/check"
+	"example.test/compiler/collect"
 	"example.test/compiler/defs"
+	"example.test/compiler/listcheck"
+	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 )
 
 func main() {
 	if err := check.Spec().Generate(); err != nil { log.Fatal(err) }
+	if err := collect.Spec().Generate(); err != nil { log.Fatal(err) }
 	if err := defs.Spec().Generate(); err != nil { log.Fatal(err) }
+	if err := listcheck.Spec().Generate(); err != nil { log.Fatal(err) }
+	// Render the GoLean-modeled walker through the generator fixture boundary.
+	files, err := specgen.Render(listcheck.Spec(), specgen.Context{
+		StageLocation: specgen.StageLocation{Package:"listcheck", ImportPath:"example.test/compiler/listcheck"},
+		Dependencies: map[string]specgen.StageLocation{"ast":{ImportPath:"example.test/compiler/listast"}},
+	})
+	if err != nil { log.Fatal(err) }
+	for _, file := range files {
+		if err := os.WriteFile(filepath.Join("listcheck", file.Filename), []byte(file.Source), 0644); err != nil { log.Fatal(err) }
+	}
 }
 `,
 		"check/check_test.go": `package check
@@ -217,7 +346,52 @@ func TestFirstFailure(t *testing.T) {
 	}
 }
 `,
+		"collect/collect_test.go": `package collect_test
+
+import (
+ "reflect"
+ "testing"
+ "example.test/compiler/ast"
+ "example.test/compiler/build"
+ "example.test/compiler/collect"
+ "example.test/compiler/collectpipeline"
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+
+func leaf(value int64) ast.Tree { return ast.NewTreeLeaf(ast.Leaf{Value:value}) }
+
+func TestCollecting(t *testing.T) {
+ input := ast.NewTreeBranch(ast.Branch{
+  Left:ast.NewLinkMore(ast.More{Tree:leaf(1)}),
+  Right:ast.NewLinkMore(ast.More{Tree:leaf(2)}),
+ })
+ assertFindings := func(failure lean.Option[build.Diagnostics]) {
+  t.Helper()
+  if !failure.IsSome() { t.Fatal("expected failure") }
+  got := lean.FoldList(failure.UnwrapOr(build.Diagnostics{}), []build.Diagnostic{}, func(d build.Diagnostic, all []build.Diagnostic) []build.Diagnostic { return append(all, d) })
+  var want []build.Diagnostic
+  for i, code := range []string{"a", "b", "c", "d", "e"} {
+   detail := uint(i+1)
+   want = append(want, build.Diagnostic{Stage:"collect", Code:code, Span:lean.Some(build.SourceSpan{Path:"fixture", Start:detail, End:detail+1}), Detail:detail})
+  }
+  if !reflect.DeepEqual(got, want) { t.Fatalf("got %+v, want %+v", got, want) }
+ }
+ assertFindings(collect.Run(input).Error())
+ assertFindings(collectpipeline.Run(build.Settings{}, input).Error())
+}
+
+func TestSuccessAndEmptyFailure(t *testing.T) {
+ input := leaf(0)
+ result := collect.Run(input)
+ if !result.IsOk() || !reflect.DeepEqual(result.Value().UnwrapOr(ast.Tree{}), input) { t.Fatal(result) }
+ failed := collect.Run(leaf(3)).Error()
+ if !failed.IsSome() || !reflect.DeepEqual(failed.UnwrapOr(build.Diagnostics{}), build.Diagnostics{}) { t.Fatal(failed) }
+}
+`,
 		"Proof.lean": `import pipeline.pass_gen
+import collectpipeline.pass_gen
+import listcheck.listcheck
+import listcheck.pass_gen
 
 open GoLean.«example.test/compiler/ast»
 open Gosetta.«example.test/compiler/pipeline»
@@ -227,6 +401,34 @@ def leafLink (value : Int64) : Link := .More (.mk (.Leaf (.mk value [])))
 theorem firstFailure :
     Run .mk (Tree.Branch (.mk (leafLink 1) (leafLink 2)))
       = .error [⟨[99, 104, 101, 99, 107], [99, 104, 101, 99, 107, 46, 102, 105, 114, 115, 116], [102, 105, 114, 115, 116], none, 7⟩] := by
+  rfl
+
+def expectedDiagnostic (code : UInt8) (detail : UInt64) : GoLean.«example.test/compiler/build».Diagnostic :=
+  ⟨[99, 111, 108, 108, 101, 99, 116], [code], [],
+    some ⟨[102, 105, 120, 116, 117, 114, 101], detail, detail + 1⟩, detail⟩
+
+theorem allFindings :
+    Gosetta.«example.test/compiler/collectpipeline».Run .mk (Tree.Branch (.mk (leafLink 1) (leafLink 2)))
+      = .error [expectedDiagnostic 97 1, expectedDiagnostic 98 2, expectedDiagnostic 99 3,
+          expectedDiagnostic 100 4, expectedDiagnostic 101 5] := by
+  rfl
+
+theorem emptyFailure :
+    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk 3 [])) = .error [] := by
+  rfl
+
+theorem validTree :
+    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk 0 [])) = .ok (.Leaf (.mk 0 [])) := by
+  rfl
+
+theorem listFindings :
+    GoLean.«example.test/compiler/listcheck».Run ⟨[⟨1⟩, ⟨2⟩]⟩ =
+      .error [⟨[], [], [], none, 1⟩, ⟨[], [], [], none, 2⟩] := by
+  rfl
+
+theorem listModelFindings :
+    Gosetta.«example.test/compiler/listcheck».Run ⟨[⟨1⟩, ⟨2⟩]⟩ =
+      .error [⟨[], [], [], none, 1⟩, ⟨[], [], [], none, 2⟩] := by
   rfl
 `,
 		"defs/defs_test.go": `package defs
@@ -260,12 +462,14 @@ func TestMutualDefinitions(t *testing.T) {
 	}
 	files["go.mod"] = strings.Replace(files["go.mod"], "module github.com/frederik-jatzkowski/gosetta", "module example.test/compiler", 1) +
 		fmt.Sprintf("\nrequire github.com/frederik-jatzkowski/gosetta v0.0.0\nreplace github.com/frederik-jatzkowski/gosetta => %q\n", filepath.ToSlash(repo))
+	// This fixture lives under the module path so its generator can use internal/specgen.
+	const fixtureModule = "github.com/frederik-jatzkowski/gosetta/validationfixture"
 	for name, content := range files {
 		path := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		if err := os.WriteFile(path, []byte(strings.ReplaceAll(content, "example.test/compiler", fixtureModule)), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -283,6 +487,7 @@ func TestMutualDefinitions(t *testing.T) {
 	run(workspace, "go", "run", "-tags=gosetta", "./generate")
 	run(workspace, "go", "run", "-tags=gosetta", "./generatepipeline")
 	run(workspace, "go", "test", "./check")
+	run(workspace, "go", "test", "./collect")
 	run(workspace, "go", "test", "./defs")
 	run(workspace, "go", "tool", "go-lean", "transpile", "./...")
 	run(workspace, "lake", "build")

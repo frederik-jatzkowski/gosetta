@@ -100,6 +100,7 @@ func specializeDiagnostics(files []SourceFile, compiler specgen.Compiler) []Sour
 		"gosetta "+importPath, compilerImport,
 		importPath, compilerImport,
 		"gosetta.Diagnostics", "lean.List[build."+compiler.Diagnostic.Name()+"]",
+		"gosetta.Diagnostic", "build."+compiler.Diagnostic.Name(),
 		"gosetta.SourceSpan", "build."+compiler.Span.Name(),
 		"gosetta.NewDiagnostic", "build."+compiler.ConstructorName,
 		"gosetta.Settings", "build."+compiler.Settings.Name(),

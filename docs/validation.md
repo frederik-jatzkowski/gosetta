@@ -33,13 +33,32 @@ func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, build.Diagnostic
 }
 ```
 
-## Traversal and error order
+## Choose how failures are reported
+
+Use `Pass` for fail-fast validation. The first failing check ends the pass
+and returns that check's diagnostics in their original order.
+
+Use `CollectingPass` to run every check and report all findings from the stage.
+Later checks on the same node still run after a failure.
+
+```go
+return f.CollectingPass(
+    f.Check(checkInitializer),
+    f.Check(checkBinding),
+)
+```
+
+## Traversal and diagnostic order
 
 The generator derives traversal from the upstream tree schema. It visits
-children left to right and checks the current node after its children.
-Pass multiple `Check` descriptors to `Pass` to register several checks for the same variant. They run in argument order.
-The first failure ends traversal.
-On success, the generated `Run` returns the input tree.
+children in schema field order and list elements from head to tail. Both modes
+check each node after its children and run checks for the same variant in
+registration order. Collecting validation concatenates each failing check's
+diagnostics in that order, preserving the order within each group and any
+source spans supplied by the check.
+
+On success, the generated `Run` returns the input tree. A failure in either
+mode stops the enclosing pipeline before it runs a later stage.
 
 MiniCalc runs inference before validation. An inference error later in a
 program can therefore surface before an initializer mismatch earlier in
@@ -62,4 +81,5 @@ go tool go-lean verify ./examples/minicalc/internal/validation
 | --- | --- |
 | `Passes().ValidationFactory(upstream)` | Create a validation factory for a tree. |
 | `Check(helper)` | Describe a named function that takes the variant and returns `lean.Result[Payload, E]`. |
-| `Pass(checks...)` | Build the pass from checks in execution order. |
+| `Pass(checks...)` | Build a fail-fast pass. |
+| `CollectingPass(checks...)` | Build a pass that combines diagnostics from every failing check. |
