@@ -11,6 +11,16 @@ type Register struct {
 	Type    typedir.Type
 }
 
+// Equals reports whether both registers identify the same typed definition.
+//
+//golean:export
+func (r Register) Equals(other Register) bool {
+	return r.Site == other.Site &&
+		r.Role == other.Role &&
+		r.Binding == other.Binding &&
+		r.Type == other.Type
+}
+
 type Operator uint8
 
 const (

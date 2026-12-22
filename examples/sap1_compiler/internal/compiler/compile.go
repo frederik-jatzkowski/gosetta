@@ -12,8 +12,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
 )
 
-func Compile(source []byte) lean.Result[machine.Program, build.Diagnostics] {
-	settings := build.Settings{}
+func Compile(settings build.Settings, source []byte) lean.Result[machine.Program, build.Diagnostics] {
 	checked := Run(settings, lean.ByteArrayFromBytes(source))
 	if !checked.IsOk() {
 		return lean.Err[machine.Program](checked.Error().UnwrapOr(build.Diagnostics{}))

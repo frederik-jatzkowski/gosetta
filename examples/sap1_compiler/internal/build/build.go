@@ -2,7 +2,25 @@ package build
 
 import "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 
-type Settings struct{}
+type Settings struct {
+	OptimizationLevel uint
+}
+
+//golean:export
+func (s Settings) ShouldFoldConstantBranches() bool {
+	return s.OptimizationLevel >= 1
+}
+
+//golean:export
+func (s Settings) MaxOptimizationIterations() uint {
+	if s.OptimizationLevel == 0 {
+		return 0
+	}
+	if s.OptimizationLevel == 1 {
+		return 1
+	}
+	return 6
+}
 
 type SourceSpan struct {
 	Path  string

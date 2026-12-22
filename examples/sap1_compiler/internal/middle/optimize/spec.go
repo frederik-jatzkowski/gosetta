@@ -1,0 +1,18 @@
+//go:build gosetta
+
+package optimize
+
+import (
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize/constantbranchfolding"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.FixedPointPipelineSpec[build.Settings, build.Diagnostic] {
+	return gosetta.Pipelines().FixedPointFactory(build.Types()).FixedPoint(
+		ssa.Spec(),
+		build.Settings.MaxOptimizationIterations,
+		constantbranchfolding.Spec(),
+	)
+}

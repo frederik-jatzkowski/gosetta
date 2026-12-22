@@ -38,3 +38,55 @@ func TestRun(t *testing.T) {
 		})
 	}
 }
+
+func TestOptimizationLevel(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "program.sap")
+	if err := os.WriteFile(path, []byte("func main() { print(7); }"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var baseline string
+	for _, level := range []string{"", "-O=0", "-O=1", "-O=2", "-O=3"} {
+		args := []string{path}
+		if level != "" {
+			args = []string{level, path}
+		}
+		var stdout, stderr bytes.Buffer
+		status := run(args, &stdout, &stderr)
+		switch level {
+		case "-O=3":
+			if status != 2 || !strings.Contains(stderr.String(), "invalid optimization level") {
+				t.Fatalf("invalid level returned %d, stderr = %q", status, &stderr)
+			}
+		default:
+			if status != 0 || stderr.Len() != 0 {
+				t.Fatalf("%q returned %d, stderr = %q", level, status, &stderr)
+			}
+			switch level {
+			case "":
+				baseline = stdout.String()
+			case "-O=0", "-O=1", "-O=2":
+				if stdout.String() != baseline {
+					t.Fatalf("%q changed the listing of a program without a branch", level)
+				}
+			}
+		}
+	}
+}
+
+func TestOptimizedReference(t *testing.T) {
+	path := filepath.Join("..", "..", "testdata", "reference.sap")
+	var listings []string
+	for _, level := range []string{"-O=0", "-O=1", "-O=2"} {
+		var stdout, stderr bytes.Buffer
+		if status := run([]string{level, path}, &stdout, &stderr); status != 0 {
+			t.Fatalf("%s returned %d, stderr = %q", level, status, &stderr)
+		}
+		listings = append(listings, stdout.String())
+	}
+	if listings[0] == listings[1] {
+		t.Fatal("expected branch folding to change the listing")
+	}
+	if listings[1] != listings[2] {
+		t.Fatal("expected one round and fixed-point iteration to produce the same listing")
+	}
+}

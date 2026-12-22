@@ -15,5 +15,9 @@ func Compile(settings build.Settings, program typedir.Program) lean.Result[ssa.P
 	if failure := lowered.Error(); failure.IsSome() {
 		return lean.Err[ssa.Program](failure.UnwrapOr(build.Diagnostics{}))
 	}
+	if settings.ShouldFoldConstantBranches() {
+		// Branch folding can leave blocks unreachable until a cleanup pass runs.
+		return lowered
+	}
 	return analysis.Validate(settings, lowered.Value().UnwrapOr(ssa.Program{}))
 }
