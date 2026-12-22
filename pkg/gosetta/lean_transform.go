@@ -18,7 +18,7 @@ func (m leanPassModel) transform(r *attrRender, rules map[string]string, strateg
 	if len(rules) != 0 {
 		fmt.Fprintln(&out, "import", m.moduleName(m.importPath(), m.ctx.Package+"model"))
 	}
-	var params string
+	paramTypes := make([]string, len(arguments.types))
 	imported := map[string]bool{}
 	for i, typ := range arguments.types {
 		module := m.dependencyModule(typ.PkgPath())
@@ -29,12 +29,13 @@ func (m leanPassModel) transform(r *attrRender, rules map[string]string, strateg
 			fmt.Fprintln(&out, "import", module)
 			imported[module] = true
 		}
-		params += fmt.Sprintf(" (%s : %s)", arguments.names[i], leanGoName(typ.PkgPath(), typ.Name()))
+		paramTypes[i] = leanGoName(typ.PkgPath(), typ.Name())
 	}
 	args := leanArgs(arguments.names)
+	params := leanTransformParams(arguments.names, paramTypes, "", true)
 	fmt.Fprintf(&out, "\nnamespace %s\n\n", m.namespace())
-	renderLeanTransform(&out, r, rules, "topDown", true, params, args)
-	renderLeanTransform(&out, r, rules, "bottomUp", false, params, args)
+	renderLeanTransform(&out, r, rules, "topDown", true, arguments.names, paramTypes, params, args)
+	renderLeanTransform(&out, r, rules, "bottomUp", false, arguments.names, paramTypes, params, args)
 	selected := "topDown"
 	if strategy == transformBottomUp {
 		selected = "bottomUp"
@@ -48,13 +49,33 @@ func (m leanPassModel) transform(r *attrRender, rules map[string]string, strateg
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
 }
 
-func renderLeanTransform(out *strings.Builder, r *attrRender, rules map[string]string, prefix string, topDown bool, params, args string) {
+func leanTransformParams(names, types []string, rule string, forwards bool) string {
+	var params strings.Builder
+	for i, name := range names {
+		// Indexed helpers take one index argument, appended to the helper name.
+		if !forwards && !strings.HasSuffix(rule, " "+name) {
+			name = "_"
+		}
+		fmt.Fprintf(&params, " (%s : %s)", name, types[i])
+	}
+	return params.String()
+}
+
+func renderLeanTransform(out *strings.Builder, r *attrRender, rules map[string]string, prefix string, topDown bool, names, types []string, params, args string) {
 	fmt.Fprintln(out, "mutual")
 	for _, sort := range r.sorts {
 		typ := leanGoName(r.ast, sort.name)
-		fmt.Fprintf(out, "def %s%s%s : %s → %s × Bool\n", prefix, sort.name, params, typ, typ)
+		rule := rules[sort.name]
+		forwards := false
 		for _, variant := range sort.variants {
-			renderLeanTransformCase(out, sort, variant, rules[sort.name], typ, prefix, topDown, args)
+			for _, field := range variant.fields {
+				forwards = forwards || field.sort != ""
+			}
+		}
+		sortParams := leanTransformParams(names, types, rule, forwards)
+		fmt.Fprintf(out, "def %s%s%s : %s → %s × Bool\n", prefix, sort.name, sortParams, typ, typ)
+		for _, variant := range sort.variants {
+			renderLeanTransformCase(out, sort, variant, rule, typ, prefix, topDown, args)
 		}
 		fmt.Fprintln(out)
 	}
