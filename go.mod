@@ -2,7 +2,10 @@ module github.com/frederik-jatzkowski/gosetta
 
 go 1.27.1
 
-require github.com/frederik-jatzkowski/go-lean v0.0.0-20261221202803-444179bff6e3
+require (
+	github.com/frederik-jatzkowski/go-lean v0.0.0-20261221202803-444179bff6e3
+	github.com/spf13/cobra v1.10.2
+)
 
 require (
 	github.com/frederik-jatzkowski/go-harness v0.0.0-20261209161843-e93fe613b90a // indirect
@@ -14,7 +17,6 @@ require (
 	github.com/sourcegraph/conc v0.3.1-0.20240121214520-5f936abd7ae8 // indirect
 	github.com/spf13/afero v1.15.0 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
-	github.com/spf13/cobra v1.10.2 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/spf13/viper v1.21.0 // indirect
 	github.com/subosito/gotenv v1.6.0 // indirect

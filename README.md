@@ -24,6 +24,17 @@ shows how to resolve `U8` and `Bool` types and lower to a typed stack IR.
 See the [roadmap](docs/roadmap.md) and [current limitations](docs/limitations.md)
 before choosing Gosetta for a larger language.
 
+## Agent skill
+
+Install the Gosetta skill and spec API reference from your project root.
+
+```console
+go install github.com/frederik-jatzkowski/gosetta/cmd/gosetta@latest
+gosetta skills install
+```
+
+See the [CLI quickstart](docs/quickstart.md#install-the-gosetta-agent-skill).
+
 ## Spec factories
 
 | Entry point | Factory methods |

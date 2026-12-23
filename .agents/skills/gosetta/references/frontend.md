@@ -1,0 +1,34 @@
+# Frontend and semantic analysis
+
+## Separate tokens, trees, and parsing
+
+Give the lexer typed payloads for source values such as names and numerals. Represent keywords and punctuation as symbols. If a legal sequence of digits exceeds the language's numeric range, preserve enough information for a diagnostic at the appropriate stage. For example, a separate token and syntax variant for oversized literals lets semantic checking report the range error at the literal.
+
+Generate tokens first so grammar rules can refer to their Go types. Define your grammar in the syntax package, generate the AST, then use `Parser(syntax.Spec())` in the parser package. Use `Term` for punctuation, `Payload` to capture a token field, and `Child` for a subtree that survives parsing. Choose a finite first variant for each sort to keep its zero value finite. Use grammar layers to make precedence explicit in the productions, or group operators by increasing precedence in `Precedence` when you want a compact expression grammar.
+
+Test tree shape for mixed precedence and associativity as well as acceptance. Exercise lexical and parser failures through the compiler entry point to check that the source span survives.
+
+## Turn name spelling into binding identity
+
+Use a definition pass to collect scoped declarations. A block can use `ShadowingScope[Block]()` to inherit outer names. For a local declaration, `VisibleAfter[LetStmt]()` makes the binding visible after its initializer. Hoisted declarations can use `VisibleIn[Block]()` to activate at entry to the enclosing block.
+
+Use an attribute tree to add the same binding-key field to declaration and use variants. Its pass reads the definition table. A typical rule block for a language with assignment is:
+
+```go
+f := gosetta.Attributes().PassFactory(resolvedtree.Spec(), syntax.Spec())
+return f.Pass(f.Indices(), f.Rules(
+    f.For[syntax.LetStmt]().FromDeclaration(symbols.Spec()),
+    f.For[syntax.AssignStmt]().FromReference(symbols.Spec(), syntax.AssignStmt.UseName),
+    f.For[syntax.VarExpr]().FromReference(symbols.Spec(), syntax.VarExpr.UseName),
+))
+```
+
+In the example above, `resolvedtree.Spec()` targets those three variants and adds their binding key. Downstream passes can now use that key for type lookup, assigning storage, or finding dependencies. Test that same-spelled names in nested scopes resolve to distinct keys and that initializers obey the visibility rule.
+
+## Attach facts and diagnose at the right boundary
+
+Use an attribute pass when later stages need a fact on a node. `Compute` receives the rebuilt output variant with its children already annotated, which fits bottom-up tasks such as expression type inference or subtree width. When another pass needs to look up a fact by binding identity, publish it with `IndexBy` and declare the dependency with `IndexFrom`. Use the selector on the input variant for the key.
+
+Use validation for checks that preserve the input tree. For example, infer initializer types first, then compare them with declared types in a validation pass. Use a collecting pass if users should see independent failures in one run. Validation visits children first, and a failure in an earlier pipeline stage can prevent any later validation checks. Test diagnostic order when it's part of the compiler's interface.
+
+Keep unresolved names and invalid types out of the IR that assumes they were checked. If type checking and construction fit in one mapping, use fallible lowering callbacks to report diagnostics while constructing the typed IR.

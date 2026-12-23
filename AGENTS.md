@@ -1,5 +1,9 @@
 # Gosetta contributor instructions
 
+## Gosetta skill maintenance
+
+- Keep the [Gosetta skill](.agents/skills/gosetta/SKILL.md) and its [spec API reference](.agents/skills/gosetta/references/spec-api.md) up to date with every project change. Review both when making a change and update any affected guidance, examples, or API details in the same change.
+
 ## Pre-v1 compatibility
 
 - Prefer the simplest coherent design for v1. Propose breaking changes when they improve the API, spec eDSL, or generated code. Add compatibility flags, shims, or parallel call patterns only when a human engineer explicitly requests them.

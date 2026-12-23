@@ -16,6 +16,20 @@ go test -tags=gosetta ./...
 
 See [spec-owned generation](generation.md) for running one generator and composing recursive pipelines.
 
+## Install the Gosetta agent skill
+
+Run these commands from the root of your compiler project.
+
+~~~console
+go install github.com/frederik-jatzkowski/gosetta/cmd/gosetta@latest
+gosetta skills install
+~~~
+
+The CLI must be on your PATH. The command installs the skill and its full
+spec API reference under `.agents/skills/gosetta/` in the current directory.
+Re-running it fills in missing files and preserves existing ones. From the
+Gosetta module root, build the local version with `go install ./cmd/gosetta`.
+
 ## Work on the docs
 
 ~~~console

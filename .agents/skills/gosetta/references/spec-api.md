@@ -1,0 +1,67 @@
+# Gosetta spec API
+
+Import `github.com/frederik-jatzkowski/gosetta/pkg/gosetta` in files built with the `gosetta` tag. The six namespaces are `Syntax()`, `Passes()`, `Attributes()`, `IR()`, `Graphs()`, and `Pipelines()`. Calls below use `f` for the selected factory and omit the package qualifier. Builder values with private types are passed directly into other builders.
+
+## Compiler types and generation
+
+`NewCompilerTypes[S, D, L any](diagnostic func(string, string, string, lean.Option[L]) D) CompilerTypes[S, D, L]` binds the named settings type, diagnostic record, and span record. For example, `gosetta.NewCompilerTypes[Settings](NewDiagnostic)` infers the diagnostic and span types. The constructor receives stage, code, message, and span in that order. The diagnostic has `Stage, Code, Message string` and `Span lean.Option[L]`. The span has `Path string` and `Start, End uint` as half-open byte offsets. The constructor, diagnostic, and span share a package. Below, `types` is this binding, `D` is the diagnostic type, and `Diagnostics` means `lean.List[D]`.
+
+Every spec returned below supports `Generate() error`. Define it in the package that owns the output. Generate dependencies first. Use named helpers callable from generated Go and Lean. Use generated `Type.UseField` method expressions for field selectors.
+
+## Tokens and syntax
+
+| Factory | Calls |
+| --- | --- |
+| `Syntax().TokenFactory(types)` | `Pattern(name, regex, payload...)`, `Symbol(name, literal)`, `Skip(name, regex)`, `String(field)`, `Int64(field)`, `Spec(rules...) → *TokenSpec` |
+| `Syntax().SyntaxFactory(types)` | `NonTerminal(name) → NonTerminalSymbol`, `Production(sort, variant, symbols...)`, `Productions(rules...)`, `Spec(start, productions, precedence...) → *SyntaxSpec` |
+| Same syntax factory | `Term[T, K]()`, `NonTerm(sort)`, `Child(sort, field)`, `Payload[T, K](field)`, `Left(term, sameLevel...)`, `Right(term, sameLevel...)`, `Precedence(levels...)`, `Parser(syntax *SyntaxSpec) → *ParserSpec` |
+
+Use the payload builders in `Pattern`. `T` is a generated token payload with `Kind() K`, where `K ~int` is inferred in calls such as `f.Term[tokens.PlusToken]()`. `Payload` binds the token's one exported payload field to the AST field. `Child` binds a nonterminal, while `NonTerm` matches it without a field. Empty productions match empty input. Order precedence groups from low to high. The first variant of each sort must have a finite zero value. Generate the syntax spec for AST types and the parser spec for the separate parser.
+
+## Definitions, attributes, and validation
+
+| Factory | Calls |
+| --- | --- |
+| `Passes().DefinitionFactory(upstream)` | `Declare[T](name func(T) string, visibility)`, `VisibleAfter[T]()`, `VisibleIn[T]()`, `IndependentScope[T]()`, `ShadowingScope[T]()`, `Declarations(rules...)`, `Scopes(rules...)`, `Pass(declarations, scopes...) → *DefSpec` |
+| `Attributes().TreeFactory[A]()` | `On[S]()`, `From(input, field, targets...) → *AttrTreeSpec[A]` |
+| `Attributes().PassFactory[A](output *AttrTreeSpec[A], upstream)` | `IndexFrom(producer)`, `Indices(handles...)`, `Rules(rules...)`, `Pass(indices, rules) → *AttrSpec`, `For[S]()` |
+| Attribute `For[S]()` | `Use(value A)`, `Compute(fn, handles...)`, `FromDeclaration(table *DefSpec)`, `FromReference(table *DefSpec, selector func(S) string)`. Chain `.IndexBy[K](selector func(S) K)` on a rule to publish an index. |
+| `Passes().ValidationFactory(upstream)` | `Check[S, V, D](helper func(S) lean.Result[V, lean.List[D]])`, `Pass(checks...) → *ValidationSpec`, `CollectingPass(checks...) → *ValidationSpec` |
+
+`VisibleIn` activates a declaration on entry to the nearest matching anchor and `VisibleAfter` on exit. Independent scopes isolate lookups. Shadowing scopes allow outer lookups. The attribute tree declares the added field and targeted input variants. The pass supplies one rule per target. `Compute` takes the rebuilt output variant followed by the concrete indices in handle order and returns `lean.Result[A, Diagnostics]`. Declare those handles with `IndexFrom` in `Indices`. `IndexBy` selects a key from the input variant. Validation runs child-first and preserves the successful input. `Pass` reports the first failure and `CollectingPass` accumulates diagnostics. The check's success payload is ignored.
+
+## IR and lowering
+
+| Factory | Calls |
+| --- | --- |
+| `IR().Factory(types)` | `Sort(name) → IRSortRef`, `Field[T](name)`, `SortField(name, sort)`, `ListField(name, sort)`, `Record(sort, fields...)`, `Enum(sort, variants...)`, `Variant(name, fields...)`, `Spec(root, definitions...) → *IRSpec` |
+| `IR().LoweringFactory[C](upstream, target *IRSpec)` | `Pass[P](initialize func(P) C, rules...) → *LowerSpec`, `For[S]()` |
+| Lowering `For[S]()` | `Child[R, T](selector func(S) T)`, `Splice[I, L](selector func(S) L)`, `WithContext[R, D](child, helper func(C, S) lean.Result[C, lean.List[D]])`, `Field[V](selector func(S) V)` |
+| Same variant factory | `Emit[I, D](helper func(C, S) lean.Result[I, lean.List[D]])`, `Sequence[I](steps...)`, `Compute[R, D](helper func(C, S) lean.Result[R, lean.List[D]])` |
+| Same variant factory | `Build(constructor, args...)`, `Call(helper, args...)`, `TableValue(table *DefSpec)`, `IndexValue(producer)` |
+
+IR sorts can be referenced before definition. `ListField` uses `lean.List`. The first variant of each enum supplies its finite default. Lowering initializes context once from the input root `P`. Supply a rule for each source variant reached by the lowering. `Child[R]` lowers a selected child or maps a list of children, with `R` the expression's result type. `Splice[I]` flattens child results that are lists of `I`. `WithContext` changes the context for the wrapped child only. `Emit` wraps one produced item in a list. `Sequence` concatenates list expressions left to right and needs an explicit item type when empty. `Compute` produces the rule result in one callback. `Build` takes a constructor receiving explicit values in order and returning a target value. `Call` takes a helper returning `lean.Result[R, Diagnostics]` and receiving context followed by explicit values, including table or index dependencies.
+
+## Graphs and transforms
+
+| Factory | Calls |
+| --- | --- |
+| `Graphs().IRFactory(types)` | `Field[T](name)`, `Vertex(name, key, fields...)`, `Edge(name, fromVertex, toVertex)`, `RootSet(name, vertex)`, `Vertices(records...)`, `Edges(edges...)`, `Roots(roots...)`, `Spec(vertices, edges, roots) → *GraphIRSpec` |
+| `Graphs().ProjectionFactory(upstream, graph *GraphIRSpec)` | `VerticesFrom[N, V](family, collect func(N) lean.List[V])`, `EdgesFrom[N, E](family, collect func(N) lean.List[E])`, `RootsFrom[N, K](family, collect func(N) lean.List[K])`, `Pass(rules...) → *GraphProjectionSpec` |
+| `Graphs().AnalysisFactory(graph *GraphIRSpec)` | `Pass[G, E](compute func(G) lean.List[E]) → *GraphAnalysisSpec` |
+| `Passes().TransformFactory(upstream)` | `TopDown()`, `BottomUp()`, `Driver(traversal)`, `Rewrite[S](helper func(S) lean.Option[S])`, `FromIndex[S, I](producer, rewrite func(I, S) lean.Option[S])`, `Rules(rules...)`, `Pass(driver, rules) → *TransformSpec` |
+
+Projection collectors emit records for named vertex and edge families and keys for root sets. Edge records use `From` and `To` fields of the endpoint key types. Analysis receives the generated graph type `G` and returns entries with `Key` and `Fact` fields. The generated index rejects duplicate keys and exposes `Lookup` returning an option. Index producers include graph analysis and attribute passes that publish an index. Top-down replacement skips the replaced subtree for that sweep. Bottom-up replacement sees rebuilt children. A rewrite returning `Some` reports a change even if the replacement is equal.
+
+## Pipelines
+
+Each factory below takes `CompilerTypes[S, D, L]` and infers all three type arguments from `types`.
+
+| Factory | Builder | Behavior |
+| --- | --- | --- |
+| `Pipelines().PipelineFactory(types)` | `Pipeline(steps...) → *PipelineSpec[S, D]` | Thread the primary value through executable stages and nested pipelines. |
+| `Pipelines().AnalysisFactory(types)` | `Analysis(steps...) → *AnalysisPipelineSpec[S, D]` | Publish results to later steps while preserving the enclosing pipeline's primary value. |
+| `Pipelines().OptionalFactory(types)` | `Optional(input, enabled func(S) bool, steps...) → *OptionalPipelineSpec[S, D]` | Return the declared input tree type and forward the input when skipped. A body ending in an attributed descendant drops the extra attributes at the boundary. |
+| `Pipelines().FixedPointFactory(types)` | `FixedPoint(input, maxIterations func(S) uint, steps...) → *FixedPointPipelineSpec[S, D]` | Return the declared input tree type, repeat up to the settings limit, and stop early when no rewrite reports a change. |
+
+Use a named exported settings function or value-receiver method expression for the predicate and iteration limit. A pipeline entry point takes settings first and returns a `lean.Result` with shared diagnostics. A failed stage stops subsequent execution. Compose executable specs such as parsers, passes, and nested pipelines. Generate token, syntax, attribute tree, IR, and graph schema dependencies separately.
