@@ -144,6 +144,7 @@ roots = [
   'examples.minicalc.internal.tooling.testdata.irchain.spliced.model.splicedmodel',
   'examples.minicalc.internal.tooling.testdata.optional.predicate.predicate',
   'examples.minicalc.internal.tooling.testdata.optional.rewrite.model.rewritemodel',
+  'examples.minicalc.internal.types.types',
   'examples.minicalc.internal.validation.contract.contract',
   'examples.minicalc.internal.validation.contract.contract_proofs',
   'examples.minicalc.internal.validation.contract.contract_verify',
@@ -190,6 +191,7 @@ roots = [
   'examples.stack_machine_compiler.internal.optimize.internal.constfold.model.constfoldmodel',
   'examples.stack_machine_compiler.internal.syntax.syntax',
   'examples.stack_machine_compiler.internal.typed.model.typedmodel',
+  'examples.stack_machine_compiler.internal.types.types',
   'examples.stack_machine_compiler.internal.vm.vm',
   # END go-lean managed roots
 ]

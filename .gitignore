@@ -36,6 +36,7 @@ __pycache__/
 /examples/minicalc/internal/tooling/testdata/irchain/spliced/model/splicedmodel.lean
 /examples/minicalc/internal/tooling/testdata/optional/predicate/predicate.lean
 /examples/minicalc/internal/tooling/testdata/optional/rewrite/model/rewritemodel.lean
+/examples/minicalc/internal/types/types.lean
 /examples/minicalc/internal/validation/contract/contract.lean
 /examples/minicalc/internal/validation/contract/contract_verify.lean
 /examples/minicalc/internal/validation/model/validationmodel.lean
@@ -61,6 +62,7 @@ __pycache__/
 /examples/stack_machine_compiler/internal/lowered/model/loweredmodel.lean
 /examples/stack_machine_compiler/internal/syntax/syntax.lean
 /examples/stack_machine_compiler/internal/typed/model/typedmodel.lean
+/examples/stack_machine_compiler/internal/types/types.lean
 /examples/stack_machine_compiler/internal/vm/vm.lean
 
 # This handwritten overlay target is used by the lowering fixture.

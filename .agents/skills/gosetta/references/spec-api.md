@@ -6,7 +6,7 @@ Import `github.com/frederik-jatzkowski/gosetta/pkg/gosetta` in files built with 
 
 `NewCompilerTypes[S, D, L any](diagnostic func(string, string, string, lean.Option[L]) D) CompilerTypes[S, D, L]` binds the named settings type, diagnostic record, and span record. For example, `gosetta.NewCompilerTypes[Settings](NewDiagnostic)` infers the diagnostic and span types. The constructor receives stage, code, message, and span in that order. The diagnostic has `Stage, Code, Message string` and `Span lean.Option[L]`. The span has `Path string` and `Start, End uint` as half-open byte offsets. The constructor, diagnostic, and span share a package. Below, `types` is this binding, `D` is the diagnostic type, and `Diagnostics` means `lean.List[D]`.
 
-Every spec returned below supports `Generate() error`. Define it in the package that owns the output. Generate dependencies first. Use named helpers callable from generated Go and Lean. Use generated `Type.UseField` method expressions for field selectors.
+Every spec returned below supports `Generate() error`. Define it in the package that owns the output. Generate dependencies first. `Generate()` writes Gosetta-owned artifacts, including enum declarations, and preserves go-lean-generated files. Run `go tool go-lean generate ./path/to/schema` after enum-bearing syntax or IR generation, or against the `model` package after enum-bearing attribute tree generation, before compiling consumers. Use named helpers callable from generated Go and Lean. Use generated `Type.UseField` method expressions for field selectors.
 
 ## Tokens and syntax
 
@@ -55,7 +55,7 @@ IR sorts can be referenced before definition. `ListField` uses `lean.List`. The 
 | `Graphs().AnalysisFactory(graph *GraphIRSpec)` | `Pass[G, E](compute func(G) lean.List[E]) → *GraphAnalysisSpec` |
 | `Passes().TransformFactory(upstream)` | `TopDown()`, `BottomUp()`, `Driver(traversal)`, `Rewrite[S](helper func(S) lean.Option[S])`, `FromIndex[S, I](producer, rewrite func(I, S) lean.Option[S])`, `Rules(rules...)`, `Pass(driver, rules) → *TransformSpec` |
 
-Projection collectors emit records for named vertex and edge families and keys for root sets. Edge records use `From` and `To` fields of the endpoint key types. Analysis receives the generated graph type `G` and returns entries with `Key` and `Fact` fields. The generated index rejects duplicate keys and exposes `Lookup` returning an option. Index producers include graph analysis and attribute passes that publish an index. Top-down replacement skips the replaced subtree for that sweep. Bottom-up replacement sees rebuilt children. A rewrite returning `Some` reports a change even if the replacement is equal.
+Projection collectors emit records for named vertex and edge families and keys for root sets. Edge records use `From` and `To` fields of the endpoint key types. Analysis receives the generated graph type `G` and returns entries with `Key` and `Fact` fields. The generated index rejects duplicate keys and exposes `Lookup` returning an option. Index producers include graph analysis and attribute passes that publish an index. A graph analysis exposes `Index` as an alias of its `model.Index`; callbacks can use either spelling of that type. Top-down replacement skips the replaced subtree for that sweep. Bottom-up replacement sees rebuilt children. A rewrite returning `Some` reports a change even if the replacement is equal.
 
 ## Pipelines
 

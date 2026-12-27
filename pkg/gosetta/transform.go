@@ -88,6 +88,7 @@ func (p *TransformSpec) generate(ctx stageContext, model *leanPassModel) ([]Sour
 	if err != nil {
 		return nil, err
 	}
+	r.model = model
 	goRules, leanRules := map[string]string{}, map[string]string{}
 	arguments := transformArguments{}
 	for _, rule := range p.rules.entries {
@@ -141,16 +142,18 @@ type transformArguments struct {
 }
 
 func (a *transformArguments) bind(r *attrRender, rule transformRule) (string, error) {
-	location, ok := dependencyLocation(r.ctx, rule.index.stage)
-	if !ok || rule.index.spec == nil {
+	if rule.index.spec == nil {
 		return "", fmt.Errorf("invalid transform index dependency %q", rule.index.stage)
 	}
 	info, _, name, err := rule.index.spec.indexInfo()
 	if err != nil {
 		return "", err
 	}
-	path := rule.input.PkgPath()
-	if info.key == nil || rule.input.Name() != name || (path != location.ImportPath && path != location.ImportPath+"/model") {
+	path, err := r.indexOwner(rule.index.stage, rule.index.spec)
+	if err != nil {
+		return "", err
+	}
+	if info.key == nil || rule.input.Name() != name || rule.input.PkgPath() != path {
 		return "", fmt.Errorf("transform index %q has incompatible type %s", rule.index.stage, rule.input)
 	}
 	for i, stage := range a.stages {

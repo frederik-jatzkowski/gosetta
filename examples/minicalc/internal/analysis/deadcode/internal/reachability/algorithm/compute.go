@@ -3,7 +3,7 @@ package algorithm
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph"
+	defgraph "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/defgraph/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/model"
 )
 

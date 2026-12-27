@@ -12,6 +12,7 @@ type leanPassModel struct {
 	module        string
 	ctx           stageContext
 	modeledStages map[string]bool
+	layout        *lakeLayout
 }
 
 func (m leanPassModel) owner(stage string) string {
@@ -37,8 +38,11 @@ func (m leanPassModel) namespace() string {
 }
 
 func (m leanPassModel) moduleName(path, stem string) string {
-	parts := strings.Split(strings.TrimPrefix(path, m.module+"/"), "/")
-	parts = append(parts, stem)
+	dir := strings.TrimPrefix(path, m.module+"/")
+	if path == m.module {
+		dir = "."
+	}
+	parts := m.layout.moduleParts(dir, stem)
 	for i := range parts {
 		parts[i] = leanIdent(parts[i])
 	}

@@ -511,32 +511,36 @@ func (a *lowerAnalysis) arg(n *lowerNode, arg lowerArg, expected lowerShape) (lo
 	return actual, nil
 }
 func (a *lowerAnalysis) lowerInput(arg lowerArg) (string, string, error) {
-	var stage, typ string
 	if arg.kind == "table" {
-		stage = arg.value.(tableInput).stage
-		typ = "DefTable"
-	} else {
-		handle := arg.value.(indexInput)
-		if handle.spec == nil {
-			return "", "", fmt.Errorf("invalid index dependency")
+		stage := arg.value.(tableInput).stage
+		dep, ok := dependencyLocation(a.ctx, stage)
+		if !ok {
+			return "", "", fmt.Errorf("missing direct dependency %q", stage)
 		}
-		info, _, indexType, err := handle.spec.indexInfo()
-		if err != nil {
-			return "", "", err
+		path := dep.ImportPath
+		if a.model != nil {
+			path = a.model.owner(stage)
 		}
-		if info.key == nil {
-			return "", "", fmt.Errorf("dependency has no fact index")
-		}
-		stage = handle.stage
-		typ = indexType
+		return a.bindDependency(path, "DefTable"), a.qualifier(path) + "DefTable", nil
 	}
-	input, err := a.dependency(stage, typ)
+	handle := arg.value.(indexInput)
+	if handle.spec == nil {
+		return "", "", fmt.Errorf("invalid index dependency")
+	}
+	info, _, typ, err := handle.spec.indexInfo()
 	if err != nil {
 		return "", "", err
 	}
-	dep, _ := dependencyLocation(a.ctx, stage)
-	return input, a.qualifier(dep.ImportPath) + typ, nil
+	if info.key == nil {
+		return "", "", fmt.Errorf("dependency has no fact index")
+	}
+	path, err := a.indexOwner(handle.stage, handle.spec)
+	if err != nil {
+		return "", "", err
+	}
+	return a.bindDependency(path, typ), a.qualifier(path) + typ, nil
 }
+
 func (a *lowerAnalysis) check(n *lowerNode) error {
 	result, err := a.arg(n, n.rule.expr, a.shapes[n.sort])
 	if err != nil {

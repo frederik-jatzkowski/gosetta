@@ -53,17 +53,3 @@ func outputPath(root, dir string) (string, error) {
 	}
 	return path, nil
 }
-
-func generateLeanEnums(root, dir string) error {
-	relative, err := filepath.Rel(root, dir)
-	if err != nil {
-		return err
-	}
-	command := exec.Command("go", "run", "github.com/frederik-jatzkowski/go-lean/cmd/go-lean", "generate", "./"+filepath.ToSlash(relative))
-	command.Dir = root
-	output, err := command.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("generate go-lean enums: %w: %s", err, strings.TrimSpace(string(output)))
-	}
-	return nil
-}

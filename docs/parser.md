@@ -1,8 +1,8 @@
 # Define a parser
 
 A syntax tool uses one grammar for two generation stages. The AST stage
-writes flat payload structs in the modeled package and asks go-lean to
-generate its enum backing code. The parser stage writes ordinary Go into
+writes flat payload structs and enum declarations in the modeled package.
+Run go-lean explicitly to generate the enum backing code. The parser stage writes ordinary Go into
 a separate package. Its generated tables and stack machinery do not enter
 the Lean model.
 
@@ -37,7 +37,7 @@ never accepts it.
 
 ## Compose and call the parser
 
-Generate the AST with `syntax.Spec().Generate()`. In the parser package,
+Generate the AST with `syntax.Spec().Generate()` and run `go tool go-lean generate ./internal/syntax` (using your syntax package path). In the parser package,
 define `Spec()` with `f.Parser(syntax.Spec())` and generate it after the AST and
 lexer. Compose the parser in a frontend pipeline as `f.Pipeline(parser.Spec())`.
 

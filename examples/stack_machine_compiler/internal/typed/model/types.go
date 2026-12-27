@@ -30,7 +30,7 @@ func InferAndExpr(node AndExpr) lean.Result[types.Type, build.Diagnostics] {
 
 //golean:export
 func InferNotExpr(node NotExpr) lean.Result[types.Type, build.Diagnostics] {
-	if TypeOf(node.Operand) != types.Bool {
+	if !types.IsBool(TypeOf(node.Operand)) {
 		return typeError("not operand must be Bool")
 	}
 	return lean.Ok[types.Type, build.Diagnostics](types.Bool)

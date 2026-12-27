@@ -156,13 +156,17 @@ func (r *attrRender) dependency(stage, typ string) (string, error) {
 	if r.model != nil {
 		path = r.model.owner(stage)
 	}
+	return r.bindDependency(path, typ), nil
+}
+
+func (r *attrRender) bindDependency(path, typ string) string {
 	name := r.qualifier(path) + typ
 	if alias, ok := r.inputs[name]; ok {
-		return alias, nil
+		return alias
 	}
 	alias := fmt.Sprintf("Input%d", len(r.inputs))
 	r.inputs[name] = alias
-	return alias, nil
+	return alias
 }
 
 func (r *attrRender) helper(fn any) (string, reflect.Type, error) {

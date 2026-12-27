@@ -103,7 +103,7 @@ func attrTreeInput(spec treeSpec) (*attrTree, bool) {
 	return nil, false
 }
 
-// Generate writes the node declarations and enum code before compiling pass helpers.
+// Generate writes the node declarations before compiling pass helpers.
 func (p *AttrTreeSpec[A]) Generate() error {
 	rules, err := p.targetRules()
 	if err != nil {
@@ -144,7 +144,7 @@ func (p *AttrTreeSpec[A]) Generate() error {
 	file.Filename = "model/types_gen.go"
 	return gowriter.UpdateTree(location.OutputDir, location.Package, func() ([]SourceFile, error) {
 		return []SourceFile{file}, nil
-	}, func(dir string) error { return generateLeanEnums(location.root, filepath.Clean(dir)) })
+	})
 }
 
 func sameAttrUpstream(input, upstream treeSpec) bool {
@@ -189,20 +189,35 @@ func (p *AttrSpec) validateIndices() error {
 	return nil
 }
 
+// indexOwner resolves the defining package of the generated index. Graph
+// analysis exposes an alias in its public stage package.
+func (r *attrRender) indexOwner(stage string, producer indexProducer) (string, error) {
+	dep, ok := dependencyLocation(r.ctx, stage)
+	if !ok {
+		return "", fmt.Errorf("missing direct dependency %q", stage)
+	}
+	switch producer.(type) {
+	case *GraphAnalysisSpec, *AttrSpec:
+		if dep.ImportPath == stage+"/model" {
+			return dep.ImportPath, nil
+		}
+		return dep.ImportPath + "/model", nil
+	}
+	if r.model != nil {
+		return r.model.owner(stage), nil
+	}
+	return dep.ImportPath, nil
+}
+
 func (r *attrRender) attributeIndexInput(ref indexRef) (input, pkg, typ string, err error) {
 	stage := ref.producer.producerKey()
 	_, _, typ, err = ref.producer.indexInfo()
 	if err != nil {
 		return "", "", "", err
 	}
-	input, err = r.dependency(stage, typ)
+	pkg, err = r.indexOwner(stage, ref.producer)
 	if err != nil {
 		return "", "", "", err
 	}
-	dep, _ := dependencyLocation(r.ctx, stage)
-	pkg = dep.ImportPath
-	if r.model != nil {
-		pkg = r.model.owner(stage)
-	}
-	return input, pkg, typ, nil
+	return r.bindDependency(pkg, typ), pkg, typ, nil
 }

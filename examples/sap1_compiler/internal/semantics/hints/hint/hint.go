@@ -8,3 +8,8 @@ type Hint struct {
 	FromBinding bool
 	BindingID   uint32
 }
+
+//golean:export
+func New(t typedir.Type, fromBinding bool, bindingID uint32) Hint {
+	return Hint{Type: t, FromBinding: fromBinding, BindingID: bindingID}
+}

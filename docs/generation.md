@@ -1,6 +1,6 @@
 # Generate passes and pipelines
 
-Run `task gosetta:generate` from a clean checkout to generate both example compilers and their fixtures. Use `task test` for the Go tests or `task verify` for the Lean build. Both tasks generate their prerequisites.
+Run `task gosetta:generate` from a clean checkout to generate the example compilers and their fixtures. Use `task test` for the Go tests or `task verify` for the Lean build. Both tasks generate their prerequisites.
 
 A generator is a named Go file under `tools/gosettagen`. For example, `typed.go` runs the full attribute pass:
 
@@ -23,10 +23,11 @@ func main() {
 
 ```sh
 go run -tags gosetta,gosettagen ./tools/gosettagen/typed_tree.go
+go tool go-lean generate ./internal/typed/model
 go run -tags gosetta,gosettagen ./tools/gosettagen/typed.go
 ```
 
-`Generate` resolves the spec's package from its defining source file and writes that package's Go and Lean artifacts. A generator checks its prerequisites without regenerating them. Generated runtime drivers use the `!gosettagen` build constraint so an outdated driver does not prevent rebuilding its spec. Run these commands from the example compiler directory after generating the stage’s prerequisites. The tree generator calls `typedtree.Spec().Generate()` first. It writes the output nodes and enums to `typed/model` so Go can compile helpers before running the full pass generator. The full generator writes the pass and any published index. Track the handwritten specs, helpers, and proofs. Generate the Go and Lean artifacts locally.
+`Generate` resolves the spec's package from its defining source file and writes that package's Go and Lean artifacts. A generator checks its prerequisites without regenerating them. Generated runtime drivers use the `!gosettagen` build constraint so an outdated driver does not prevent rebuilding its spec. Run these commands from the example compiler directory after generating the stage’s prerequisites. The tree generator calls `typedtree.Spec().Generate()` first. It writes the output node and enum declarations to `typed/model`. The explicit go-lean generation command then produces the enum implementation so Go can compile helpers before running the full pass generator. Use the same sequence for enum-bearing syntax and IR schemas, targeting their schema package. Gosetta owns its generated files and preserves go-lean-generated files during regeneration. Self-hosting projects can invoke a standalone enum generator in this sequence. The full generator writes the pass and any published index. Track the handwritten specs, helpers, and proofs. Generate the Go and Lean artifacts locally.
 
 ## Compose a compiler
 
@@ -95,3 +96,5 @@ and generation code use the `gosetta` tag.
 The generated Lean drivers use the same call order and data bindings as their
 Go counterparts. Model the local constructor with `//golean:export`. Parser
 and other abstract stages continue to use contracts.
+
+Gosetta places its generated Lean pass roots in the managed Lake library with the most specific matching local `srcDir`. Define distinct source directories and use a managed roots block for each library. Gosetta preserves handwritten roots and go-lean managed roots.

@@ -16,26 +16,26 @@ import (
 )
 
 // Update holds an exclusive stage lock and installs formatted replacements.
-func Update(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error) (err error) {
-	return update(dir, packageName, generate, leanEnums, false, false, false)
+func Update(dir, packageName string, generate func() ([]SourceFile, error)) (err error) {
+	return update(dir, packageName, generate, false, false, false)
 }
 
 // UpdatePassModel installs runtime and model outputs under the same stage lock.
-func UpdatePassModel(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error) error {
-	return update(dir, packageName, generate, leanEnums, true, false, false)
+func UpdatePassModel(dir, packageName string, generate func() ([]SourceFile, error)) error {
+	return update(dir, packageName, generate, true, false, false)
 }
 
-// UpdateTree installs a stage's node declarations and enums under its stage lock.
-func UpdateTree(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error) error {
-	return update(dir, packageName, generate, leanEnums, true, true, false)
+// UpdateTree installs a stage's node declarations under its stage lock.
+func UpdateTree(dir, packageName string, generate func() ([]SourceFile, error)) error {
+	return update(dir, packageName, generate, true, true, false)
 }
 
 // UpdateAttributePass installs pass outputs while preserving the separately generated tree.
-func UpdateAttributePass(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error) error {
-	return update(dir, packageName, generate, leanEnums, true, false, true)
+func UpdateAttributePass(dir, packageName string, generate func() ([]SourceFile, error)) error {
+	return update(dir, packageName, generate, true, false, true)
 }
 
-func update(dir, packageName string, generate func() ([]SourceFile, error), leanEnums func(string) error, model, treeOnly, preserveTree bool) (err error) {
+func update(dir, packageName string, generate func() ([]SourceFile, error), model, treeOnly, preserveTree bool) (err error) {
 	workspace := filepath.Join(dir, ".gosetta-lock")
 	if err := os.Mkdir(workspace, 0700); err != nil {
 		if errors.Is(err, fs.ErrExist) {
@@ -76,10 +76,10 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 	if err := os.Mkdir(prepared, 0700); err != nil {
 		return err
 	}
-	enumDir := prepared
+	modelPrepared := prepared
 	if model {
-		enumDir = filepath.Join(prepared, "model")
-		if err := os.Mkdir(enumDir, 0700); err != nil {
+		modelPrepared = filepath.Join(prepared, "model")
+		if err := os.Mkdir(modelPrepared, 0700); err != nil {
 			return err
 		}
 		var runtimeFiles, modelFiles []SourceFile
@@ -106,7 +106,7 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 		if !seenLean && !treeOnly {
 			return fmt.Errorf("missing Lean pass model")
 		}
-		if err := prepare(enumDir, packageName+"model", modelFiles); err != nil {
+		if err := prepare(modelPrepared, packageName+"model", modelFiles); err != nil {
 			return err
 		}
 		if err := prepare(prepared, packageName, runtimeFiles); err != nil {
@@ -114,45 +114,6 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 		}
 	} else if err := prepare(prepared, packageName, files); err != nil {
 		return err
-	}
-	generateEnums := false
-	for _, file := range files {
-		if !strings.HasSuffix(file.Filename, ".go") {
-			continue
-		}
-		syntax, err := parser.ParseFile(token.NewFileSet(), file.Filename, file.Source, parser.PackageClauseOnly|parser.ParseComments)
-		if err != nil {
-			return fmt.Errorf("read enum directives in %s: %w", file.Filename, err)
-		}
-		if syntax.Doc == nil {
-			continue
-		}
-		for _, comment := range syntax.Doc.List {
-			if strings.HasPrefix(comment.Text, "//golean:generate:enum ") {
-				generateEnums = true
-				break
-			}
-		}
-	}
-	if generateEnums {
-		if leanEnums == nil {
-			return fmt.Errorf("generated enum declarations require go-lean")
-		}
-		if err := leanEnums(enumDir); err != nil {
-			return err
-		}
-		generated, err := os.ReadFile(filepath.Join(enumDir, leanEnumFile))
-		if err != nil {
-			return fmt.Errorf("read generated enums: %w", err)
-		}
-		if !bytes.HasPrefix(generated, leanEnumHeader) {
-			return fmt.Errorf("invalid generated enum source")
-		}
-		name := leanEnumFile
-		if model {
-			name = "model/" + name
-		}
-		files = append(files, SourceFile{Filename: name})
 	}
 	folders := []string{""}
 	if model {
@@ -185,21 +146,17 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 		}
 		for _, entry := range entries {
 			base := entry.Name()
-			if preserveTree && folder == "model" && (base == "types_gen.go" || base == leanEnumFile) {
+			if preserveTree && folder == "model" && base == "types_gen.go" {
 				continue
 			}
-			if treeOnly && (folder != "model" || base != "types_gen.go" && base != leanEnumFile) {
+			if treeOnly && (folder != "model" || base != "types_gen.go") {
 				continue
 			}
 			name := filepath.Join(folder, base)
 			var header []byte
 			switch {
 			case strings.HasSuffix(base, "_gen.go"):
-				if model {
-					header = []byte("// Code generated by gosetta. DO NOT EDIT.")
-				}
-			case base == leanEnumFile && (generateEnums || model):
-				header = leanEnumHeader
+				header = []byte("// Code generated by gosetta. DO NOT EDIT.")
 			case model && folder == "" && (base == "spec_gen.lean" || base == "pass_gen.lean"):
 				header = []byte(leanModelHeader)
 			default:
@@ -210,19 +167,20 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 				return err
 			}
 			if !info.Mode().IsRegular() {
-				return fmt.Errorf("generated path %q must be a regular file", name)
+				if pending[name] {
+					return fmt.Errorf("generated path %q must be a regular file", name)
+				}
+				continue
 			}
 			old, err := os.ReadFile(filepath.Join(dir, name))
 			if err != nil {
 				return err
 			}
-			if header != nil {
-				if !bytes.HasPrefix(old, header) {
-					if model {
-						continue
-					}
-					return fmt.Errorf("generated file %s would overwrite a handwritten file", name)
+			if !bytes.HasPrefix(old, header) {
+				if pending[name] {
+					return fmt.Errorf("generated file %s would overwrite a file not owned by gosetta", name)
 				}
+				continue
 			}
 			if pending[name] {
 				next, err := os.ReadFile(filepath.Join(prepared, name))
@@ -261,10 +219,7 @@ func update(dir, packageName string, generate func() ([]SourceFile, error), lean
 	return nil
 }
 
-const leanEnumFile = "lean.gen.go"
 const leanModelHeader = "-- Code generated by gosetta. DO NOT EDIT."
-
-var leanEnumHeader = []byte("// Code generated by go-lean; DO NOT EDIT.")
 
 var outputName = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]*_gen[.]go$")
 

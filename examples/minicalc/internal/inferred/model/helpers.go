@@ -9,7 +9,7 @@ import (
 )
 
 func inferArithmetic(left, right types.Type) lean.Result[types.Type, build.Diagnostics] {
-	if left == types.Int && right == types.Int {
+	if types.IsInt(left) && types.IsInt(right) {
 		return lean.Ok[types.Type, build.Diagnostics](types.Int)
 	}
 	return lean.Err[types.Type](build.SingleDiagnostic("inferred", "inferred.failure", "arithmetic operands must be int"))

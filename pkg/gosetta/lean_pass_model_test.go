@@ -20,8 +20,22 @@ func TestMutualLeanValidation(t *testing.T) {
 	files := map[string]string{
 		"lean-toolchain": "leanprover/lean4:v4.36.0\n",
 		"lakefile.toml": `name = "mutualFixture"
-defaultTargets = ["Proofs"]
+defaultTargets = ["Proofs", "ListChecks", "Build"]
 moreLeanArgs = ["-DwarningAsError=true"]
+[[lean_lib]]
+name = "ListChecks"
+srcDir = "listcheck"
+roots = [
+  # BEGIN go-lean managed roots
+  # END go-lean managed roots
+]
+[[lean_lib]]
+name = "Build"
+srcDir = "build"
+roots = [
+  # BEGIN go-lean managed roots
+  # END go-lean managed roots
+]
 [[lean_lib]]
 name = "Proofs"
 srcDir = "."
@@ -488,8 +502,8 @@ func TestSuccessAndEmptyFailure(t *testing.T) {
 `,
 		"Proof.lean": `import pipeline.pass_gen
 import collectpipeline.pass_gen
-import listcheck.listcheck
-import listcheck.pass_gen
+import listcheck
+import pass_gen
 import nestedabstract.pass_gen
 
 open GoLean.«example.test/compiler/ast»
@@ -597,6 +611,7 @@ func TestMutualDefinitions(t *testing.T) {
 	}
 	workspace := "off"
 	run(workspace, "go", "run", "-tags=gosetta", "./generateast")
+	run(workspace, "go", "tool", "go-lean", "generate", "./ast")
 	run(workspace, "go", "run", "-tags=gosetta", "./generate")
 	run(workspace, "go", "run", "-tags=gosetta", "./generatepipeline")
 	run(workspace, "go", "test", "./check")

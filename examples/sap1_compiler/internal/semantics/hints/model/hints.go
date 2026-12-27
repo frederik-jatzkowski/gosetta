@@ -8,7 +8,7 @@ import (
 )
 
 func fixed(t typedir.Type) lean.Result[hint.Hint, build.Diagnostics] {
-	return lean.Ok[hint.Hint, build.Diagnostics](hint.Hint{Type: t, FromBinding: false, BindingID: 0})
+	return lean.Ok[hint.Hint, build.Diagnostics](hint.New(t, false, 0))
 }
 
 //golean:export
@@ -48,7 +48,7 @@ func OfNegate(_ Negate) lean.Result[hint.Hint, build.Diagnostics] { return fixed
 
 //golean:export
 func OfVarExpr(node VarExpr) lean.Result[hint.Hint, build.Diagnostics] {
-	return lean.Ok[hint.Hint, build.Diagnostics](hint.Hint{Type: typedir.U8, FromBinding: true, BindingID: node.DefKey.ID})
+	return lean.Ok[hint.Hint, build.Diagnostics](hint.New(typedir.U8, true, node.DefKey.ID))
 }
 
 //golean:export

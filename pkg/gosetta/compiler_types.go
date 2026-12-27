@@ -82,7 +82,7 @@ func validateCompiler(c specgen.Compiler) error {
 
 // Driver templates share the diagnostics identifiers here. Specialization
 // gives each generated package its compiler's concrete runtime API.
-func specializeDiagnostics(files []SourceFile, compiler specgen.Compiler) []SourceFile {
+func specializeDiagnostics(files []SourceFile, compiler specgen.Compiler, layout *lakeLayout) []SourceFile {
 	if compiler.Diagnostic == nil {
 		return files
 	}
@@ -92,7 +92,7 @@ func specializeDiagnostics(files []SourceFile, compiler specgen.Compiler) []Sour
 	lean := strings.NewReplacer(
 		leanDiagnosticsType(), "(List "+diagnostic+")",
 		leanDiagnosticsSingle(), "(fun stage code message => ["+constructor+" stage code message none])",
-		leanDiagnosticsModule, leanCompilerModule(compiler.Module, pkg, reflectPackageName(compiler.Diagnostic)),
+		leanDiagnosticsModule, leanCompilerModule(compiler.Module, pkg, reflectPackageName(compiler.Diagnostic), layout),
 	)
 	importPath := fmt.Sprintf("%q", diagnosticsImport)
 	compilerImport := fmt.Sprintf("build %q", pkg)
@@ -115,7 +115,6 @@ func specializeDiagnostics(files []SourceFile, compiler specgen.Compiler) []Sour
 	return files
 }
 
-func leanCompilerModule(module, pkg, name string) string {
-	// All compiler-owned modeled types are checked against the spec's module.
-	return strings.ReplaceAll(strings.TrimPrefix(pkg, module+"/"), "/", ".") + "." + name
+func leanCompilerModule(module, pkg, name string, layout *lakeLayout) string {
+	return (leanPassModel{module: module, layout: layout}).moduleName(pkg, name)
 }
