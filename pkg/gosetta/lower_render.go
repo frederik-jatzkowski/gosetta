@@ -398,7 +398,9 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	}
 	out.WriteString(helpers.String())
 	result := a.shapes[a.root]
-	if a.model != nil {
+	if a.abstract && a.model != nil {
+		fmt.Fprintln(&out, a.model.abstractAssume())
+	} else if a.model != nil {
 		binders := append([]string{"program"}, a.orderedInputs()...)
 		fmt.Fprintln(&out, a.model.assume(strings.Join(binders, " ")))
 	} else {
@@ -407,7 +409,9 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s]{context := %s(program); return lower%s(program%s)}\n", a.root, params, result.value, a.failure, a.initialize, a.root, args)
 	body := out.String()
 	files := a.file(body)
-	if a.model != nil {
+	if a.abstract && a.model != nil {
+		files = append(files, a.model.abstractPass(a.ast, a.root, a.target, a.spec.root.name, false))
+	} else if a.model != nil {
 		model, err := a.model.lower(a)
 		if err != nil {
 			return nil, err

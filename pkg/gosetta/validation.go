@@ -30,7 +30,7 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 		if err != nil {
 			return nil, err
 		}
-		if model != nil {
+		if model != nil && !p.abstract {
 			qualified, err := model.helper(check.helper)
 			if err != nil {
 				return nil, err
@@ -140,7 +140,9 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 }
 `, stateType, failure)
 	}
-	if model != nil {
+	if p.abstract && model != nil {
+		fmt.Fprintln(&out, model.abstractAssume())
+	} else if model != nil {
 		fmt.Fprintln(&out, model.assume("program"))
 	} else {
 		fmt.Fprintln(&out, "\n//golean:export")
@@ -159,7 +161,9 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 	}
 	body := out.String()
 	files := r.file(body)
-	if model != nil {
+	if p.abstract && model != nil {
+		files = append(files, model.abstractPass(r.ast, r.root, r.ast, r.root, true))
+	} else if model != nil {
 		leanFile, err := model.validation(r, leanChecks, p.collecting)
 		if err != nil {
 			return nil, err

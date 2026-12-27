@@ -83,11 +83,15 @@ import (
  "log"
  "example.test/compiler/pipeline"
  "example.test/compiler/collectpipeline"
+ "example.test/compiler/abstractpipeline"
+ "example.test/compiler/nestedabstract"
 )
 
 func main() {
  if err := pipeline.Spec().Generate(); err != nil { log.Fatal(err) }
  if err := collectpipeline.Spec().Generate(); err != nil { log.Fatal(err) }
+ if err := abstractpipeline.Spec().Generate(); err != nil { log.Fatal(err) }
+ if err := nestedabstract.Spec().Generate(); err != nil { log.Fatal(err) }
 }
 `,
 		"collectpipeline/spec.go": `//go:build gosetta
@@ -133,6 +137,96 @@ func Spec() *gosetta.IRSpec {
  f := gosetta.IR().Factory(build.Types())
  root, item := f.Sort("Program"), f.Sort("Item")
  return f.Spec(root, f.Record(root, f.ListField("Items", item)), f.Record(item, f.Field[uint]("Value")))
+}
+
+func WholeSpec() *gosetta.IRSpec {
+ f := gosetta.IR().Factory(build.Types())
+ root := f.Sort("Program")
+ return f.Spec(root, f.Record(root))
+}
+`,
+		"abstractcheck/spec.go": `//go:build gosetta
+package abstractcheck
+import (
+ "example.test/compiler/listast"
+ "example.test/compiler/abstractcheck/model"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+func Spec() *gosetta.ValidationSpec {
+ f := gosetta.Passes().ValidationFactory(listast.WholeSpec())
+ return f.CollectingPass(f.Check(model.Check)).Abstract()
+}
+`,
+		"abstractcheck/model/check.go": `package model
+import (
+ "example.test/compiler/listast"
+ "example.test/compiler/build"
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+func Check(input listast.Program) lean.Result[bool, build.Diagnostics] {
+ if input.Items.IsEmpty() { return lean.Err[bool](build.Diagnostics{}) }
+ return lean.Ok[bool, build.Diagnostics](true)
+}
+`,
+		"abstractlower/spec.go": `//go:build gosetta
+package abstractlower
+import (
+ "example.test/compiler/listast"
+ "example.test/compiler/abstractlower/model"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+func Spec() *gosetta.LowerSpec {
+ f := gosetta.IR().LoweringFactory[model.Context](listast.WholeSpec(), listast.Spec())
+ return f.Pass(model.Initialize, f.For[listast.Program]().Compute(model.Lower)).Abstract()
+}
+`,
+		"abstractlower/model/lower.go": `package model
+import (
+ "example.test/compiler/listast"
+ "example.test/compiler/build"
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+type Context struct{}
+func Initialize(listast.Program) Context { return Context{} }
+func Lower(Context, listast.Program) lean.Result[listast.Program, build.Diagnostics] {
+ return lean.Ok[listast.Program, build.Diagnostics](listast.Program{})
+}
+`,
+		"abstractpipeline/spec.go": `//go:build gosetta
+package abstractpipeline
+import (
+ "example.test/compiler/build"
+ "example.test/compiler/abstractcheck"
+ "example.test/compiler/abstractlower"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
+ return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(abstractcheck.Spec(), abstractlower.Spec())
+}
+`,
+		"nestedabstract/spec.go": `//go:build gosetta
+package nestedabstract
+import (
+ "example.test/compiler/build"
+ "example.test/compiler/abstractpipeline"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
+ return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(abstractpipeline.Spec())
+}
+`,
+		"nestedabstract/pipeline_test.go": `package nestedabstract
+import (
+ "testing"
+ "example.test/compiler/build"
+ "example.test/compiler/listast"
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+func TestAbstractPipeline(t *testing.T) {
+ input := listast.Program{Items: lean.Cons(listast.Item{Value: 1}, lean.List[listast.Item]{})}
+ result := Run(build.Settings{}, input)
+ if !result.IsOk() || !result.Value().UnwrapOr(input).Items.IsEmpty() { t.Fatal(result) }
+ if Run(build.Settings{}, listast.Program{}).IsOk() { t.Fatal("expected validation failure") }
 }
 `,
 		"listcheck/model/helpers.go": `package listcheckmodel
@@ -306,6 +400,8 @@ import (
 	"example.test/compiler/collect"
 	"example.test/compiler/defs"
 	"example.test/compiler/listcheck"
+ "example.test/compiler/abstractcheck"
+ "example.test/compiler/abstractlower"
 	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 )
 
@@ -314,6 +410,8 @@ func main() {
 	if err := collect.Spec().Generate(); err != nil { log.Fatal(err) }
 	if err := defs.Spec().Generate(); err != nil { log.Fatal(err) }
 	if err := listcheck.Spec().Generate(); err != nil { log.Fatal(err) }
+ if err := abstractcheck.Spec().Generate(); err != nil { log.Fatal(err) }
+ if err := abstractlower.Spec().Generate(); err != nil { log.Fatal(err) }
 	// Render the GoLean-modeled walker through the generator fixture boundary.
 	files, err := specgen.Render(listcheck.Spec(), specgen.Context{
 		StageLocation: specgen.StageLocation{Package:"listcheck", ImportPath:"example.test/compiler/listcheck"},
@@ -392,6 +490,7 @@ func TestSuccessAndEmptyFailure(t *testing.T) {
 import collectpipeline.pass_gen
 import listcheck.listcheck
 import listcheck.pass_gen
+import nestedabstract.pass_gen
 
 open GoLean.«example.test/compiler/ast»
 open Gosetta.«example.test/compiler/pipeline»
@@ -429,6 +528,20 @@ theorem listFindings :
 theorem listModelFindings :
     Gosetta.«example.test/compiler/listcheck».Run ⟨[⟨1⟩, ⟨2⟩]⟩ =
       .error [⟨[], [], [], none, 1⟩, ⟨[], [], [], none, 2⟩] := by
+  rfl
+
+open GoLean.«example.test/compiler/listast» in
+theorem abstractComposition :
+    Gosetta.«example.test/compiler/nestedabstract».Run .mk
+      ⟨fun input => .ok input, by intro input output h; cases h; rfl⟩
+      ⟨fun _ => .ok ⟨[]⟩⟩ ⟨[⟨1⟩]⟩ = .ok ⟨[]⟩ := by
+  rfl
+
+open GoLean.«example.test/compiler/listast» in
+theorem abstractFailure :
+    Gosetta.«example.test/compiler/nestedabstract».Run .mk
+      ⟨fun _ => .error [], by intro input output h; cases h⟩
+      ⟨fun _ => .ok ⟨[]⟩⟩ ⟨[⟨1⟩]⟩ = .error [] := by
   rfl
 `,
 		"defs/defs_test.go": `package defs
@@ -489,6 +602,7 @@ func TestMutualDefinitions(t *testing.T) {
 	run(workspace, "go", "test", "./check")
 	run(workspace, "go", "test", "./collect")
 	run(workspace, "go", "test", "./defs")
+	run(workspace, "go", "test", "./nestedabstract")
 	run(workspace, "go", "tool", "go-lean", "transpile", "./...")
 	run(workspace, "lake", "build")
 }

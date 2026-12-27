@@ -250,10 +250,25 @@ type pipelineContract struct {
 	call  pipelineCall
 }
 
+func isAbstractPass(step pipelineStep) bool {
+	switch p := step.(type) {
+	case *ValidationSpec:
+		return p.abstract
+	case *LowerSpec:
+		return p.abstract
+	default:
+		return false
+	}
+}
+
 func pipelineContracts(resolver *pipelineResolver) ([]pipelineContract, error) {
 	var contracts []pipelineContract
 	for i := range resolver.calls {
 		call := &resolver.calls[i]
+		if isAbstractPass(call.step) {
+			contracts = append(contracts, pipelineContract{owner: call.owner, call: *call})
+			continue
+		}
 		switch step := call.step.(type) {
 		case *ParserSpec, *DefSpec, *GraphAnalysisSpec:
 			contracts = append(contracts, pipelineContract{owner: call.owner, call: *call})
@@ -352,6 +367,8 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 				entry := leanGoName(step.entry.PkgPath(), step.entry.Name())
 				fmt.Fprintf(&body, "  compute : %s → List %s\n", input, entry)
 				fmt.Fprintf(&body, "  correct : ∀ input output, operation input = .ok output → Gosetta.%s.Allows compute input output\n", leanIdent(contract.owner.ImportPath))
+			case *ValidationSpec:
+				fmt.Fprintf(&body, "  correct : ∀ input, Gosetta.%s.Allows input (operation input)\n", leanIdent(contract.owner.ImportPath))
 			}
 			fmt.Fprintln(&body)
 		}
@@ -431,6 +448,11 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		case *ParserSpec, *DefSpec, *GraphAnalysisSpec:
 			callee = arguments[cursor] + ".operation"
 			cursor++
+		case *ValidationSpec, *LowerSpec:
+			if isAbstractPass(call.step) {
+				callee = arguments[cursor] + ".operation"
+				cursor++
+			}
 		case pipelineDescription:
 			args = append(args, arguments[cursor:cursor+len(call.contracts)]...)
 			cursor += len(call.contracts)

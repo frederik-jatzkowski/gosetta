@@ -19,7 +19,15 @@ type LowerSpec struct {
 	upstream   treeSpec
 	ir         *IRSpec
 	rules      []*lowerRule
+	abstract   bool
 }
+
+// Abstract models the entire lowering pass as a typed contract.
+func (p *LowerSpec) Abstract() *LowerSpec {
+	p.abstract = true
+	return p
+}
+
 type lowerRule struct {
 	node reflect.Type
 	expr lowerArg
@@ -134,6 +142,7 @@ type lowerNode struct {
 	sort    string
 }
 type lowerAnalysis struct {
+	abstract       bool
 	context        reflect.Type
 	initialize     string
 	initializeLean string
@@ -168,7 +177,7 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 		return nil, err
 	}
 	r.model = model
-	a := lowerAnalysis{context: p.context, attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]reflect.Type{}, nodes: map[string]*lowerNode{}}
+	a := lowerAnalysis{abstract: p.abstract, context: p.context, attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]reflect.Type{}, nodes: map[string]*lowerNode{}}
 	r.imports[diagnosticsImport] = "gosetta"
 	a.failure = r.qualifier(diagnosticsImport) + "Diagnostics"
 	initial, signature, err := r.helper(p.initialize)
@@ -179,7 +188,7 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 		return nil, fmt.Errorf("lowering initializer takes %s, expected %s.%s", signature.In(0), r.ast, r.root)
 	}
 	a.initialize = initial
-	if model != nil {
+	if model != nil && !p.abstract {
 		a.initializeLean, err = model.helper(p.initialize)
 		if err != nil {
 			return nil, fmt.Errorf("lowering initializer: %w", err)
@@ -251,6 +260,9 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 				return nil, fmt.Errorf("%s: unresolved lowering result type", variant.name)
 			}
 		}
+	}
+	if p.abstract && len(a.orderedInputs()) != 0 {
+		return nil, fmt.Errorf("abstract lowering requires a single program input")
 	}
 	return a.render()
 }

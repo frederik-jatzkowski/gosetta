@@ -142,7 +142,15 @@ type ValidationSpec struct {
 	upstream   treeSpec
 	checks     []validationCheck
 	collecting bool
+	abstract   bool
 }
+
+// Abstract models the entire validation pass as a contract that preserves successful input.
+func (p *ValidationSpec) Abstract() *ValidationSpec {
+	p.abstract = true
+	return p
+}
+
 type validationCheck struct {
 	node   reflect.Type
 	helper any

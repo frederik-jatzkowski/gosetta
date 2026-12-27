@@ -30,6 +30,8 @@ Use the payload builders in `Pattern`. `T` is a generated token payload with `Ki
 
 `VisibleIn` activates a declaration on entry to the nearest matching anchor and `VisibleAfter` on exit. Independent scopes isolate lookups. Shadowing scopes allow outer lookups. The attribute tree declares the added field and targeted input variants. The pass supplies one rule per target. `Compute` takes the rebuilt output variant followed by the concrete indices in handle order and returns `lean.Result[A, Diagnostics]`. Declare those handles with `IndexFrom` in `Indices`. `IndexBy` selects a key from the input variant. Validation runs child-first and preserves the successful input. `Pass` reports the first failure and `CollectingPass` accumulates diagnostics. The check's success payload is ignored.
 
+`(*ValidationSpec).Abstract() *ValidationSpec` selects a contract model for the entire pass. It preserves the generated Go driver and generates a Lean contract requiring successful validation to preserve its input. Enclosing pipelines receive the operation and its contract evidence as parameters. For example, `f.CollectingPass(f.Check(model.Check)).Abstract()`.
+
 ## IR and lowering
 
 | Factory | Calls |
@@ -41,6 +43,8 @@ Use the payload builders in `Pattern`. `T` is a generated token payload with `Ki
 | Same variant factory | `Build(constructor, args...)`, `Call(helper, args...)`, `TableValue(table *DefSpec)`, `IndexValue(producer)` |
 
 IR sorts can be referenced before definition. `ListField` uses `lean.List`. The first variant of each enum supplies its finite default. Lowering initializes context once from the input root `P`. Supply a rule for each source variant reached by the lowering. `Child[R]` lowers a selected child or maps a list of children, with `R` the expression's result type. `Splice[I]` flattens child results that are lists of `I`. `WithContext` changes the context for the wrapped child only. `Emit` wraps one produced item in a list. `Sequence` concatenates list expressions left to right and needs an explicit item type when empty. `Compute` produces the rule result in one callback. `Build` takes a constructor receiving explicit values in order and returning a target value. `Call` takes a helper returning `lean.Result[R, Diagnostics]` and receiving context followed by explicit values, including table or index dependencies.
+
+`(*LowerSpec).Abstract() *LowerSpec` selects a typed contract for a lowering with a single program input, for example `f.Pass(model.Initialize, f.For[ast.Program]().Compute(model.Lower)).Abstract()`. Its initial contract constrains the input, output and diagnostics types. Both abstract pass modifiers generate `//golean:assume abstractBoundary` on `Run`. Nested pipelines propagate their abstract operation parameters automatically. Removing the modifier restores concrete Lean model generation.
 
 ## Graphs and transforms
 
