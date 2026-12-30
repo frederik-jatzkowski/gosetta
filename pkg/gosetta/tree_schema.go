@@ -35,8 +35,8 @@ func (p *SyntaxSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
 			for _, f := range prod.Fields {
 				field := attrField{name: f.Name, typ: f.ValueType}
 				if f.TokenField == "" {
-					field.sort = prod.Right[f.Position]
-					field.typ = field.sort
+					field.sort, field.list, field.optional = f.Sort, f.List, f.Optional
+					field.typ = f.Type("")
 				}
 				variant.fields = append(variant.fields, field)
 			}
@@ -58,14 +58,11 @@ func (p *IRSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
 		for _, payload := range def.variants {
 			variant := attrVariant{name: payload.name}
 			for _, f := range payload.fields {
-				field := attrField{name: f.name, list: f.list, span: f.span}
+				field := attrField{name: f.name, list: f.list, optional: f.optional, span: f.span}
 				if f.typ != nil {
 					field.typ, field.value = r.typeName(f.typ), f.typ
 				} else {
-					field.sort, field.typ = f.sort.name, f.sort.name
-					if f.list {
-						field.typ = listShape(field.typ).value
-					}
+					field.sort, field.typ = f.sort.name, f.sortType()
 				}
 				variant.fields = append(variant.fields, field)
 			}
@@ -78,47 +75,6 @@ func (p *IRSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
 
 func (p *AttrSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
 	return p.tree.treeSchema(r)
-}
-
-// Direct enum recursion is modeled structurally. Recursion through a list
-// step or a different sort would create a mutually recursive Go call graph.
-func validateTreeWalk(sorts []attrSort) error {
-	byName := map[string]attrSort{}
-	for _, sort := range sorts {
-		byName[sort.name] = sort
-	}
-	active, done := map[string]bool{}, map[string]bool{}
-	var visit func(string) error
-	visit = func(name string) error {
-		if active[name] {
-			return fmt.Errorf("tree traversal requires unsupported mutual recursion through sort %s", name)
-		}
-		if done[name] {
-			return nil
-		}
-		active[name] = true
-		for _, variant := range byName[name].variants {
-			for _, field := range variant.fields {
-				if field.sort == name && field.list {
-					return fmt.Errorf("%s.%s requires an unsupported recursive list walk", variant.name, field.name)
-				}
-				if field.sort != "" && field.sort != name {
-					if err := visit(field.sort); err != nil {
-						return err
-					}
-				}
-			}
-		}
-		delete(active, name)
-		done[name] = true
-		return nil
-	}
-	for _, sort := range sorts {
-		if err := visit(sort.name); err != nil {
-			return err
-		}
-	}
-	return validateTreeNames(sorts)
 }
 
 func validateTreeNames(sorts []attrSort) error {

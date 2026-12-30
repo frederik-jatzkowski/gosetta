@@ -187,7 +187,7 @@ func (s *GraphProjectionSpec) generate(ctx stageContext, model *leanPassModel) (
 	for i, rule := range s.rules {
 		nodes[i] = rule.node
 	}
-	r, err := prepareTreePass(ctx, s.upstream, nodes, true)
+	r, err := prepareTreePass(ctx, s.upstream, nodes)
 	if err != nil {
 		return nil, err
 	}

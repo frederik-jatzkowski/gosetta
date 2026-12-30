@@ -62,13 +62,8 @@ share the table and key sequence. Duplicate names in the same frame fail
 the pass with the code `definitions.duplicate_name`, a message such as
 `duplicate declaration "x"`, and the span of the second declaration's node.
 Running out of keys reports `definitions.too_many`. The generator rejects a visibility anchor if a declaration can
-be reached without it. Recursive blocks can nest through a directly
-recursive AST sort. The Lean-backed generation path can also walk mutually
-recursive syntax sorts. The [recursion fixture](https://github.com/frederik-jatzkowski/gosetta/blob/3a61534/pkg/gosetta/lean_pass_model_test.go#L143)
-collects declarations through `Tree.Branch` children of sort `Link`, where
-`Link.More` leads back to `Tree`. `IRSpec` and traversals that rely on GoLean
-to model the generated Go walker still reject cycles across sorts. See
-[Current limitations](limitations.md#recursion-across-sorts).
+be reached without it. Scopes can
+nest through recursive sorts, also through lists and optional parts.
 
 ## Use the table
 

@@ -29,7 +29,9 @@ func Spec() *gosetta.IRSpec {
 }
 ```
 
-`Field[T]` adds a Go value field, `SortField` refers to another target sort, and `ListField` adds a `lean.List` of that sort. Sort descriptors can be used before their definitions. The first enum variant supplies the zero value and must have a finite default.
+`Field[T]` adds a Go value field, `SortField` refers to another target sort, `ListField` adds a `lean.List` of that sort, and `OptionalField` a `lean.Option`. `Field` also accepts a `lean.List` of a scalar or named value struct. Sort descriptors can be used before their definitions.
+
+Sorts may contain each other, for example a composite type with a list of items that have a type. The first enum variant supplies the zero value and must have a finite default. Lists and optional fields are empty by default. A record cannot contain itself through direct and optional fields alone, because Go stores them inline. Put an enum or a list in between.
 
 `Span()` adds the field `Span lean.Option[build.SourceSpan]` to a variant or
 record. Lowering is the only place where you decide about source spans, and
@@ -73,7 +75,7 @@ literalRule := literal.Sequence(literal.Emit(emitPush))
 
 `Sequence` concatenates its steps from left to right. `Emit` calls a helper that receives the context and original source variant and returns one item in a `lean.Result`. The item type is inferred from typed steps. An empty sequence supplies its item type explicitly. A standalone sequence supplies the rule's result, and a nested sequence supplies one list argument.
 
-`Child[Result](selector)` supplies the lowered result of a selected child. For a source list, it maps the list and supplies a list of results. Use `Splice[Item](selector)` for a source list whose elements each produce a list to concatenate in source order. The source selector's result type is inferred in both cases.
+`Child[Result](selector)` supplies the lowered result of a selected child. For a source list, it maps the list and supplies a list of results. For an optional part, the result is a `lean.Option`, and an absent part stays absent. Use `Splice[Item](selector)` for a source list whose elements each produce a list to concatenate in source order. `Splice` also accepts an optional part, which contributes no items if it is absent. The source selector's result type is inferred in both cases.
 
 Use `Build` with a named function that takes the supplied values in order and returns one value from the target IR schema. Generation checks its signature. Nest `Build` for intermediate values, use `Field` to read a source field, or use `Compute` for a helper that produces the whole rule result. `Call` takes the context followed by explicit arguments, including read-only table and index inputs from `TableValue` and `IndexValue`.
 
@@ -98,7 +100,7 @@ func InitialContext(optir.Program) Context { return Context{} }
 return f.Pass(loweredmodel.InitialContext, rootRule, noopRule, literalRule)
 ```
 
-Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, build.Diagnostics]`. It runs once before the child, including for an empty child list. Siblings inherit their parent’s context. The first failure stops the traversal.
+Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, build.Diagnostics]`. It runs once before the child, including for an empty child list or an absent child. Siblings inherit their parent’s context. The first failure stops the traversal.
 
 ## Chain IR passes
 
@@ -140,10 +142,10 @@ Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
 | --- | --- |
 | `IR().Factory(build.Types())`, `Sort(name)`, `Spec(root, declarations...)` | Name sorts and build the target schema. |
 | `Record(sort, fields...)`, `Enum(sort, variants...)`, `Variant(name, fields...)` | Define records and enum payloads. |
-| `Field[T](name)`, `SortField(name, sort)`, `ListField(name, sort)` | Declare value, sort, and list fields. |
+| `Field[T](name)`, `SortField(name, sort)`, `ListField(name, sort)`, `OptionalField(name, sort)` | Declare value, sort, list, and optional fields. |
 | `IR().LoweringFactory[C](upstream, ir)`, `Pass(initializer, rules...)`, `For[Variant]()` | Select the trees, context, and variant for lowering. |
 | `Build(fn, args...)`, `Compute(helper)`, `Call(helper, args...)` | Apply a constructor or invoke a helper. |
 | `Sequence[I](steps...)`, `Emit(fn)` | Concatenate steps or emit a singleton list. |
-| `Child[R](selector)`, `Splice[I](selector)`, `Field(selector)` | Lower a child, splice a list of child results, or read a field. |
+| `Child[R](selector)`, `Splice[I](selector)`, `Field(selector)` | Lower a child, list, or optional part, splice the lists that children produce, or read a field. |
 | `WithContext(child, helper)` | Derive context for a child and its descendants. |
 | `TableValue(table)`, `IndexValue(index)` | Supply a read-only dependency to a helper. |

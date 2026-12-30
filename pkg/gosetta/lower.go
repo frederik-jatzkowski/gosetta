@@ -172,7 +172,7 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 	for _, rule := range p.rules {
 		types = append(types, rule.node)
 	}
-	r, err := prepareTreePass(ctx, p.upstream, types, model != nil)
+	r, err := prepareTreePass(ctx, p.upstream, types)
 	if err != nil {
 		return nil, err
 	}
@@ -326,8 +326,11 @@ func (a *lowerAnalysis) findBuildResult(arg lowerArg) {
 }
 
 func (a *lowerAnalysis) shape(typ reflect.Type) lowerShape {
-	if typ.PkgPath() == leanImport && strings.HasPrefix(typ.Name(), "List[") {
-		return listShape(a.shape(typ.Field(0).Type.Elem().Field(0).Type).value)
+	if item, ok := listElement(typ); ok {
+		return listShape(a.shape(item).value)
+	}
+	if value, ok := optionElement(typ); ok && !a.isSpan(typ) {
+		return optionShape(a.shape(value).value)
 	}
 	name := a.typeName(typ)
 	a.values[name] = typ
@@ -338,6 +341,12 @@ func listShape(item string) lowerShape {
 		return lowerShape{}
 	}
 	return lowerShape{"lean.List[" + item + "]", item}
+}
+func optionShape(value string) lowerShape {
+	if value == "" {
+		return lowerShape{}
+	}
+	return lowerShape{value: "lean.Option[" + value + "]"}
 }
 func shapeFromName(name string) lowerShape {
 	if item, ok := strings.CutPrefix(name, "lean.List["); ok {
@@ -431,8 +440,15 @@ func (a *lowerAnalysis) arg(n *lowerNode, arg lowerArg, expected lowerShape) (lo
 				return actual, fmt.Errorf("%s is not a child", field.name)
 			}
 			childExpected := expected
-			if arg.kind == "splice" && !field.list {
-				return actual, fmt.Errorf("Splice requires a list child, got %s", field.name)
+			if arg.kind == "splice" && !field.list && !field.optional {
+				return actual, fmt.Errorf("Splice requires a list or optional child, got %s", field.name)
+			}
+			if field.optional && arg.kind != "splice" {
+				value, ok := strings.CutPrefix(expected.value, "lean.Option[")
+				if expected.value != "" && !ok {
+					return actual, fmt.Errorf("optional child %s requires an optional result", field.name)
+				}
+				childExpected = shapeFromName(strings.TrimSuffix(value, "]"))
 			}
 			if field.list && arg.kind != "splice" {
 				if expected.value != "" && expected.item == "" {
@@ -446,6 +462,9 @@ func (a *lowerAnalysis) arg(n *lowerNode, arg lowerArg, expected lowerShape) (lo
 			actual = a.shapes[field.sort]
 			if field.list && arg.kind != "splice" {
 				actual = listShape(actual.value)
+			}
+			if field.optional && arg.kind != "splice" {
+				actual = optionShape(actual.value)
 			}
 		} else {
 			actual = a.shape(typ)

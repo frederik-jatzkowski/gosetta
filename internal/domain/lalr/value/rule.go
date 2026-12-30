@@ -4,4 +4,6 @@ package lalrvalue
 type Rule struct {
 	Left  int
 	Right []int
+	// Neutral rules take no part in precedence, so their conflicts are reported.
+	Neutral bool
 }

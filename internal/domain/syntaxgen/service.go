@@ -48,6 +48,31 @@ func (s Service) Compile(g syntaxgenvalue.Grammar) (syntaxgenvalue.Model, error)
 		ids[sort.Name] = len(names)
 		names = append(names, sort.Name)
 	}
+	var helpers []helperRule
+	for _, repetition := range g.Repetitions {
+		for _, symbol := range append([]string{repetition.Element}, repetition.Delimiter...) {
+			if ids[symbol] == 0 {
+				return m, fmt.Errorf("%s refers to unknown symbol %q", repetition.Name(), symbol)
+			}
+		}
+		if ids[repetition.Name()] != 0 {
+			return m, fmt.Errorf("duplicate %s", repetition.Name())
+		}
+	}
+	for _, repetition := range g.Repetitions {
+		expanded := expand(repetition)
+		if !repetition.Optional && ids[repetition.ItemsName()] != 0 {
+			// Another form of the same list already defines the elements.
+			expanded = expanded[:len(expanded)-2]
+		}
+		for _, rule := range expanded {
+			if ids[rule.left] == 0 {
+				ids[rule.left] = len(names)
+				names = append(names, rule.left)
+			}
+		}
+		helpers = append(helpers, expanded...)
+	}
 	if ids[g.Start] < termCount {
 		return m, fmt.Errorf("start %q must be an AST sort", g.Start)
 	}
@@ -69,6 +94,18 @@ func (s Service) Compile(g syntaxgenvalue.Grammar) (syntaxgenvalue.Model, error)
 		}
 		m.Variants[statement.Left] = append(m.Variants[statement.Left], statement)
 		m.Rules = append(m.Rules, rule)
+	}
+
+	for _, helper := range helpers {
+		rule := lalrvalue.Rule{Left: ids[helper.left], Neutral: true}
+		for _, name := range helper.right {
+			rule.Right = append(rule.Right, ids[name])
+		}
+		m.Rules = append(m.Rules, rule)
+		m.Helpers = append(m.Helpers, helper.helper)
+	}
+	if err := checkDelimiters(g.Repetitions, m.Rules, ids); err != nil {
+		return m, err
 	}
 
 	precedence := make(map[int]lalrvalue.Precedence)

@@ -85,8 +85,8 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 	} else {
 		fmt.Fprintln(&out, "  state + 1")
 	}
-	fmt.Fprintf(&out, "\nprivate def failure (code message : List UInt8) (span : Option %s) : Except %s α :=\n  .error (%s %s code message span)\n\nmutual\n",
-		leanSourceSpan(), failure, leanDiagnosticsAt(), leanBytes(m.ctx.Package))
+	fmt.Fprintf(&out, "\nprivate def failure (code message : List UInt8) (span : Option %s) : Except %s α :=\n  .error (%s %s code message span)\n\n%s",
+		leanSourceSpan(), failure, leanDiagnosticsAt(), leanBytes(m.ctx.Package), leanWalkers)
 	lists := map[string]bool{}
 	for _, s := range r.sorts {
 		fmt.Fprintf(&out, "def run%s%s (state : %s) : %s → Except %s (%s × %s)\n",
@@ -113,6 +113,9 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 					if f.list {
 						call += "List"
 						lists[f.sort] = true
+					}
+					if f.optional {
+						call = leanOptionalWalker("run", f.sort)
 					}
 					child, next := fmt.Sprintf("child%d", i), fmt.Sprintf("state%d", i)
 					fmt.Fprintf(&out, "    let (%s, %s) ← %s%s %s %s\n", child, next, call, inputs, state, value)
@@ -150,6 +153,10 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 		fmt.Fprintf(&out, "def run%sList%s (state : %s) : List %s → Except %s (List %s × %s)\n",
 			name, params, stateType, leanGoName(r.ast, name), failure, leanGoName(m.importPath(), name), stateType)
 		fmt.Fprintf(&out, "  | [] => pure ([], state)\n  | head :: tail => do\n    let (first, next) ← run%s%s state head\n    let (rest, final) ← run%sList%s next tail\n    pure (first :: rest, final)\n\n", name, inputs, name, inputs)
+	}
+	for _, name := range optionalSorts(r.sorts) {
+		fmt.Fprintf(&out, "def %s%s (state : %s) : Option %s → Except %s (Option %s × %s)\n  | none => pure (none, state)\n  | some value => do\n    let (node, next) ← run%s%s state value\n    pure (some node, next)\n\n",
+			leanOptionalWalker("run", name), params, stateType, leanGoName(r.ast, name), failure, leanGoName(m.importPath(), name), stateType, name, inputs)
 	}
 	final := "_"
 	if index.key != nil {

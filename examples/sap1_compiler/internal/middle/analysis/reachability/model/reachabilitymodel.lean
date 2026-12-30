@@ -6,9 +6,9 @@ namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler
 
 namespace «fold»
 
-def count {S : Type} (step : _root_.UInt64 → S → S) : Nat → _root_.UInt64 → S → S
-  | 0, _, state => state
-  | n + 1, index, state => count step n (index + 1) (step index state)
+set_option linter.unusedVariables false in
+def count {S : Type} (step : (_root_.UInt64 → S → S)) (n : _root_.Nat) (index : _root_.UInt64) (state : S) : S :=
+  (match n with | 0 => state | _root_.Nat.succ n => (let next := (step index state); (count step n (index + 1) next)))
 
 end «fold»
 
@@ -17,22 +17,27 @@ structure «Reachability» where
   «field:Skip» : _root_.UInt64
   «field:Reached» : (_root_.Std.TreeMap _root_.UInt64 _root_.Bool _root_.Ord.compare)
 
+set_option linter.unusedVariables false in
 def «discover» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability») («local:1» : _root_.UInt64) : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability» :=
-  (if (if (_root_.Decidable.decide («local:1» = («local:0»).«field:Skip»)) then _root_.Bool.true else (_root_.Option.getD (_root_.Std.TreeMap.get? («local:0»).«field:Reached» «local:1») _root_.Bool.false)) then «local:0» else (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability».mk («local:0»).«field:Graph» («local:0»).«field:Skip» (_root_.Std.TreeMap.insert («local:0»).«field:Reached» «local:1» _root_.Bool.true)))
+  (if (if (_root_.Decidable.decide («local:1» = («local:0»).«field:Skip»)) then true else (_root_.Option.getD (_root_.Std.TreeMap.get? («local:0»).«field:Reached» «local:1») false)) then «local:0» else (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability».mk («local:0»).«field:Graph» («local:0»).«field:Skip» (_root_.Std.TreeMap.insert («local:0»).«field:Reached» «local:1» true)))
 
 structure «Successors» where
-  «field:Edges» : (_root_.Array _root_.UInt64)
+  «field:Edges» : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«BlockIndex»)
   «field:State» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability»
 
+set_option linter.unusedVariables false in
 def «walkSuccessor» («local:0» : _root_.UInt64) («local:1» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Successors») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Successors» :=
   (let «local:2» := (_root_.Option.getD ((«local:1»).«field:Edges»)[(«local:0»).toNat]? ((«local:1»).«field:State»).«field:Skip»); (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Successors».mk («local:1»).«field:Edges» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«discover» («local:1»).«field:State» «local:2»)))
 
+set_option linter.unusedVariables false in
 def «walkBlock» («local:0» : _root_.UInt64) («local:1» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability» :=
-  (if (!(_root_.Option.getD (_root_.Std.TreeMap.get? («local:1»).«field:Reached» «local:0») _root_.Bool.false)) then «local:1» else (let «local:2» := (_root_.Option.getD (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$SuccessorFrom» («local:1»).«field:Graph» «local:0») (#[] : (_root_.Array _root_.UInt64))); ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«fold».count _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«walkSuccessor» ((_root_.UInt64.ofNat («local:2»).size)).toNat 0 (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Successors».mk «local:2» «local:1»))).«field:State»))
+  (if (!(_root_.Option.getD (_root_.Std.TreeMap.get? («local:1»).«field:Reached» «local:0») false)) then «local:1» else (let «local:2» := (_root_.Option.getD (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$SuccessorFrom» («local:1»).«field:Graph» «local:0») (#[] : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«BlockIndex»))); ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«fold».count _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«walkSuccessor» ((_root_.UInt64.ofNat («local:2»).size)).toNat 0 (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Successors».mk «local:2» «local:1»))).«field:State»))
 
-def «scan» (_ : _root_.UInt64) («local:1» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability» :=
-  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«fold».count _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«walkBlock» ((_root_.UInt64.ofNat ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$Blocks» («local:1»).«field:Graph»)).size)).toNat 0 «local:1»)
+set_option linter.unusedVariables false in
+def «scan» (_ : _root_.UInt64) («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability» :=
+  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«fold».count _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«walkBlock» ((_root_.UInt64.ofNat ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$Blocks» («local:0»).«field:Graph»)).size)).toNat 0 «local:0»)
 
+set_option linter.unusedVariables false in
 def «Reachable» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph») («local:1» : _root_.UInt64) : (_root_.Std.TreeMap _root_.UInt64 _root_.Bool _root_.Ord.compare) :=
   (let «local:2» := (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachability».mk «local:0» «local:1» (_root_.Std.TreeMap.empty : (_root_.Std.TreeMap _root_.UInt64 _root_.Bool _root_.Ord.compare))); (let «local:3» := (_root_.Option.getD ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$Entry» «local:0»))[((0 : _root_.UInt64)).toNat]? «local:1»); ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«fold».count _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«scan» ((_root_.UInt64.ofNat ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$Blocks» «local:0»)).size)).toNat 0 (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«discover» «local:2» «local:3»))).«field:Reached»))
 
@@ -45,47 +50,57 @@ structure «facts» where
   «field:Reached» : (_root_.Std.TreeMap _root_.UInt64 _root_.Bool _root_.Ord.compare)
   «field:Entries» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry»)
 
+set_option linter.unusedVariables false in
 def «collect» («local:0» : _root_.UInt64) («local:1» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«facts») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«facts» :=
-  (let «local:2» := (_root_.Option.getD ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$Blocks» («local:1»).«field:Graph»))[(«local:0»).toNat]? (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Block».mk (0 : _root_.UInt64))); (let «local:3» := (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry».mk («local:2»).«field:ID» (_root_.Option.getD (_root_.Std.TreeMap.get? («local:1»).«field:Reached» «local:0») _root_.Bool.false)); (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«facts».mk («local:1»).«field:Graph» («local:1»).«field:Reached» (_root_.List.cons «local:3» («local:1»).«field:Entries»))))
+  (let «local:3» := (_root_.Option.getD ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$Blocks» («local:1»).«field:Graph»))[(«local:0»).toNat]? (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Block».mk (0 : _root_.UInt64))); (let «local:2» := (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry».mk («local:3»).«field:ID» (_root_.Option.getD (_root_.Std.TreeMap.get? («local:1»).«field:Reached» «local:0») false)); (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«facts».mk («local:1»).«field:Graph» («local:1»).«field:Reached» (_root_.List.cons «local:2» («local:1»).«field:Entries»))))
 
+set_option linter.unusedVariables false in
 def «Compute» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph») : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry») :=
   (let «local:1» := (_root_.UInt64.ofNat ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model».«Graph$Blocks» «local:0»)).size); ((_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«fold».count _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«collect» («local:1»).toNat 0 (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«facts».mk «local:0» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Reachable» «local:0» «local:1») ([] : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry»))))).«field:Entries»)
 
 inductive «FactNode» where
-  | mk («field:Entry» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry») («field:Left» : (_root_.Option «FactNode»)) («field:Right» : (_root_.Option «FactNode»)) : «FactNode»
+  | mk : (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry» → (_root_.Option «FactNode») → (_root_.Option «FactNode») → «FactNode»)
 
-def «FactNode».«field:Entry» : «FactNode» → _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry»
-  | .mk value _ _ => value
+set_option linter.unusedVariables false in
+def «FactNode».«field:Entry» (node : «FactNode») : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry» :=
+  (match node with | _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk value _ _ => value)
 
-def «FactNode».«field:Left» : «FactNode» → (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)
-  | .mk _ value _ => value
+@[simp] theorem «FactNode».«field_mk:Entry» (arg0 : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry») (arg1 : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (arg2 : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) : ((«FactNode».«field:Entry» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk arg0 arg1 arg2)) = arg0) := rfl
 
-@[local simp] theorem «FactNode».«box_size:Left» (node fallback : «FactNode»)
+set_option linter.unusedVariables false in
+def «FactNode».«field:Left» (node : «FactNode») : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode») :=
+  (match node with | _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk _ value _ => value)
+
+@[simp] theorem «FactNode».«field_mk:Left» (arg0 : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry») (arg1 : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (arg2 : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) : ((«FactNode».«field:Left» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk arg0 arg1 arg2)) = arg1) := rfl
+
+@[local simp] theorem «FactNode».«box_size:Left» (node : «FactNode») (fallback : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)
     (present : node.«field:Left».isSome = true) :
     sizeOf (node.«field:Left».getD fallback) < sizeOf node := by
   cases node with
-  | mk arg0 arg1 arg2 =>
-    cases arg1 <;> simp_all [«FactNode».«field:Left»] <;> omega
+  | mk arg0 arg1 arg2 => cases arg1 <;> simp_all [«FactNode».«field:Left»] <;> omega
+grind_pattern «FactNode».«box_size:Left» => node.«field:Left».getD fallback
 
-def «FactNode».«field:Right» : «FactNode» → (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)
-  | .mk _ _ value => value
+set_option linter.unusedVariables false in
+def «FactNode».«field:Right» (node : «FactNode») : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode») :=
+  (match node with | _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk _ _ value => value)
 
-@[local simp] theorem «FactNode».«box_size:Right» (node fallback : «FactNode»)
+@[simp] theorem «FactNode».«field_mk:Right» (arg0 : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry») (arg1 : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (arg2 : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) : ((«FactNode».«field:Right» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk arg0 arg1 arg2)) = arg2) := rfl
+
+@[local simp] theorem «FactNode».«box_size:Right» (node : «FactNode») (fallback : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)
     (present : node.«field:Right».isSome = true) :
     sizeOf (node.«field:Right».getD fallback) < sizeOf node := by
   cases node with
-  | mk arg0 arg1 arg2 =>
-    cases arg2 <;> simp_all [«FactNode».«field:Right»] <;> omega
+  | mk arg0 arg1 arg2 => cases arg2 <;> simp_all [«FactNode».«field:Right»] <;> omega
+grind_pattern «FactNode».«box_size:Right» => node.«field:Right».getD fallback
 
 structure «Index» where
   «field:Root» : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)
 
 set_option linter.unusedVariables false in
 set_option linter.unusedSimpArgs false in
-
 def «lookupFact» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode») («local:1» : _root_.UInt64) : (_root_.Option _root_.Bool) :=
-  (if «_guard» : (_root_.Decidable.decide («local:1» = ((«local:0»).«field:Entry»).«field:Key»)) then (_root_.Option.some ((«local:0»).«field:Entry»).«field:Fact») else (if «_guard» : (_root_.Decidable.decide («local:1» < ((«local:0»).«field:Entry»).«field:Key»)) then (if «_guard» : (_root_.Option.isSome («local:0»).«field:Left») then («lookupFact» (_root_.Option.getD («local:0»).«field:Left» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry».mk (0 : _root_.UInt64) _root_.Bool.false) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)))) «local:1») else (_root_.Option.none : (_root_.Option _root_.Bool))) else (if «_guard» : (_root_.Option.isSome («local:0»).«field:Right») then («lookupFact» (_root_.Option.getD («local:0»).«field:Right» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry».mk (0 : _root_.UInt64) _root_.Bool.false) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)))) «local:1») else (_root_.Option.none : (_root_.Option _root_.Bool)))))
-termination_by (let «node» := «local:0»; let «key» := «local:1»; (sizeOf node : _root_.Nat))
+  (if «_guard» : (_root_.Decidable.decide («local:1» = ((«local:0»).«field:Entry»).«field:Key»)) then (_root_.Option.some ((«local:0»).«field:Entry»).«field:Fact») else (if «_guard» : (_root_.Decidable.decide («local:1» < ((«local:0»).«field:Entry»).«field:Key»)) then (if «_guard» : (_root_.Option.isSome («local:0»).«field:Left») then («lookupFact» (_root_.Option.getD («local:0»).«field:Left» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry».mk (0 : _root_.UInt64) false) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)))) «local:1») else (_root_.Option.none : (_root_.Option _root_.Bool))) else (if «_guard» : (_root_.Option.isSome («local:0»).«field:Right») then («lookupFact» (_root_.Option.getD («local:0»).«field:Right» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry».mk (0 : _root_.UInt64) false) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)))) «local:1») else (_root_.Option.none : (_root_.Option _root_.Bool)))))
+termination_by (let «key» := «local:1»; (let «node» := «local:0»; ((sizeOf node) : _root_.Nat)))
 decreasing_by
   all_goals simp_wf
   all_goals first
@@ -95,9 +110,11 @@ decreasing_by
         UInt8.lt_iff_toNat_lt, UInt16.lt_iff_toNat_lt, UInt32.lt_iff_toNat_lt, UInt64.lt_iff_toNat_lt,
         UInt8.le_iff_toNat_le, UInt16.le_iff_toNat_le, UInt32.le_iff_toNat_le, UInt64.le_iff_toNat_le,
         ← UInt8.toNat_inj, ← UInt16.toNat_inj, ← UInt32.toNat_inj, ← UInt64.toNat_inj] <;> omega
+    | grind [→ _root_.List.sizeOf_lt_of_mem]
     | fail "go-lean could not prove that the recursive call decreases its termination measure"
 
+set_option linter.unusedVariables false in
 def «Index$Lookup» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Index») («local:1» : _root_.UInt64) : (_root_.Option _root_.Bool) :=
-  (if (_root_.Option.isSome («local:0»).«field:Root») then (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«lookupFact» (_root_.Option.getD («local:0»).«field:Root» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry».mk (0 : _root_.UInt64) _root_.Bool.false) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)))) «local:1») else (_root_.Option.none : (_root_.Option _root_.Bool)))
+  (if (_root_.Option.isSome («local:0»).«field:Root») then (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«lookupFact» (_root_.Option.getD («local:0»).«field:Root» (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode».mk (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«Entry».mk (0 : _root_.UInt64) false) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)) (_root_.Option.none : (_root_.Option _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model».«FactNode»)))) «local:1») else (_root_.Option.none : (_root_.Option _root_.Bool)))
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/reachability/model»

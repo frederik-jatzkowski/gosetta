@@ -85,7 +85,7 @@ func (p *TransformSpec) generate(ctx stageContext, model *leanPassModel) ([]Sour
 	for _, rule := range p.rules.entries {
 		sorts = append(sorts, rule.sort)
 	}
-	r, err := prepareTreePassFor(ctx, p.upstream, sorts, model != nil, true)
+	r, err := prepareTreePassFor(ctx, p.upstream, sorts, true)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +217,7 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *
 		}
 		out.WriteString("}\n")
 	}
-	for _, sort := range transformListSorts(r.sorts) {
+	for _, sort := range listSorts(r.sorts) {
 		typ := "lean.List[ast." + sort + "]"
 		fmt.Fprintf(&out, `func walk%sList(input %s%s) %s[%s] {
  reversed := lean.FoldList(input, %s[%s]{}, func(node ast.%s, acc %s[%s]) %s[%s] {
@@ -227,6 +227,15 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *
  return %s[%s]{Value: lean.FoldList(reversed.Value, %s{}, lean.Cons[ast.%s]), Changed: reversed.Changed}
 }
 `, sort, typ, params, step, typ, step, typ, sort, step, typ, step, typ, sort, args, step, typ, step, typ, typ, sort)
+	}
+	for _, sort := range optionalSorts(r.sorts) {
+		typ := "lean.Option[ast." + sort + "]"
+		fmt.Fprintf(&out, `func %[1]s(input %[2]s%[3]s) %[4]s[%[2]s] {
+ if !input.IsSome() { return %[4]s[%[2]s]{Value: input} }
+ child := walk%[5]s(input.UnwrapOr(ast.%[5]s{})%[6]s)
+ return %[4]s[%[2]s]{Value: lean.Some(child.Value), Changed: child.Changed}
+}
+`, optionalWalker(sort), typ, params, step, sort, args)
 	}
 	root := "ast." + r.root
 	fmt.Fprintf(&out, "\n// Run transforms one tree.\nfunc Run(program %s%s) %s[%s] { return walk%s(program%s) }\n", root, params, step, root, r.root, args)
@@ -279,6 +288,9 @@ func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVar
 		if field.list {
 			walker += "List"
 		}
+		if field.optional {
+			walker = optionalWalker(field.sort)
+		}
 		child := "child" + field.name
 		fmt.Fprintf(out, "%s := %s(node.%s%s)\nnode.%s = %s.Value\n", child, walker, field.name, args, field.name, child)
 		changed = append(changed, child+".Changed")
@@ -292,22 +304,6 @@ func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVar
 		fmt.Fprintf(out, ", Changed: %s", strings.Join(changed, " || "))
 	}
 	out.WriteString("}\n")
-}
-
-func transformListSorts(sorts []attrSort) []string {
-	var names []string
-	seen := map[string]bool{}
-	for _, sort := range sorts {
-		for _, variant := range sort.variants {
-			for _, field := range variant.fields {
-				if field.list && !seen[field.sort] {
-					seen[field.sort] = true
-					names = append(names, field.sort)
-				}
-			}
-		}
-	}
-	return names
 }
 
 // Generate writes the artifacts owned by this spec.

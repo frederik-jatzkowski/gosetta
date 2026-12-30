@@ -3,17 +3,29 @@ import Std
 
 namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model»
 
-def «PointEntry» : _root_.UInt64 := (0 : _root_.UInt64)
+set_option linter.unusedVariables false in
+def «PointEntry» : _root_.UInt64 :=
+  0
 
-def «PointImmediate» : _root_.UInt64 := (1 : _root_.UInt64)
+set_option linter.unusedVariables false in
+def «PointImmediate» : _root_.UInt64 :=
+  1
 
-def «PointLoad» : _root_.UInt64 := (2 : _root_.UInt64)
+set_option linter.unusedVariables false in
+def «PointLoad» : _root_.UInt64 :=
+  2
 
-def «PointStore» : _root_.UInt64 := (3 : _root_.UInt64)
+set_option linter.unusedVariables false in
+def «PointStore» : _root_.UInt64 :=
+  3
 
-def «PointArithmetic» : _root_.UInt64 := (4 : _root_.UInt64)
+set_option linter.unusedVariables false in
+def «PointArithmetic» : _root_.UInt64 :=
+  4
 
-def «PointOutput» : _root_.UInt64 := (5 : _root_.UInt64)
+set_option linter.unusedVariables false in
+def «PointOutput» : _root_.UInt64 :=
+  5
 
 structure «Point» where
   «field:ID» : _root_.UInt64
@@ -21,15 +33,19 @@ structure «Point» where
   «field:Slot» : _root_.UInt64
   «field:Value» : _root_.Int64
 
+set_option linter.unusedVariables false in
 def «Point$UseID» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point») : _root_.UInt64 :=
   («local:0»).«field:ID»
 
+set_option linter.unusedVariables false in
 def «Point$UseKind» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point») : _root_.UInt64 :=
   («local:0»).«field:Kind»
 
+set_option linter.unusedVariables false in
 def «Point$UseSlot» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point») : _root_.UInt64 :=
   («local:0»).«field:Slot»
 
+set_option linter.unusedVariables false in
 def «Point$UseValue» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point») : _root_.Int64 :=
   («local:0»).«field:Value»
 
@@ -38,12 +54,15 @@ structure «Cell» where
   «field:Slot» : _root_.UInt64
   «field:Value» : _root_.Int64
 
+set_option linter.unusedVariables false in
 def «Cell$UseID» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell») : _root_.UInt64 :=
   («local:0»).«field:ID»
 
+set_option linter.unusedVariables false in
 def «Cell$UseSlot» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell») : _root_.UInt64 :=
   («local:0»).«field:Slot»
 
+set_option linter.unusedVariables false in
 def «Cell$UseValue» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell») : _root_.Int64 :=
   («local:0»).«field:Value»
 
@@ -51,9 +70,11 @@ structure «SuccessorEdge» where
   «field:From» : _root_.UInt64
   «field:To» : _root_.UInt64
 
+set_option linter.unusedVariables false in
 def «SuccessorEdge$UseFrom» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«SuccessorEdge») : _root_.UInt64 :=
   («local:0»).«field:From»
 
+set_option linter.unusedVariables false in
 def «SuccessorEdge$UseTo» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«SuccessorEdge») : _root_.UInt64 :=
   («local:0»).«field:To»
 
@@ -64,22 +85,27 @@ abbrev «CellIndex» : Type := _root_.UInt64
 structure «Graph» where
   «field:PointsData» : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point»)
   «field:CellsData» : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell»)
-  «field:SuccessorData» : (_root_.Array (_root_.Array _root_.UInt64))
-  «field:EntryData» : (_root_.Array _root_.UInt64)
+  «field:SuccessorData» : (_root_.Array (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«PointIndex»))
+  «field:EntryData» : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«PointIndex»)
 
+set_option linter.unusedVariables false in
 def «Graph$Points» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph») : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point») :=
   («local:0»).«field:PointsData»
 
+set_option linter.unusedVariables false in
 def «Graph$Cells» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph») : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell») :=
   («local:0»).«field:CellsData»
 
-def «Graph$SuccessorFrom» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph») («local:1» : _root_.UInt64) : (_root_.Option (_root_.Array _root_.UInt64)) :=
+set_option linter.unusedVariables false in
+def «Graph$SuccessorFrom» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph») («local:1» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«PointIndex») : (_root_.Option (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«PointIndex»)) :=
   ((«local:0»).«field:SuccessorData»)[(«local:1»).toNat]?
 
-def «Graph$Entry» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph») : (_root_.Array _root_.UInt64) :=
+set_option linter.unusedVariables false in
+def «Graph$Entry» («local:0» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph») : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«PointIndex») :=
   («local:0»).«field:EntryData»
 
+set_option linter.unusedVariables false in
 def «EmptyGraph» : _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph» :=
-  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph».mk (#[] : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point»)) (#[] : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell»)) (#[] : (_root_.Array (_root_.Array _root_.UInt64))) (#[] : (_root_.Array _root_.UInt64)))
+  (_root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Graph».mk (#[] : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point»)) (#[] : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell»)) (#[] : (_root_.Array (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«PointIndex»))) (#[] : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«PointIndex»)))
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model»

@@ -1,0 +1,21 @@
+//go:build gosetta
+
+package marked
+
+import (
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/ir"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Tree() *gosetta.AttrTreeSpec[uint32] {
+	f := gosetta.Attributes().TreeFactory[uint32]()
+	return f.From(ir.Spec(), "Mark", f.On[ir.Constant](), f.On[ir.Item]())
+}
+
+func Spec() *gosetta.AttrSpec {
+	f := gosetta.Attributes().PassFactory(Tree(), ir.Spec())
+	return f.Pass(f.Indices(), f.Rules(
+		f.For[ir.Constant]().Use(1),
+		f.For[ir.Item]().Use(2),
+	))
+}

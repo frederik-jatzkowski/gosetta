@@ -35,6 +35,46 @@ shift/reduce conflicts and any reduce/reduce conflicts. A token can be
 valid in the lexer and still produce a syntax error if the grammar
 never accepts it.
 
+## Lists and optional parts
+
+`List` binds any number of elements to a `lean.List` field in source order, and
+`NonEmptyList` requires at least one. `Optional` binds a part that may be absent
+to a `lean.Option` field. All three take a sort and a field name.
+
+~~~go
+comma, semicolon := f.Term[tokens.CommaToken](), f.Term[tokens.SemicolonToken]()
+
+f.Production(fn, "FnDecl",
+    f.Term[tokens.FnToken](), f.Payload[tokens.IdentToken]("Name"),
+    f.Term[tokens.LParenToken](),
+    f.List(param, "Params").DelimitedBy(comma).AllowTrailing(),
+    f.Term[tokens.RParenToken](),
+    f.Optional(result, "Result"),
+    f.Term[tokens.LBraceToken](),
+    f.List(stmt, "Body").DelimitedBy(semicolon).RequireTrailing(),
+    f.Term[tokens.RBraceToken](),
+)
+~~~
+
+| List | Accepted input |
+| --- | --- |
+| `f.List(item, "Items")` | `a b c` |
+| `.DelimitedBy(comma)` | `a, b, c` |
+| `.DelimitedBy(comma).AllowTrailing()` | `a, b, c` or `a, b, c,` |
+| `.DelimitedBy(comma).RequireTrailing()` | `a, b, c,` |
+
+An empty list has no delimiter, also with `RequireTrailing`. Brackets belong to
+the surrounding production.
+
+A delimiter is a sequence of one or more `Term` and `NonTerm` symbols. To accept
+alternatives, use a nonterminal with one production for each. The AST does not
+contain delimiters, so generation rejects a delimiter that binds a field. It also
+rejects one that can match empty input.
+
+Elements and optional parts are sorts. For a list of identifiers, add a sort with
+one payload. The grammar must stay unambiguous. For example, a list without a
+delimiter cannot be followed by its own element.
+
 ## Source spans
 
 Every generated node has the field `Span lean.Option[build.SourceSpan]` and
@@ -43,6 +83,9 @@ the accessor `UseSpan`. The grammar does not mention them, and the names
 
 - A node covers its first to its last non-empty symbol, including delimiters
   such as parentheses.
+- A list element excludes the delimiter after it. The parent includes all of
+  them. Lists and optional parts have no span of their own, and an absent part
+  or an empty list does not extend its parent.
 - An empty production has zero width. It starts at the next token, or at the
   end of the input.
 
@@ -74,6 +117,9 @@ frontend calls a parser operation under the generated diagnostic contract.
 | `NonTerminal(name)`, `Production(sort, variant, symbols...)` | Name a sort and define an alternative that constructs a variant. |
 | `Term[Token]()`, `NonTerm(sort)` | Match a token or a nonterminal without binding a field. |
 | `Payload[Token](field)`, `Child(sort, field)` | Bind a token payload or a parsed child. |
+| `List(sort, field)`, `NonEmptyList(sort, field)` | Bind a list of parsed children. |
+| `DelimitedBy(symbol, rest...)`, `AllowTrailing()`, `RequireTrailing()` | Set the delimiter of a list and whether it may or must follow the last element. |
+| `Optional(sort, field)` | Bind a child that may be absent. |
 | `Productions(rules...)`, `Precedence(levels...)` | Group grammar alternatives and precedence levels. |
 | `Left(term, sameLevel...)`, `Right(term, sameLevel...)` | Declare one precedence level with its associativity. |
 | `AST(spec)`, `Parser(spec, astStage)` | Build the AST and parser stages. |

@@ -175,6 +175,9 @@ def collectFailure (state : Findings) (result : Except %s α) : Findings :=
 				if field.list {
 					name += "List"
 				}
+				if field.optional {
+					name = leanOptionalWalker("check", field.sort)
+				}
 				if collecting {
 					next := fmt.Sprintf("child%d", i)
 					fmt.Fprintf(&out, "    let %s := %s %s %s\n", next, name, fields[i], state)
@@ -216,6 +219,14 @@ def collectFailure (state : Findings) (result : Except %s α) : Findings :=
 			}
 		}
 	}
+	for _, name := range optionalSorts(r.sorts) {
+		fmt.Fprintf(&out, "def %s : Option %s → %s\n", leanOptionalWalker("check", name), leanGoName(r.ast, name), checkType)
+		if collecting {
+			fmt.Fprintf(&out, "  | none, state => state\n  | some value, state => check%s value state\n\n", name)
+		} else {
+			fmt.Fprintf(&out, "  | none => pure ()\n  | some value => check%s value\n\n", name)
+		}
+	}
 	fmt.Fprintln(&out, "end")
 	root := leanGoName(r.ast, r.root)
 	fmt.Fprintf(&out, "\ndef Run (program : %s) : Except %s %s :=", root, failure, root)
@@ -227,6 +238,10 @@ def collectFailure (state : Findings) (result : Except %s α) : Findings :=
 	fmt.Fprintf(&out, "\nend %s\n", m.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
 }
+
+// leanWalkers opens the mutual block of a pass. Every walker takes the inputs of
+// the whole pass, and those of leaf nodes may not use them.
+const leanWalkers = "set_option linter.unusedVariables false in\nmutual\n"
 
 func leanArgs(args []string) string {
 	if len(args) == 0 {

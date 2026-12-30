@@ -35,27 +35,19 @@ func (a App) EmitAst(g syntaxgenvalue.Grammar) (string, error) {
 		for _, variant := range m.Variants[sort.Name] {
 			fmt.Fprintf(&out, "\ntype %s struct {\n", variant.Variant)
 			for _, field := range variant.Fields {
-				kind := variant.Right[field.Position]
-				if field.TokenField != "" {
-					kind = field.ValueType
-				}
-				fmt.Fprintf(&out, "%s %s\n", field.Name, kind)
+				fmt.Fprintf(&out, "%s %s\n", field.Name, field.Type(""))
 			}
 			out.WriteString("Span lean.Option[gosetta.SourceSpan]\n}\n")
 		}
 		for _, variant := range m.Variants[sort.Name] {
 			for _, field := range variant.Fields {
 				name := "Use" + field.Name
-				kind := variant.Right[field.Position]
-				if field.TokenField != "" {
-					kind = field.ValueType
-				}
 				for _, other := range variant.Fields {
 					if name == other.Name {
 						return "", fmt.Errorf("variant %s: accessor %s conflicts with a field", variant.Variant, name)
 					}
 				}
-				fmt.Fprintf(&out, "\n//golean:export\nfunc (node %s) %s() %s { return node.%s }\n", variant.Variant, name, kind, field.Name)
+				fmt.Fprintf(&out, "\n//golean:export\nfunc (node %s) %s() %s { return node.%s }\n", variant.Variant, name, field.Type(""), field.Name)
 			}
 			fmt.Fprintf(&out, "\n// UseSpan returns the source range of the node, if it has one.\n//\n//golean:export\nfunc (node %s) UseSpan() lean.Option[gosetta.SourceSpan] { return node.Span }\n", variant.Variant)
 		}

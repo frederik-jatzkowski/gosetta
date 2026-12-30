@@ -190,12 +190,10 @@ func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
 	}
 }
 
-func TestLowerRejectsRecursiveIRList(t *testing.T) {
-	f := gosetta.IR().LoweringFactory[int64](desugarIR(), desugarIR())
-	value := f.For[core.Value]()
-	spec := f.Pass(mapping.InitialCoreContext, value.Build(core.MakeValue, value.Field(core.Value.UseValue)))
-	if _, err := specgen.Render(spec, desugarContext()); err == nil || !strings.Contains(err.Error(), "recursive list walk") {
-		t.Fatalf("expected a recursive list diagnostic, got %v", err)
+func TestGeneratedLists(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "go", "test", "./testdata/lists/...")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("generated list fixture failed: %v\n%s", err, output)
 	}
 }
 

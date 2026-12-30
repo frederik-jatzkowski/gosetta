@@ -62,10 +62,23 @@ tasks:
       - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/irchain/annotated/model
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/irchain/gen/main.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/optional/gen/main.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/tokens.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/trees.go
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/syntax
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/ir
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/bindings.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/resolved_tree.go
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/resolved/model
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/passes.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/uses.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/pipelines.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/plain.go
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/plain/marked
       - task: sap1:generate
       - go tool go-lean transpile ./...
       - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/irchain/...
       - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/optional/...
+      - go tool go-lean transpile ./examples/minicalc/internal/tooling/testdata/lists/...
 
   sap1:generate:
     desc: Regenerate the SAP-1 compiler in prerequisite order

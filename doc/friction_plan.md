@@ -1,6 +1,6 @@
 # Removing friction from Gosetta
 
-**Status:** changes 1 and 8 are approved and implemented. The others are
+**Status:** changes 1, 4, 6 and 8 are approved and implemented. The others are
 proposals and not approved.
 
 Goal: a compiler of realistic size should need no workarounds around Gosetta.
@@ -9,7 +9,7 @@ is lowered through several IRs to bytecode.
 
 This file has two parts:
 
-- [Changes](#changes) proposes ten changes and their complete eDSL surface.
+- [Changes](#changes) proposes eleven changes and their complete eDSL surface.
 - [Plan for changes 1 and 8](#plan-for-changes-1-and-8) describes how to
   implement source spans and generated errors together.
 
@@ -20,13 +20,14 @@ This file has two parts:
 | [1](#1-source-spans-by-default) | Source spans by default | `irFactory.Span` | Yes |
 | [2](#2-numbers) | Unsigned and prefixed numbers | `tokenFactory.Uint64`, `\|` in patterns | No |
 | [3](#3-contextual-words) | Contextual words | `tokenRule.FallbackTo` | No |
-| [4](#4-lists-and-optional-parts) | Lists and optional parts in syntax | `List`, `NonEmptyList`, `Optional`, `OptionalField` | No |
+| [4](#4-lists-and-optional-parts) | Lists and optional parts in syntax | `List`, `NonEmptyList`, `DelimitedBy`, `AllowTrailing`, `RequireTrailing`, `Optional`, `OptionalField` | Only spreading a slice into `Production` |
 | [5](#5-fresh-ids) | Fresh IDs | `OnAll`, `Number` | No |
 | [6](#6-ir-cycles-and-list-fields) | IR cycles and list fields | None, more specs are accepted | Behavior |
 | [7](#7-no-placeholder-rules) | No placeholder lowering rules | None, more specs are accepted | No |
 | [8](#8-useful-generated-errors) | Useful generated errors | None | Codes and messages |
 | [9](#9-abstract-on-more-passes) | `Abstract` on more passes | `AttrSpec.Abstract`, `TransformSpec.Abstract` | No |
 | [10](#10-one-generation-command) | One generation command | `gosetta generate` | No |
+| [11](#11-drivers-modeled-by-go-lean) | Drivers modeled by go-lean | None | Lean proofs |
 
 ### What has been tested
 
@@ -37,9 +38,6 @@ These were checked in throwaway copies, from generation through Go tests and
   lowering and validation.
 - Lists written as two mutually recursive syntax sorts already parse and
   lower correctly.
-- Cycles across IR sorts work in lowering and validation once the check in
-  `IRSpec` is removed. Attribute, definition and transform passes over such
-  trees are untested.
 - `Abstract` on a lowering keeps the Go driver working. Generation succeeds
   without a `lakefile.toml`.
 - go-lean rejects record literals that omit a field.
@@ -178,21 +176,25 @@ work unchanged.
 ### 4. Lists and optional parts
 
 ```go
-func (syntaxFactory) List(sort NonTerminalSymbol, field string, separator ...occurrence) occurrence
-func (syntaxFactory) NonEmptyList(sort NonTerminalSymbol, field string, separator ...occurrence) occurrence
-func (syntaxFactory) Optional(sort NonTerminalSymbol, field string) occurrence
+func (syntaxFactory) List(sort NonTerminalSymbol, field string) listSymbol
+func (syntaxFactory) NonEmptyList(sort NonTerminalSymbol, field string) listSymbol
+func (listSymbol) DelimitedBy(first occurrence, rest ...occurrence) delimitedList
+func (delimitedList) AllowTrailing() trailingList
+func (delimitedList) RequireTrailing() trailingList
+func (syntaxFactory) Optional(sort NonTerminalSymbol, field string) optionalSymbol
 func (irFactory) OptionalField(name string, sort IRSortRef) irField
 
-f.List(decl, "Params", f.Term[tokens.CommaToken]()) // lean.List[Decl]
-f.NonEmptyList(block, "Blocks")                     // lean.List[Block]
-f.Optional(initializer, "Init")                     // lean.Option[Initializer]
-f.OptionalField("Init", value)                      // lean.Option[Value]
+f.List(decl, "Params").DelimitedBy(f.Term[tokens.CommaToken]()).AllowTrailing() // lean.List[Decl]
+f.NonEmptyList(block, "Blocks")                                                 // lean.List[Block]
+f.Optional(initializer, "Init")                                                 // lean.Option[Initializer]
+f.OptionalField("Init", value)                                                  // lean.Option[Value]
 ```
 
-This replaces the pairs of `EmptyX` and `MoreX` productions. A list accepts at
-most one separator, which must be an unbound token. All passes walk these
-fields, and `Child` in a lowering maps over them. Existing grammars that spell
-out their lists keep working.
+This replaces the pairs of `EmptyX` and `MoreX` productions. All passes walk
+these fields. In a lowering, `Child` maps over them and `Splice` also accepts an
+optional part. The [parser guide](../docs/parser.md#lists-and-optional-parts)
+describes the rules for delimiters. Existing grammars that spell out their lists
+keep working.
 
 ### 5. Fresh IDs
 
@@ -236,7 +238,11 @@ f.Field[lean.List[uint64]]("Words"), // lists of scalars and value structs
 ```
 
 `IRSpec` accepts cycles across sorts, as syntax specs already do. It still
-rejects types without a finite default value.
+rejects types without a finite default value, and records that contain
+themselves through direct and optional fields alone, since Go rejects those.
+
+This needed changes in go-lean: mutual recursion, recursion through folds, and
+termination proofs across packages. The handwritten size lemmas are gone.
 
 ### 7. No placeholder rules
 
@@ -300,6 +306,21 @@ needed. It replaces the programs in `tools/gosettagen` and the long list in
 `Taskfile.yml`. A spec must be loadable before its downstream packages exist,
 so every stage still runs in its own process.
 
+### 11. Drivers modeled by go-lean
+
+A pass with a `model` package gets a Go driver and a separate Lean model, and
+`matchesModel` assumes that the two agree. go-lean can now model the recursion
+of these drivers, so it could translate the driver itself. The assumption and
+the second renderer for each kind of pass would go away.
+
+- go-lean does not model string concatenation, which definition and attribute
+  drivers use in their messages.
+- Transform drivers and graph projections use closures and pointers.
+- Most proofs about passes refer to the separate models and would change.
+
+The [list fixture](../examples/minicalc/internal/tooling/testdata/lists/gen/plain.go)
+already checks this path for validation, lowering and attributes with constants.
+
 ### Not included
 
 - **Error recovery.** The parser stops at the first syntax error.
@@ -313,6 +334,7 @@ so every stage still runs in its own process.
 3. Lists and IRs (4, 6)
 4. Lowering and IDs (5, 7)
 5. Tooling (9, 10)
+6. Modeled drivers (11)
 
 Spans come first because every later change produces or walks nodes. Each
 change updates its tests, the guide, the
@@ -474,6 +496,6 @@ diagnostics without a span.
 
 ## Approval
 
-Changes 1 and 8 were approved with their API, breaks, codes and messages.
-According to [AGENTS.md](../AGENTS.md), the API in changes 2 to 7, 9 and 10
-needs explicit approval before its implementation starts.
+Changes 1, 4, 6 and 8 were approved with their API, breaks, codes and messages.
+According to [AGENTS.md](../AGENTS.md), the API in changes 2, 3, 5, 7
+and 9 to 11 needs explicit approval before its implementation starts.

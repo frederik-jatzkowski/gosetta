@@ -21,6 +21,9 @@ func (a *lowerAnalysis) zeroValue(shape lowerShape) string {
 	if shape.item != "" {
 		return shape.value + "{}"
 	}
+	if value, ok := strings.CutPrefix(shape.value, "lean.Option["); ok {
+		return "lean.None[" + strings.TrimSuffix(value, "]") + "]()"
+	}
 	prefix := a.qualifier(a.target)
 	for _, def := range a.spec.defs {
 		if shape.value != prefix+def.name {
@@ -37,6 +40,8 @@ func (a *lowerAnalysis) zeroValue(shape lowerShape) string {
 				zero = a.zero(field.typ)
 			case field.list:
 				zero = listShape(prefix+field.sort.name).value + "{}"
+			case field.optional:
+				zero = a.zeroValue(optionShape(prefix + field.sort.name))
 			default:
 				zero = a.zeroValue(lowerShape{value: prefix + field.sort.name})
 			}
@@ -163,6 +168,43 @@ func (e *lowerEmitter) listChild(arg lowerArg, field attrField, seed string) (st
 	return e.local("lean.FoldList(" + result + ".Values," + list.value + "{}," + name + "Prepend)"), nil
 }
 
+// optionalChild lowers a present child. A splice returns its seed for an absent
+// child, any other child stays absent.
+func (e *lowerEmitter) optionalChild(arg lowerArg, field attrField, seed string) (string, error) {
+	context, err := e.childContext(arg)
+	if err != nil {
+		return "", err
+	}
+	child := e.shapes[field.sort]
+	name := fmt.Sprintf("lower%sOptional%d", e.node.variant.name, e.counter)
+	e.counter++
+	inputTypes := map[string]string{}
+	for typ, input := range e.inputs {
+		inputTypes[input] = typ
+	}
+	params := ", context " + e.contextName()
+	for _, input := range e.orderedInputs() {
+		params += ", " + input + " " + inputTypes[input]
+	}
+	node := "input.UnwrapOr(" + e.inputZero(field.sort) + ")"
+	if seed != "" {
+		fmt.Fprintf(e.helpers, "func %s(input lean.Option[ast.%s], seed %s%s) lean.Result[%s,%s] {\n", name, field.sort, child.value, params, child.value, e.failure)
+		fmt.Fprintf(e.helpers, "if input.IsSome() { return lower%s(%s,seed%s) }\nreturn lean.Ok[%s,%s](seed)\n}\n", field.sort, node, e.inputArgs("context"), child.value, e.failure)
+		return e.unwrap(name+"(node."+field.name+","+seed+e.inputArgs(context)+")", child, ""), nil
+	}
+	result := optionShape(child.value)
+	childSeed, value := "", "result.Value().UnwrapOr("+e.zeroValue(child)+")"
+	if child.item != "" {
+		childSeed, value = ","+child.value+"{}", e.reverse(child, value)
+	}
+	fmt.Fprintf(e.helpers, "func %s(input lean.Option[ast.%s]%s) lean.Result[%s,%s] {\nif input.IsSome() {\n", name, field.sort, params, result.value, e.failure)
+	fmt.Fprintf(e.helpers, "result := lower%s(%s%s%s)\n", field.sort, node, childSeed, e.inputArgs("context"))
+	fmt.Fprintf(e.helpers, "if !result.IsOk() { return lean.Err[%s](result.Error().UnwrapOr(failureDiagnostics(%q, %q, %q))) }\n", result.value, e.ctx.Package, "missing_failure", "missing lowering failure")
+	fmt.Fprintf(e.helpers, "return lean.Ok[%s,%s](lean.Some(%s))\n}\n", result.value, e.failure, value)
+	fmt.Fprintf(e.helpers, "return lean.Ok[%s,%s](lean.None[%s]())\n}\n", result.value, e.failure, child.value)
+	return e.unwrap(name+"(node."+field.name+e.inputArgs(context)+")", result, ""), nil
+}
+
 func (e *lowerEmitter) expression(arg lowerArg) (string, error) {
 	switch arg.kind {
 	case "sequence", "emit", "splice":
@@ -180,6 +222,9 @@ func (e *lowerEmitter) expression(arg lowerArg) (string, error) {
 		accessed := "node." + field.name
 		if arg.kind == "field" {
 			return accessed, nil
+		}
+		if field.optional {
+			return e.optionalChild(arg, field, "")
 		}
 		if field.list {
 			return e.listChild(arg, field, "")
@@ -266,6 +311,9 @@ func (e *lowerEmitter) accumulate(arg lowerArg, shape lowerShape, seed string) (
 		if err != nil {
 			return "", err
 		}
+		if arg.kind == "splice" && field.optional {
+			return e.optionalChild(arg, field, seed)
+		}
 		if arg.kind == "splice" {
 			return e.listChild(arg, field, seed)
 		}
@@ -333,14 +381,10 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 		if result.item != "" {
 			acc = ", seed " + result.value
 		}
-		recursive := false
 		usesNode := false
 		var cases strings.Builder
 		for _, variant := range sort.variants {
 			n := a.nodes[variant.name]
-			for _, f := range variant.fields {
-				recursive = recursive || f.sort == sort.name
-			}
 			if sort.enum {
 				fmt.Fprintf(&cases, "case ast.%s:\n", variant.name)
 			}
@@ -376,9 +420,6 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 
 			fmt.Fprintf(&cases, "return lean.Ok[%s,%s](%s)\n", result.value, a.failure, value)
 		}
-		if recursive {
-			out.WriteString("//golean:termination:by sizeOf input\n")
-		}
 		fmt.Fprintf(&out, "func lower%s(input ast.%s%s, context %s%s) lean.Result[%s,%s]{\n",
 			sort.name, sort.name, acc, a.contextName(), params, result.value, a.failure)
 		if sort.enum {
@@ -407,7 +448,7 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 		fmt.Fprintln(&out, "//golean:export")
 	}
 	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s]{context := %s(program); return lower%s(program%s)}\n", a.root, params, result.value, a.failure, a.initialize, a.root, args)
-	body := out.String()
+	body := measureRecursion(out.String())
 	files := a.file(body)
 	if a.abstract && a.model != nil {
 		files = append(files, a.model.abstractPass(a.ast, a.root, a.target, a.spec.root.name, false))

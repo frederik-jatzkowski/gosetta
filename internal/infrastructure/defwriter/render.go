@@ -10,6 +10,8 @@ type Spec struct {
 	Package, AST, Root  string
 	Sorts               []Sort
 	HasLists            bool
+	Optionals           []Child
+	Imports             []Import
 	ModelOnly           bool
 	ModelImport, Assume string
 }
@@ -28,16 +30,25 @@ type Variant struct {
 type Child struct {
 	Field, Sort string
 	List        bool
+	Optional    bool
+	// Zero renders a value of the sort, which unwrapping an optional child needs.
+	Zero string
 }
+type Import struct{ Alias, Path string }
 
 func Render(spec Spec) (string, error) {
 	if err := validate(spec); err != nil {
 		return "", err
 	}
+	optional := map[string]bool{}
 	for _, sort := range spec.Sorts {
 		for _, variant := range sort.Variants {
 			for _, child := range variant.Children {
 				spec.HasLists = spec.HasLists || child.List
+				if child.Optional && !optional[child.Sort] {
+					optional[child.Sort] = true
+					spec.Optionals = append(spec.Optionals, child)
+				}
 			}
 		}
 	}
@@ -50,36 +61,6 @@ func validate(spec Spec) error {
 	sorts := map[string]Sort{}
 	for _, sort := range spec.Sorts {
 		sorts[sort.Name] = sort
-	}
-	active := map[string]bool{}
-	done := map[string]bool{}
-	var visit func(string) error
-	visit = func(name string) error {
-		if active[name] {
-			if spec.ModelImport != "" {
-				return nil
-			}
-			return fmt.Errorf("definition traversal requires unsupported mutual recursion through sort %s", name)
-		}
-		if done[name] {
-			return nil
-		}
-		active[name] = true
-		for _, v := range sorts[name].Variants {
-			for _, c := range v.Children {
-				if c.Sort != name {
-					if err := visit(c.Sort); err != nil {
-						return err
-					}
-				}
-			}
-		}
-		delete(active, name)
-		done[name] = true
-		return nil
-	}
-	if err := visit(spec.Root); err != nil {
-		return err
 	}
 	for _, sort := range spec.Sorts {
 		for _, decl := range sort.Variants {
@@ -123,6 +104,8 @@ import (
  {{if .ModelImport}}model {{printf "%q" .ModelImport}}{{end}}
  "github.com/frederik-jatzkowski/go-lean/pkg/lean"
  {{if not .ModelOnly}}"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"{{end}}
+ {{range .Imports}}{{.Alias}} {{printf "%q" .Path}}
+ {{end}}
 )
 
 {{if not .ModelImport}}
@@ -268,12 +251,10 @@ func (s state) declare(name string,anchor uint64,after bool,span lean.Option[gos
 }
 
 {{range .Sorts}}
-{{$self:=false}}{{$usesNode:=false}}{{$sort:=.Name}}{{$enum:=.Enum}}
+{{$usesNode:=false}}{{$enum:=.Enum}}
 {{range .Variants}}
 {{if or .Children .Accessor}}{{$usesNode = true}}{{end}}
-{{range .Children}}{{if eq .Sort $sort}}{{$self = true}}{{end}}{{end}}
 {{end}}
-{{if $self}}//golean:termination:by sizeOf input{{end}}
 func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[string,uint64]) state {
  if current.Failure.IsSome() {return current}
  {{if $enum}}switch {{if $usesNode}}node:={{end}}input.Case().(type) {
@@ -290,6 +271,7 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
   {{range $i,$child:=.Children}}
   {{if $child.List}}
   step{{$i}}:=lean.FoldListUntil(node.{{$child.Field}},listState{State:{{$state}},Path:path},walk{{$variant}}{{$child.Field}}Step).State.State
+  {{else if $child.Optional}}step{{$i}}:=optional{{$child.Sort}}(node.{{$child.Field}},{{$state}},path)
   {{else}}step{{$i}}:=walk{{$child.Sort}}(node.{{$child.Field}},{{$state}},path){{end}}
   {{$state = printf "step%d" $i}}
   {{end}}
@@ -297,6 +279,13 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
  {{end}}
  {{if $enum}}}
  return current.fail("definitions.invalid_declaration","unknown AST variant",lean.None[gosetta.SourceSpan]()){{end}}
+}
+{{end}}
+
+{{range .Optionals}}
+func optional{{.Sort}}(input lean.Option[ast.{{.Sort}}],current state,ancestry lean.OrderedMap[string,uint64]) state {
+ if input.IsSome() {return walk{{.Sort}}(input.UnwrapOr({{.Zero}}),current,ancestry)}
+ return current
 }
 {{end}}
 

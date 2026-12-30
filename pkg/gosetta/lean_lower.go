@@ -4,6 +4,8 @@ package gosetta
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +18,7 @@ type leanLower struct {
 	counter  int
 	inputs   string
 	lists    map[string]attrField
+	optional map[string]attrField
 	fields   map[string]string
 	used     map[string]bool
 	usesNode bool
@@ -59,8 +62,8 @@ func (m leanPassModel) lower(a *lowerAnalysis) (SourceFile, error) {
 	contextType := a.leanType(a.contextName())
 	failure := leanDiagnosticsType()
 	fmt.Fprintln(&out, "import", leanDiagnosticsModule)
-	fmt.Fprintf(&out, "\nnamespace %s\n\nmutual\n", m.namespace())
-	lists := map[string]attrField{}
+	fmt.Fprintf(&out, "\nnamespace %s\n\n%s", m.namespace(), leanWalkers)
+	lists, optional := map[string]attrField{}, map[string]attrField{}
 	for _, sort := range a.sorts {
 		fmt.Fprintf(&out, "def lower%s (context : %s)%s : %s → Except %s %s\n",
 			sort.name, contextType, params, leanGoName(a.ast, sort.name), failure, a.leanType(a.shapes[sort.name].value))
@@ -71,7 +74,7 @@ func (m leanPassModel) lower(a *lowerAnalysis) (SourceFile, error) {
 			for i, field := range variant.fields {
 				fields[field.name] = fmt.Sprintf("field%d", i)
 			}
-			e := leanLower{lowerAnalysis: a, out: &body, node: node, inputs: inputs, lists: lists, fields: fields, used: map[string]bool{}}
+			e := leanLower{lowerAnalysis: a, out: &body, node: node, inputs: inputs, lists: lists, optional: optional, fields: fields, used: map[string]bool{}}
 			value, err := e.expression(node.rule.expr)
 			if err != nil {
 				return SourceFile{}, fmt.Errorf("%s: %w", variant.name, err)
@@ -96,18 +99,18 @@ func (m leanPassModel) lower(a *lowerAnalysis) (SourceFile, error) {
 		}
 		fmt.Fprintln(&out)
 	}
-	var names []string
-	for name := range lists {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(lists)) {
 		field := lists[name]
 		childType := a.leanType(a.shapes[field.sort].value)
 		fmt.Fprintf(&out, "def %s (context : %s)%s : List %s → Except %s (List %s)\n",
 			name, contextType, params, leanGoName(a.ast, field.sort), failure, childType)
 		fmt.Fprintf(&out, "  | [] => pure []\n  | head :: tail => do\n    let first ← lower%s context%s head\n    let rest ← %s context%s tail\n    pure (first :: rest)\n\n",
 			field.sort, inputs, name, inputs)
+	}
+	for _, name := range slices.Sorted(maps.Keys(optional)) {
+		field := optional[name]
+		fmt.Fprintf(&out, "def %s (context : %s)%s : Option %s → Except %s (Option %s)\n  | none => pure none\n  | some value => do\n    let result ← lower%s context%s value\n    pure (some result)\n\n",
+			name, contextType, params, leanGoName(a.ast, field.sort), failure, a.leanType(a.shapes[field.sort].value), field.sort, inputs)
 	}
 	fmt.Fprintf(&out, "end\n\ndef Run (program : %s)%s : Except %s %s :=\n  lower%s (%s program)%s program\n\nend %s\n",
 		leanGoName(a.ast, a.root), params, failure, a.leanType(a.shapes[a.root].value), a.root, a.initializeLean, inputs, m.namespace())
@@ -198,8 +201,14 @@ func (e *leanLower) expression(arg lowerArg) (string, error) {
 			name += "List"
 			e.lists[name] = field
 		}
+		if field.optional {
+			name = leanOptionalWalker("lower", field.sort)
+			e.optional[name] = field
+		}
 		result := e.bind(name+" "+context+e.inputs+" "+value, true)
-		if arg.kind == "splice" {
+		if arg.kind == "splice" && field.optional {
+			result = "(" + result + ".getD [])"
+		} else if arg.kind == "splice" {
 			result = "(List.flatten " + result + ")"
 		}
 		return result, nil

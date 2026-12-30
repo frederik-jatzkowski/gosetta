@@ -17,7 +17,7 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 	for _, check := range p.checks {
 		nodes = append(nodes, check.node)
 	}
-	r, err := prepareTreePass(ctx, p.upstream, nodes, model != nil)
+	r, err := prepareTreePass(ctx, p.upstream, nodes)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +53,6 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 			r.qualifier(diagnosticsImport)+"Diagnostic", failure, failure)
 	}
 	for _, s := range r.sorts {
-		recursive := false
 		usesNode := false
 		var cases strings.Builder
 		for _, v := range s.variants {
@@ -65,11 +64,12 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 				if f.sort == "" {
 					continue
 				}
-				recursive = recursive || f.sort == s.name
 				usesNode = true
 				if p.collecting {
 					next := fmt.Sprintf("child%d", i)
-					if f.list {
+					if f.optional {
+						fmt.Fprintf(&cases, "%s:=%s(node.%s,%s)\n", next, optionalWalker(f.sort), f.name, state)
+					} else if f.list {
 						step := "validate" + v.name + f.name + "Step"
 						fmt.Fprintf(&helpers, "func %s(value ast.%s, state %s) %s { return validate%s(value, state) }\n",
 							step, f.sort, stateType, stateType, f.sort)
@@ -80,7 +80,9 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 					state = next
 					continue
 				}
-				if f.list {
+				if f.optional {
+					fmt.Fprintf(&cases, "child%d:=%s(node.%s)\n", i, optionalWalker(f.sort), f.name)
+				} else if f.list {
 					step := "validate" + v.name + f.name + "Step"
 					fmt.Fprintf(&helpers, "func %s(value ast.%s, _ lean.Option[gosetta.Diagnostics]) lean.FoldControl[lean.Option[gosetta.Diagnostics]] {\n failure:=validate%s(value)\n return lean.FoldControl[lean.Option[gosetta.Diagnostics]]{State:failure,Stop:failure.IsSome()}\n}\n", step, f.sort, f.sort)
 					fmt.Fprintf(&cases, "child%d:=lean.FoldListUntil(node.%s,lean.None[gosetta.Diagnostics](),%s).State\n", i, f.name, step)
@@ -105,9 +107,7 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 				fmt.Fprintf(&cases, "return lean.None[%s]()\n", failure)
 			}
 		}
-		if recursive {
-			out.WriteString("\n//golean:termination:by sizeOf input\n")
-		}
+		out.WriteString("\n")
 		params := ""
 		if p.collecting {
 			params = ", state " + stateType
@@ -131,6 +131,14 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 			out.WriteString(cases.String())
 		}
 		out.WriteString("}\n")
+	}
+	for _, name := range optionalSorts(r.sorts) {
+		params, args, absent := "", "", "lean.None["+failure+"]()"
+		if p.collecting {
+			params, args, absent = ", state "+stateType, ", state", "state"
+		}
+		fmt.Fprintf(&helpers, "func %s(input lean.Option[ast.%s]%s) %s {\nif input.IsSome() { return validate%s(input.UnwrapOr(%s)%s) }\nreturn %s\n}\n",
+			optionalWalker(name), name, params, stateType, name, r.inputZero(name), args, absent)
 	}
 	out.WriteString(helpers.String())
 	if p.collecting {
@@ -159,7 +167,7 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 	} else {
 		fmt.Fprintf(&out, "func Run(program ast.%s) lean.Result[ast.%s,%s] {\nfailed:=validate%s(program)\nif failed.IsSome() {return lean.Err[ast.%s](failed.UnwrapOr(failureDiagnostics(%q, %q, %q)))}\nreturn lean.Ok[ast.%s,%s](program)\n}\n", r.root, r.root, failure, r.root, r.root, ctx.Package, "missing_failure", "missing failure", r.root, failure)
 	}
-	body := out.String()
+	body := measureRecursion(out.String())
 	files := r.file(body)
 	if p.abstract && model != nil {
 		files = append(files, model.abstractPass(r.ast, r.root, r.ast, r.root, true))

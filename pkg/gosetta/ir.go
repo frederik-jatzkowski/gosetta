@@ -31,6 +31,8 @@ type irField struct {
 	sort IRSortRef
 	list bool
 	span bool
+
+	optional bool
 }
 type irFactory struct{ compiler compilerBinding }
 
@@ -71,6 +73,23 @@ func (irFactory) SortField(name string, sort IRSortRef) irField {
 
 func (irFactory) ListField(name string, sort IRSortRef) irField {
 	return irField{name: name, sort: sort, list: true}
+}
+
+// OptionalField declares a child that may be absent as a lean.Option.
+func (irFactory) OptionalField(name string, sort IRSortRef) irField {
+	return irField{name: name, sort: sort, optional: true}
+}
+
+// sortType renders the Go type of a child field.
+func (f irField) sortType() string {
+	switch {
+	case f.list:
+		return listShape(f.sort.name).value
+	case f.optional:
+		return optionShape(f.sort.name).value
+	default:
+		return f.sort.name
+	}
 }
 
 func (s *IRSpec) validate() error {
@@ -118,7 +137,11 @@ func (s *IRSpec) validate() error {
 					return fmt.Errorf("%s: field name Span is reserved for the source span, declare it with Span()", p.name)
 				}
 				if f.typ != nil {
-					if err := validateAttributeType(f.typ); err != nil {
+					typ := f.typ
+					if item, ok := listElement(typ); ok {
+						typ = item
+					}
+					if err := validateAttributeType(typ); err != nil {
 						return fmt.Errorf("%s.%s: %w", p.name, f.name, err)
 					}
 				}
@@ -142,44 +165,59 @@ func (s *IRSpec) validate() error {
 			}
 		}
 	}
-	for _, defaults := range []bool{false, true} {
-		active, done := map[string]bool{}, map[string]bool{}
-		var visit func(string) error
-		visit = func(name string) error {
-			if active[name] {
-				if defaults {
-					return fmt.Errorf("non-finite IR zero value at %s", name)
-				}
-				return fmt.Errorf("mutually recursive IR sort %s", name)
-			}
-			if done[name] {
-				return nil
-			}
-			active[name] = true
-			for _, p := range sorts[name].variants {
-				for _, f := range p.fields {
-					if f.typ != nil || defaults && f.list || !defaults && f.sort.name == name {
-						continue
-					}
-					if err := visit(f.sort.name); err != nil {
-						return err
-					}
-				}
-				if defaults {
-					break
-				}
-			}
-			delete(active, name)
-			done[name] = true
-			return nil
-		}
-		for _, d := range s.defs {
-			if err := visit(d.name); err != nil {
-				return err
-			}
-		}
+	// The zero value of an enum is its first variant. Lists and optional
+	// fields are empty by default, so they end the recursion.
+	if name := irCycle(s.defs, func(d *irDefinition, p *irPayload, f irField) bool {
+		return p == d.variants[0] && !f.list && !f.optional
+	}); name != "" {
+		return fmt.Errorf("non-finite IR zero value at %s", name)
+	}
+	// Go stores the value of an option inline, so a struct cannot contain itself
+	// through one. Lists and enums refer to their values.
+	if name := irCycle(s.defs, func(d *irDefinition, _ *irPayload, f irField) bool {
+		return !d.enum && !f.list
+	}); name != "" {
+		return fmt.Errorf("IR record %s contains itself through optional fields, use an enum or a list", name)
 	}
 	return nil
+}
+
+// irCycle returns a sort that contains itself through the selected child fields.
+func irCycle(defs []*irDefinition, follow func(*irDefinition, *irPayload, irField) bool) string {
+	sorts := map[string]*irDefinition{}
+	for _, d := range defs {
+		sorts[d.name] = d
+	}
+	active, done := map[string]bool{}, map[string]bool{}
+	var visit func(*irDefinition) string
+	visit = func(d *irDefinition) string {
+		if active[d.name] {
+			return d.name
+		}
+		if done[d.name] {
+			return ""
+		}
+		active[d.name] = true
+		for _, p := range d.variants {
+			for _, f := range p.fields {
+				if f.typ != nil || !follow(d, p, f) {
+					continue
+				}
+				if name := visit(sorts[f.sort.name]); name != "" {
+					return name
+				}
+			}
+		}
+		delete(active, d.name)
+		done[d.name] = true
+		return ""
+	}
+	for _, d := range defs {
+		if name := visit(d); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 func (s *IRSpec) render(ctx stageContext) ([]SourceFile, error) {
@@ -205,11 +243,9 @@ func (s *IRSpec) render(ctx stageContext) ([]SourceFile, error) {
 			fmt.Fprintf(&b, "type %s struct {\n", p.name)
 			types := make([]string, len(p.fields))
 			for i, f := range p.fields {
-				typ := f.sort.name
+				typ := f.sortType()
 				if f.typ != nil {
 					typ = r.typeName(f.typ)
-				} else if f.list {
-					typ = "lean.List[" + typ + "]"
 				}
 				types[i] = typ
 				fmt.Fprintf(&b, "%s %s\n", f.name, typ)

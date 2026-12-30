@@ -74,10 +74,29 @@ func (App) parserReduce(out *strings.Builder, m syntaxgenvalue.Model) {
 			if field.TokenField != "" {
 				fmt.Fprintf(out, "values[%d].(lexer.%s).%s,\n", field.Position, field.TokenType, field.TokenField)
 			} else {
-				fmt.Fprintf(out, "values[%d].(ast.%s),\n", field.Position, statement.Right[field.Position])
+				fmt.Fprintf(out, "values[%d].(%s),\n", field.Position, field.Type("ast."))
 			}
 		}
 		out.WriteString("Span: span,\n})\n")
+	}
+	for i, helper := range m.Helpers {
+		element := "ast." + helper.Element
+		list := "lean.List[" + element + "]"
+		fmt.Fprintf(out, "case %d:\n", len(m.Grammar.Statements)+i)
+		switch helper.Kind {
+		case syntaxgenvalue.EmptyList:
+			fmt.Fprintf(out, "return %s{}\n", list)
+		case syntaxgenvalue.FirstItem:
+			fmt.Fprintf(out, "return lean.Cons(values[%d].(%s), %s{})\n", helper.Position, element, list)
+		case syntaxgenvalue.NextItem:
+			fmt.Fprintf(out, "return lean.Cons(values[%d].(%s), values[0].(%s))\n", helper.Position, element, list)
+		case syntaxgenvalue.FinishList:
+			fmt.Fprintf(out, "return lean.FoldList(values[0].(%s), %s{}, lean.Cons[%s])\n", list, list, element)
+		case syntaxgenvalue.NoPart:
+			fmt.Fprintf(out, "return lean.None[%s]()\n", element)
+		case syntaxgenvalue.SomePart:
+			fmt.Fprintf(out, "return lean.Some(values[0].(%s))\n", element)
+		}
 	}
 	out.WriteString("default: panic(\"invalid parser production\")\n}\n}\n\n")
 }

@@ -111,6 +111,9 @@ func (Service) Compile(g lalrvalue.Grammar) (lalrvalue.Table, error) {
 }
 
 func rulePrecedence(g lalrvalue.Grammar, rule lalrvalue.Rule) lalrvalue.Precedence {
+	if rule.Neutral {
+		return lalrvalue.Precedence{}
+	}
 	for i := len(rule.Right) - 1; i >= 0; i-- {
 		if rule.Right[i] < g.Terminals {
 			return g.Precedence[rule.Right[i]]

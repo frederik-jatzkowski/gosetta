@@ -1,4 +1,3 @@
-//golean:verify:import examples.minicalc.internal.analysis.deadcode.internal.project.model.termination
 package projectmodel
 
 import (

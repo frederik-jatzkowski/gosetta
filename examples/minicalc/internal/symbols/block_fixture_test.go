@@ -28,7 +28,6 @@ func TestRecursiveBlockFixture(t *testing.T) {
 		{"syntax.go", "internal/syntax/spec.go"},
 		{"pass.go", "internal/symbols/pass.go"},
 		{"blocks_test.go", "internal/symbols/blocks_test.go"},
-		{"Termination.lean", "internal/symbols/Termination.lean"},
 	} {
 		fixtureCopy(t, filepath.Join("testdata", "block", file.fixture), filepath.Join(root, "examples", "minicalc", file.target))
 	}

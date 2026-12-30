@@ -125,7 +125,6 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 	for _, s := range r.sorts {
 		fmt.Fprintf(&walk, "\ntype step%s struct { Node %s; State passState }\n", s.name, s.name)
 		var cases strings.Builder
-		recursive := false
 		usesNode := false
 		for _, v := range s.variants {
 			if s.enum {
@@ -139,9 +138,13 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 				usesNode = true
 				val := "node." + f.name
 				if f.sort != "" {
-					recursive = recursive || f.sort == s.name
 					child := "child" + f.name
-					if f.list {
+					switch {
+					case f.optional:
+						fmt.Fprintf(&cases, "%s := %s(%s,%s)\n", child, optionalWalker(f.sort), val, state)
+						state = child + ".State"
+						val = child + ".Node"
+					case f.list:
 						list := "lean.List[" + f.sort + "]"
 						acc := "walk" + v.name + f.name + "List"
 						fmt.Fprintf(&helpers, "type %s struct { Nodes %s; State passState }\n", acc, list)
@@ -152,7 +155,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 						state = child + ".State"
 						val = "rebuilt" + f.name
 						fmt.Fprintf(&rebuildLists, "%s := lean.FoldList(%s.Nodes,%s{},%sPrepend)\n", val, child, list, acc)
-					} else {
+					default:
 						fmt.Fprintf(&cases, "%s := walk%s(%s,%s)\n", child, f.sort, val, state)
 						state = child + ".State"
 						val = child + ".Node"
@@ -195,9 +198,6 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 			}
 			fmt.Fprintf(&cases, "return step%s{Node:%s,State:%s.advance()}\n", s.name, node, state)
 		}
-		if recursive {
-			fmt.Fprintln(&walk, "//golean:termination:by sizeOf input")
-		}
 		fmt.Fprintf(&walk, "func walk%s(input ast.%s,current passState) step%s {\nzero := %s\nif current.Failure.IsSome() {return step%s{Node:zero,State:current}}\n", s.name, s.name, s.name, r.treeZero(s.name, p, rules), s.name)
 		if s.enum {
 			walk.WriteString("switch ")
@@ -212,6 +212,17 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 			walk.WriteString(cases.String())
 		}
 		walk.WriteString("}\n")
+	}
+	for _, name := range optionalSorts(r.sorts) {
+		fmt.Fprintf(&helpers, `type maybe%[1]s struct { Node lean.Option[%[1]s]; State passState }
+func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
+	if input.IsSome() {
+		next := walk%[1]s(input.UnwrapOr(%[3]s),current)
+		return maybe%[1]s{Node:lean.Some(next.Node),State:next.State}
+	}
+	return maybe%[1]s{Node:lean.None[%[1]s](),State:current}
+}
+`, name, optionalWalker(name), r.inputZero(name))
 	}
 	args, fields, init, reuse := r.stateInputs()
 	out.WriteString(diagnosticHelper)
@@ -240,7 +251,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 		fmt.Fprintln(&out, r.model.assume(strings.Join(binders, " ")))
 	}
 	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s] {\ninitial:=passState{Clock:0,Failure:lean.None[%s](),Index:%s,%s}\nfinal:=walk%s(program,initial)\nif final.State.Failure.IsSome() {return lean.Err[%s](final.State.Failure.UnwrapOr(failureDiagnostics(%q, %q, %q)))}\nreturn lean.Ok[%s,%s](%s)\n}\n", r.root, args, resultType, failure, failure, emptyIndex, init, r.root, resultType, r.ctx.Package, "missing_failure", "missing failure", resultType, failure, result)
-	body := out.String()
+	body := measureRecursion(out.String())
 	if r.model != nil {
 		body = qualifyModelNames(body, r.qualifier(r.model.importPath()), modelNames)
 	}
@@ -373,6 +384,8 @@ func (r *attrRender) treeZero(name string, p *AttrSpec, rules map[string]*attrRu
 			switch {
 			case field.list:
 				value = field.typ + "{}"
+			case field.optional:
+				value = "lean.None[" + field.sort + "]()"
 			case field.sort != "":
 				value = r.treeZero(field.sort, p, rules)
 			default:

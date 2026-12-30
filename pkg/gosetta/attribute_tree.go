@@ -132,7 +132,7 @@ func (p *AttrTreeSpec[A]) Generate() error {
 	for _, target := range p.targets {
 		nodes = append(nodes, target.node)
 	}
-	r, err := prepareTreePass(ctx, p.input, nodes, true)
+	r, err := prepareTreePass(ctx, p.input, nodes)
 	if err != nil {
 		return err
 	}

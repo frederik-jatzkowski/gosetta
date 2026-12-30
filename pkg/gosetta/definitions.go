@@ -4,7 +4,10 @@ package gosetta
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
+	"strings"
 
 	"github.com/frederik-jatzkowski/gosetta/internal/infrastructure/defwriter"
 )
@@ -118,7 +121,7 @@ func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile
 	for typ := range p.rules {
 		nodes = append(nodes, typ)
 	}
-	tree, err := prepareTreePass(ctx, p.upstream, nodes, model != nil)
+	tree, err := prepareTreePass(ctx, p.upstream, nodes)
 	if err != nil {
 		return nil, err
 	}
@@ -148,13 +151,19 @@ func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile
 			return nil, err
 		}
 	}
+	zeros := ""
 	for _, sort := range tree.sorts {
 		out := defwriter.Sort{Name: sort.name, Enum: sort.enum}
 		for _, rule := range sort.variants {
 			v := defwriter.Variant{Name: rule.name, HasSpan: rule.hasSpan()}
 			for _, f := range rule.fields {
 				if f.sort != "" {
-					v.Children = append(v.Children, defwriter.Child{Field: f.name, Sort: f.sort, List: f.list})
+					child := defwriter.Child{Field: f.name, Sort: f.sort, List: f.list, Optional: f.optional}
+					if f.optional {
+						child.Zero = tree.inputZero(f.sort)
+						zeros += child.Zero
+					}
+					v.Children = append(v.Children, child)
 				}
 			}
 			for typ, independent := range p.scopes {
@@ -182,6 +191,11 @@ func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile
 		}
 		spec.Sorts = append(spec.Sorts, out)
 	}
+	for _, path := range slices.Sorted(maps.Keys(tree.imports)) {
+		if alias := tree.imports[path]; strings.HasPrefix(alias, "dep") && strings.Contains(zeros, alias+".") {
+			spec.Imports = append(spec.Imports, defwriter.Import{Alias: alias, Path: path})
+		}
+	}
 	if model != nil {
 		spec.ModelImport = model.importPath()
 		namespace := model.namespace()
@@ -191,13 +205,13 @@ func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile
 	if err != nil {
 		return nil, err
 	}
-	files := []SourceFile{{Filename: "pass_gen.go", Source: body}}
+	files := []SourceFile{{Filename: "pass_gen.go", Source: measureRecursion(body)}}
 	if model != nil {
 		spec.Package += "model"
 		spec.ModelOnly = true
 		spec.ModelImport = ""
 		spec.Assume = ""
-		spec.Sorts = nil
+		spec.Sorts, spec.Imports = nil, nil
 		types, err := defwriter.Render(spec)
 		if err != nil {
 			return nil, err

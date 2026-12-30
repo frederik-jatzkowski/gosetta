@@ -39,6 +39,8 @@ func (p treeProjection) renderGo(out *strings.Builder, r *attrRender) {
 				case field.list:
 					listSorts[field.sort] = true
 					value = "projectList" + field.sort + "(" + value + ")"
+				case field.optional:
+					value = "projectOptional" + field.sort + "(" + value + ")"
 				case field.sort != "":
 					value = "projectTree" + field.sort + "(" + value + ")"
 				}
@@ -64,6 +66,10 @@ func (p treeProjection) renderGo(out *strings.Builder, r *attrRender) {
 		fmt.Fprintf(out, "return lean.FoldList(reversed, %s{}, func(child %s, acc %s) %s {\n", list, output, list, list)
 		fmt.Fprintln(out, "return lean.Cons(child, acc)\n})\n}")
 	}
+	for _, name := range optionalSorts(p.to.sorts) {
+		fmt.Fprintf(out, "func projectOptional%s(input lean.Option[%s]) lean.Option[%s] {\n", name, from+name, to+name)
+		fmt.Fprintf(out, "if !input.IsSome() { return lean.None[%s]() }\nreturn lean.Some(projectTree%s(input.UnwrapOr(%s{})))\n}\n", to+name, name, from+name)
+	}
 }
 
 func (p treeProjection) renderLean(out *strings.Builder) {
@@ -85,6 +91,8 @@ func (p treeProjection) renderLean(out *strings.Builder) {
 					case field.list:
 						listSorts[field.sort] = true
 						value = "(projectList" + field.sort + " " + value + ")"
+					case field.optional:
+						value = "(" + leanOptionalWalker("projectTree", field.sort) + " " + value + ")"
 					case field.sort != "":
 						value = "(projectTree" + field.sort + " " + value + ")"
 					}
@@ -104,6 +112,10 @@ func (p treeProjection) renderLean(out *strings.Builder) {
 		fmt.Fprintf(out, "private def projectList%s : List %s → List %s\n", name,
 			leanGoName(p.from.pkg, name), leanGoName(p.to.pkg, name))
 		fmt.Fprintf(out, "  | [] => []\n  | head :: tail => projectTree%s head :: projectList%s tail\n", name, name)
+	}
+	for _, name := range optionalSorts(p.to.sorts) {
+		fmt.Fprintf(out, "private def %s : Option %s → Option %s\n  | none => none\n  | some value => some (projectTree%s value)\n",
+			leanOptionalWalker("projectTree", name), leanGoName(p.from.pkg, name), leanGoName(p.to.pkg, name), name)
 	}
 	fmt.Fprintln(out, "end")
 }

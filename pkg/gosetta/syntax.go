@@ -77,18 +77,35 @@ type occurrence struct {
 	bound       bool
 }
 
+// productionSymbol is one symbol in a production: an occurrence, a list or an
+// optional part.
+type productionSymbol interface{ part() productionPart }
+
+// productionPart is an occurrence, or a repetition of one.
+type productionPart struct {
+	occurrence
+	repetition *syntaxgenvalue.Repetition
+	delimiter  []occurrence
+}
+
+func (o occurrence) part() productionPart { return productionPart{occurrence: o} }
+
 type productionRule struct {
 	head    NonTerminalSymbol
 	variant string
-	symbols []occurrence
+	symbols []productionPart
 }
 
 func (syntaxFactory) Productions(rules ...productionRule) productionsBlock {
 	return productionsBlock{rules: rules}
 }
 
-func (syntaxFactory) Production(sort NonTerminalSymbol, variant string, symbols ...occurrence) productionRule {
-	return productionRule{head: sort, variant: variant, symbols: symbols}
+func (syntaxFactory) Production(sort NonTerminalSymbol, variant string, symbols ...productionSymbol) productionRule {
+	rule := productionRule{head: sort, variant: variant}
+	for _, symbol := range symbols {
+		rule.symbols = append(rule.symbols, symbol.part())
+	}
+	return rule
 }
 
 func (syntaxFactory) Term[T interface{ Kind() K }, K ~int]() occurrence {
@@ -102,6 +119,65 @@ func (syntaxFactory) NonTerm(sort NonTerminalSymbol) occurrence {
 
 func (syntaxFactory) Child(sort NonTerminalSymbol, field string) occurrence {
 	return occurrence{nonterminal: sort, field: field, bound: true}
+}
+
+type optionalSymbol struct{ productionPart }
+
+func (o optionalSymbol) part() productionPart { return o.productionPart }
+
+// Optional binds a sort that may be absent as a lean.Option.
+func (syntaxFactory) Optional(sort NonTerminalSymbol, field string) optionalSymbol {
+	return optionalSymbol{repeated(sort, field, syntaxgenvalue.Repetition{Optional: true})}
+}
+
+type (
+	listSymbol    struct{ productionPart }
+	delimitedList struct{ productionPart }
+	trailingList  struct{ productionPart }
+)
+
+func (l listSymbol) part() productionPart    { return l.productionPart }
+func (l delimitedList) part() productionPart { return l.productionPart }
+func (l trailingList) part() productionPart  { return l.productionPart }
+
+// List binds any number of adjacent elements as a lean.List in source order.
+func (syntaxFactory) List(sort NonTerminalSymbol, field string) listSymbol {
+	return listSymbol{repeated(sort, field, syntaxgenvalue.Repetition{})}
+}
+
+// NonEmptyList is a List with at least one element.
+func (syntaxFactory) NonEmptyList(sort NonTerminalSymbol, field string) listSymbol {
+	return listSymbol{repeated(sort, field, syntaxgenvalue.Repetition{NonEmpty: true})}
+}
+
+// DelimitedBy requires a sequence of unbound symbols between two elements. A
+// delimiter after the last element is a syntax error.
+func (l listSymbol) DelimitedBy(first occurrence, rest ...occurrence) delimitedList {
+	l.delimiter = append([]occurrence{first}, rest...)
+	return delimitedList(l)
+}
+
+// AllowTrailing accepts a delimiter after the last element.
+func (l delimitedList) AllowTrailing() trailingList {
+	return trailingList{l.trailing(syntaxgenvalue.AllowTrailing)}
+}
+
+// RequireTrailing requires a delimiter after every element. An empty list has
+// no delimiter.
+func (l delimitedList) RequireTrailing() trailingList {
+	return trailingList{l.trailing(syntaxgenvalue.RequireTrailing)}
+}
+
+func repeated(sort NonTerminalSymbol, field string, repetition syntaxgenvalue.Repetition) productionPart {
+	repetition.Element = sort.name
+	return productionPart{occurrence: occurrence{nonterminal: sort, field: field, bound: true}, repetition: &repetition}
+}
+
+func (p productionPart) trailing(trailing syntaxgenvalue.Trailing) productionPart {
+	repetition := *p.repetition
+	repetition.Trailing = trailing
+	p.repetition = &repetition
+	return p
 }
 
 func (syntaxFactory) Payload[T interface{ Kind() K }, K ~int](field string) occurrence {
@@ -146,39 +222,66 @@ func (s *SyntaxSpec) compileGrammar() (syntaxgenvalue.Grammar, error) {
 			g.Sorts = append(g.Sorts, syntaxgenvalue.Sort{Name: rule.head.name})
 		}
 	}
+	// resolve registers the symbol of an occurrence and returns its name.
+	resolve := func(head string, symbol occurrence) (string, error) {
+		if symbol.terminal == nil {
+			name := symbol.nonterminal.name
+			if !sorts[name] {
+				return "", fmt.Errorf("%s production refers to undefined nonterminal %q", head, name)
+			}
+			return name, nil
+		}
+		term := *symbol.terminal
+		if err := term.validate(); err != nil {
+			return "", err
+		}
+		name := term.terminal.Name
+		if previous, exists := terminals[name]; exists {
+			if previous != term.terminal {
+				return "", fmt.Errorf("conflicting terminals named %q", name)
+			}
+			return name, nil
+		}
+		terminals[name] = term.terminal
+		g.Terminals = append(g.Terminals, term.terminal)
+		return name, nil
+	}
+	repetitions := make(map[string]bool)
 	for _, rule := range s.rules {
 		stmt := syntaxgenvalue.Statement{Left: rule.head.name, Variant: rule.variant}
 		for position, symbol := range rule.symbols {
 			field := syntaxgenvalue.Field{Name: symbol.field, Position: position}
-			if symbol.terminal == nil {
-				name := symbol.nonterminal.name
-				if !sorts[name] {
-					return g, fmt.Errorf("%s production refers to undefined nonterminal %q", rule.head.name, name)
-				}
-				stmt.Right = append(stmt.Right, name)
-			} else {
-				term := *symbol.terminal
-				if err := term.validate(); err != nil {
-					return g, err
-				}
-				name := term.terminal.Name
-				if previous, exists := terminals[name]; exists {
-					if previous != term.terminal {
-						return g, fmt.Errorf("conflicting terminals named %q", name)
+			name, err := resolve(rule.head.name, symbol.occurrence)
+			if err != nil {
+				return g, err
+			}
+			switch {
+			case symbol.repetition != nil:
+				repetition := *symbol.repetition
+				for _, delimiter := range symbol.delimiter {
+					if delimiter.bound {
+						return g, fmt.Errorf("%s.%s: a delimiter cannot bind field %s", rule.variant, symbol.field, delimiter.field)
 					}
-				} else {
-					terminals[name] = term.terminal
-					g.Terminals = append(g.Terminals, term.terminal)
-				}
-				stmt.Right = append(stmt.Right, name)
-				if symbol.bound {
-					var err error
-					field, err = term.payload(field)
+					part, err := resolve(rule.head.name, delimiter)
 					if err != nil {
 						return g, err
 					}
+					repetition.Delimiter = append(repetition.Delimiter, part)
+				}
+				field.Sort, field.List, field.Optional = name, !repetition.Optional, repetition.Optional
+				name = repetition.Name()
+				if !repetitions[name] {
+					repetitions[name] = true
+					g.Repetitions = append(g.Repetitions, repetition)
+				}
+			case symbol.terminal == nil:
+				field.Sort = name
+			case symbol.bound:
+				if field, err = symbol.terminal.payload(field); err != nil {
+					return g, err
 				}
 			}
+			stmt.Right = append(stmt.Right, name)
 			if symbol.bound {
 				stmt.Fields = append(stmt.Fields, field)
 			}

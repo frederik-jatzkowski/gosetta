@@ -39,7 +39,10 @@ func renderProjectionGo(r *attrRender, graph stageLocation, rules map[string][]p
 				if field.sort == "" {
 					continue
 				}
-				if field.list {
+				if field.optional {
+					fmt.Fprintf(&out, "if node.%s.IsSome() {\ncollect%s(node.%s.UnwrapOr(ast.%s{}), result)\n}\n",
+						field.name, field.sort, field.name, field.sort)
+				} else if field.list {
 					fmt.Fprintf(&out, "lean.FoldList(node.%s, result, func(child ast.%s, output *%sGraphInput) *%sGraphInput {\ncollect%s(child, output)\nreturn output\n})\n",
 						field.name, field.sort, target, target, field.sort)
 				} else {
@@ -130,9 +133,13 @@ func renderProjectionLean(r *attrRender, model *leanPassModel, graph stageLocati
 		}
 		fmt.Fprintln(&out)
 	}
-	for _, sort := range transformListSorts(r.sorts) {
+	for _, sort := range listSorts(r.sorts) {
 		fmt.Fprintf(&out, "def %s : List %s → Collections\n  | [] => empty\n  | node :: rest => combine (collect%s node) (%s rest)\n\n",
 			projectionListCollector(sort), leanGoName(r.ast, sort), sort, projectionListCollector(sort))
+	}
+	for _, sort := range optionalSorts(r.sorts) {
+		fmt.Fprintf(&out, "def %s : Option %s → Collections\n  | none => empty\n  | some node => collect%s node\n\n",
+			leanOptionalWalker("collect", sort), leanGoName(r.ast, sort), sort)
 	}
 	fmt.Fprintln(&out, "end")
 
@@ -165,6 +172,9 @@ func renderProjectionLeanCase(out *strings.Builder, sort attrSort, variant attrV
 		collector := "collect" + field.sort
 		if field.list {
 			collector = projectionListCollector(field.sort)
+		}
+		if field.optional {
+			collector = leanOptionalWalker("collect", field.sort)
 		}
 		children = fmt.Sprintf("combine (%s) (%s %s)", children, collector, fields[i])
 	}

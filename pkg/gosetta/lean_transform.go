@@ -84,9 +84,14 @@ func renderLeanTransform(out *strings.Builder, r *attrRender, rules map[string]s
 		}
 		fmt.Fprintln(out)
 	}
-	for _, sort := range transformListSorts(r.sorts) {
+	for _, sort := range listSorts(r.sorts) {
 		typ := leanGoName(r.ast, sort)
 		fmt.Fprintf(out, "def %[1]s%[2]sList%[4]s : List %[3]s → List %[3]s × Bool\n  | [] => ([], false)\n  | head :: tail =>\n    let (value, changed) := %[1]s%[2]s%[5]s head\n    let (values, tailChanged) := %[1]s%[2]sList%[5]s tail\n    (value :: values, changed || tailChanged)\n\n", prefix, sort, typ, params, args)
+	}
+	for _, sort := range optionalSorts(r.sorts) {
+		typ := leanGoName(r.ast, sort)
+		fmt.Fprintf(out, "def %s%s : Option %s → Option %s × Bool\n  | none => (none, false)\n  | some value =>\n    let (value, changed) := %s%s%s value\n    (some value, changed)\n\n",
+			leanOptionalWalker(prefix, sort), params, typ, typ, prefix, sort, args)
 	}
 	fmt.Fprintln(out, "end")
 	fmt.Fprintln(out)
@@ -155,6 +160,9 @@ func renderLeanTransformCase(out *strings.Builder, sort attrSort, variant attrVa
 		walker := prefix + field.sort
 		if field.list {
 			walker += "List"
+		}
+		if field.optional {
+			walker = leanOptionalWalker(prefix, field.sort)
 		}
 		value, dirty := fmt.Sprintf("value%d", i), fmt.Sprintf("changed%d", i)
 		fmt.Fprintf(out, "%slet (%s, %s) := %s%s %s\n", indent, value, dirty, walker, args, fields[i])

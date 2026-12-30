@@ -7,13 +7,14 @@ import (
 
 // Grammar holds one compiler's declarative syntax.
 type Grammar struct {
-	Package    string
-	Import     string
-	Start      string
-	Terminals  []Terminal
-	Sorts      []Sort
-	Statements []Statement
-	Precedence []Precedence
+	Package     string
+	Import      string
+	Start       string
+	Terminals   []Terminal
+	Sorts       []Sort
+	Repetitions []Repetition
+	Statements  []Statement
+	Precedence  []Precedence
 }
 
 // Validate checks the generated AST package identity.
@@ -25,6 +26,11 @@ func (g Grammar) Validate() error {
 	}
 	for _, sort := range g.Sorts {
 		if err := sort.Validate(); err != nil {
+			return err
+		}
+	}
+	for _, repetition := range g.Repetitions {
+		if err := repetition.Validate(); err != nil {
 			return err
 		}
 	}

@@ -2,7 +2,7 @@
 
 ## Choose the representation for the next stage
 
-Generate a target schema before writing lowering callbacks that import its types. Use records for stable structures such as programs and blocks, enums for instructions and terminators, and lists for ordered instructions. Give every enum a finite default. Preserve semantic information that later stages need, such as resolved binding identities or operand types.
+Generate a target schema before writing lowering callbacks that import its types. Use records for stable structures such as programs and blocks, enums for instructions and terminators, and lists for ordered instructions. Sorts can contain each other, for example composite types whose items have a type. Use `OptionalField` instead of an invented empty variant. Give every enum a finite default. Preserve semantic information that later stages need, such as resolved binding identities or operand types.
 
 Choose the granularity of the callback based on the information needed to produce the result. A recursive tree mapping fits `Child`, `Splice`, and `Build`. Use `Compute` for algorithms that need to manage control flow, state, or several outputs together. Use `WithContext` for information scoped to a child and its descendants.
 
