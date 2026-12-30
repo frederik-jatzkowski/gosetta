@@ -151,7 +151,7 @@ func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile
 	for _, sort := range tree.sorts {
 		out := defwriter.Sort{Name: sort.name, Enum: sort.enum}
 		for _, rule := range sort.variants {
-			v := defwriter.Variant{Name: rule.name}
+			v := defwriter.Variant{Name: rule.name, HasSpan: rule.hasSpan()}
 			for _, f := range rule.fields {
 				if f.sort != "" {
 					v.Children = append(v.Children, defwriter.Child{Field: f.name, Sort: f.sort, List: f.list})

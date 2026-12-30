@@ -23,7 +23,7 @@ type Variant struct {
 	Children           []Child
 	Scope, Independent bool
 	Accessor, Anchor   string
-	After              bool
+	After, HasSpan     bool
 }
 type Child struct {
 	Field, Sort string
@@ -252,13 +252,13 @@ func (s state) close(outer scope, id uint64) state {
  return state{Table:{{if $.ModelImport}}addExit(s.Table,{{else}}s.Table.addExit({{end}}id,s.Clock),Scope:outer,Clock:s.Clock+1,Next:s.Next,Failure:s.Failure}
 }
 
-func (s state) fail(message string) state {
- return state{Table:s.Table,Scope:s.Scope,Clock:s.Clock,Next:s.Next,Failure:lean.Some(lean.Cons(gosetta.NewDiagnostic({{printf "%q" .Package}},"definitions.invalid_declaration",message,lean.None[gosetta.SourceSpan]()), gosetta.Diagnostics{}))}
+func (s state) fail(code string,message string,span lean.Option[gosetta.SourceSpan]) state {
+ return state{Table:s.Table,Scope:s.Scope,Clock:s.Clock,Next:s.Next,Failure:lean.Some(lean.Cons(gosetta.NewDiagnostic({{printf "%q" .Package}},code,message,span), gosetta.Diagnostics{}))}
 }
 
-func (s state) declare(name string,anchor uint64,after bool) state {
- if s.Scope.Names.Contains(name) {return s.fail("duplicate declaration")}
- if s.Next == 4294967295 {return s.fail("declaration key space exhausted")}
+func (s state) declare(name string,anchor uint64,after bool,span lean.Option[gosetta.SourceSpan]) state {
+ if s.Scope.Names.Contains(name) {return s.fail("definitions.duplicate_name","duplicate declaration \""+name+"\"",span)}
+ if s.Next == 4294967295 {return s.fail("definitions.too_many","declaration key space exhausted",span)}
  key:={{if $.ModelImport}}model.{{end}}Key{ID:s.Next}
  return state{
   Table:{{if $.ModelImport}}recordDeclaration(s.Table,{{else}}s.Table.recordDeclaration({{end}}s.Clock,key,{{if $.ModelImport}}model.{{end}}Binding{Name:name,ScopeID:s.Scope.ID,Anchor:anchor,After:after,AvailableFrom:anchor}),
@@ -286,7 +286,7 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
   {{if or .Children .Accessor}}path:=ancestry.Insert({{printf "%q" .Name}},entered.Clock){{end}}
   {{if .Scope}}scoped:=entered.open({{.Independent}}){{$state = "scoped"}}{{end}}
   occurrence:={{$state}}.recordOccurrence(){{$state = "occurrence"}}
-  {{if .Accessor}}declared:={{$state}}.declare(node.{{.Accessor}}(),path.Find({{printf "%q" .Anchor}}).UnwrapOr(0),{{.After}}){{$state = "declared"}}{{end}}
+  {{if .Accessor}}declared:={{$state}}.declare(node.{{.Accessor}}(),path.Find({{printf "%q" .Anchor}}).UnwrapOr(0),{{.After}},{{if .HasSpan}}node.Span{{else}}lean.None[gosetta.SourceSpan](){{end}}){{$state = "declared"}}{{end}}
   {{range $i,$child:=.Children}}
   {{if $child.List}}
   step{{$i}}:=lean.FoldListUntil(node.{{$child.Field}},listState{State:{{$state}},Path:path},walk{{$variant}}{{$child.Field}}Step).State.State
@@ -296,7 +296,7 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
   return {{$state}}.close({{if .Scope}}current.Scope{{else}}{{$state}}.Scope{{end}},entered.Clock)
  {{end}}
  {{if $enum}}}
- return current.fail("unknown AST variant"){{end}}
+ return current.fail("definitions.invalid_declaration","unknown AST variant",lean.None[gosetta.SourceSpan]()){{end}}
 }
 {{end}}
 

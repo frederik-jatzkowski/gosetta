@@ -11,7 +11,7 @@ evaluated.
 | Parsing | The grammar must fit LALR(1). The generator rejects unresolved conflicts. The scanner and parser stop at the first error. |
 | Analysis | Generated passes use flat enum payloads. Recursion support depends on the tree and traversal path. Definition visibility uses entry and exit anchors. Each Attribute Pass adds one named field and rebuilds the tree. |
 | Lowering | Generated walks inherit typed context by default. A rule can derive a scoped context for a child. Threading updated state between rules, such as a counter for fresh IDs or labels, is still unsupported. |
-| Diagnostics | Fallible passes return shared diagnostics. Lexer diagnostics carry byte spans. Validation preserves any spans supplied by checks. |
+| Diagnostics | Fallible passes return shared diagnostics. Tokens, syntax nodes and attributed nodes carry byte spans, and IR nodes carry them if the schema declares `Span()`. Spans belong to whole nodes, so a duplicate `let x` points at its statement. `Path` stays empty because `Parse` receives only bytes. The driver adds the path when printing. |
 | Execution | The MiniCalc command compiles and executes a single file with `int64` arithmetic. The example targets its own stack VM. Driver code, runtime execution, and language-specific helpers are supplied by the compiler author. |
 
 ## Recursion across sorts

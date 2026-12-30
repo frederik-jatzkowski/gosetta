@@ -39,6 +39,11 @@ without a rule is rebuilt automatically. Reconstruction preserves child
 order and copies fields that are outside the traversal, such as a node's
 inferred type.
 
+A replacement without a source span inherits the span of the node it
+replaces. A replacement that has a span keeps it, for example an existing
+child that takes its parent's place. Helpers therefore set
+`Span: lean.None[build.SourceSpan]()` on the nodes they create.
+
 For `add add 255 1 7`, one top-down sweep leaves `add 0 7`. The outer addition
 was visited before its inner addition folded. One bottom-up sweep produces
 `7` because the outer rule sees the folded operands.

@@ -98,6 +98,9 @@ func validate(stmt syntaxgenvalue.Statement, ids map[string]int, terminals map[s
 			return fmt.Errorf("invalid or duplicate field %q", field.Name)
 		}
 		fields[field.Name] = true
+		if field.Name == "Span" || field.Name == "UseSpan" {
+			return fmt.Errorf("field name %q is reserved for the generated source span", field.Name)
+		}
 		if field.Position < 0 || field.Position >= len(stmt.Right) {
 			return fmt.Errorf("field %s refers to an invalid position", field.Name)
 		}

@@ -33,6 +33,7 @@ func TestSyntaxSpecRejectsInvalidRules(t *testing.T) {
 		{"undefined nonterminal", syntax.Spec(program, syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Term[MarkerToken](), syntax.NonTerm(missing)))), "undefined nonterminal"},
 		{"payload-free token", syntax.Spec(program, syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Payload[MarkerToken]("Value")))), "exactly one exported"},
 		{"duplicate binding", syntax.Spec(program, syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Payload[FixtureToken]("Value"), syntax.Payload[FixtureToken]("Value")))), "duplicate field"},
+		{"reserved span", syntax.Spec(program, syntax.Productions(syntax.Production(program, "ProgramNode", syntax.Payload[FixtureToken]("Span")))), "reserved for the generated source span"},
 		{"unused precedence", syntax.Spec(program, rule, syntax.Precedence(syntax.Left(syntax.Term[FixtureToken]()))), "absent from the grammar"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"io"
@@ -52,8 +53,8 @@ func run(args []string, out, errOut io.Writer) int {
 		diagnostics := result.Error().UnwrapOr(build.Diagnostics{})
 		lean.FoldList(diagnostics, errOut, func(d build.Diagnostic, out io.Writer) io.Writer {
 			if d.Span.IsSome() {
-				span := d.Span.UnwrapOr(build.SourceSpan{})
-				fmt.Fprintf(out, "%s:%d: %s: %s\n", path, span.Start, d.Stage, d.Message)
+				line, column := position(source, d.Span.UnwrapOr(build.SourceSpan{}).Start)
+				fmt.Fprintf(out, "%s:%d:%d: %s: %s\n", path, line, column, d.Stage, d.Message)
 			} else {
 				fmt.Fprintf(out, "%s: %s: %s\n", path, d.Stage, d.Message)
 			}
@@ -66,4 +67,10 @@ func run(args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// position converts a byte offset to a line and column. Columns count bytes.
+func position(source []byte, offset uint) (line, column int) {
+	before := source[:min(offset, uint(len(source)))]
+	return bytes.Count(before, []byte("\n")) + 1, len(before) - bytes.LastIndexByte(before, '\n')
 }

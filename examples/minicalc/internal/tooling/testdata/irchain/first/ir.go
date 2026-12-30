@@ -14,7 +14,7 @@ func Spec() *gosetta.IRSpec {
 		f.Record(program, f.ListField("Entries", entry)),
 		f.Enum(entry,
 			f.Variant("Declare", f.Field[string]("Name")),
-			f.Variant("Reference", f.Field[string]("Name")),
+			f.Variant("Reference", f.Field[string]("Name"), f.Span()),
 		),
 	)
 }

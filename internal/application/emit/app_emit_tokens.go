@@ -19,13 +19,15 @@ func (a App) EmitTokens(pkg string, rules []lexgenvalue.Rule) (string, error) {
 		return "", err
 	}
 	data := struct {
-		Package string
-		HasInt  bool
-		Rules   []lexgenvalue.Rule
-		States  []lexgenvalue.State
+		Package   string
+		HasInt    bool
+		HasTokens bool
+		Rules     []lexgenvalue.Rule
+		States    []lexgenvalue.State
 	}{Package: pkg, Rules: rules, States: states}
 	for _, rule := range rules {
 		data.HasInt = data.HasInt || rule.FieldType == "int64"
+		data.HasTokens = data.HasTokens || !rule.Skip
 	}
 	tmpl, err := template.New("tokens").Funcs(template.FuncMap{
 		"ruleNumber": func(index int) int { return index + 1 },
@@ -94,6 +96,12 @@ type Token interface {
 	isToken()
 }
 
+// Lexeme is a token and the source bytes it matched.
+type Lexeme struct {
+	Token Token
+	Span  gosetta.SourceSpan
+}
+
 {{range .Rules}}{{if not .Skip}}
 // {{.Name}}Token is a token of kind TokenKind{{.Name}}.
 type {{.Name}}Token struct {
@@ -119,12 +127,12 @@ var lexerAccept = [...]int{
 }
 
 func lexFailure(code, message string, start, end int) gosetta.Diagnostics {
-	return lean.Cons(gosetta.NewDiagnostic("lex", code, fmt.Sprintf("byte %d: %s", start, message), lean.Some(gosetta.SourceSpan{Start: uint(start), End: uint(end)})), gosetta.Diagnostics{})
+	return lean.Cons(gosetta.NewDiagnostic("lex", code, message, lean.Some(gosetta.SourceSpan{Start: uint(start), End: uint(end)})), gosetta.Diagnostics{})
 }
 
 // Lex scans src using longest match, preferring earlier rules on ties.
-func Lex(src []byte) lean.Result[[]Token, gosetta.Diagnostics] {
-	var tokens []Token
+func Lex(src []byte) lean.Result[[]Lexeme, gosetta.Diagnostics] {
+	var tokens []Lexeme
 	for start := 0; start < len(src); {
 		state := 1
 		accept, end := 0, start
@@ -138,29 +146,32 @@ func Lex(src []byte) lean.Result[[]Token, gosetta.Diagnostics] {
 			}
 		}
 		if accept == 0 {
-			return lean.Err[[]Token](lexFailure("lex.unexpected_byte", fmt.Sprintf("unexpected byte %q", src[start]), start, start+1))
+			return lean.Err[[]Lexeme](lexFailure("lex.unexpected_byte", fmt.Sprintf("unexpected byte %q", src[start]), start, start+1))
 		}
+		{{- if .HasTokens}}
+		span := gosetta.SourceSpan{Start: uint(start), End: uint(end)}
+		{{- end}}
 		switch accept {
 		{{- range $index, $rule := .Rules}}
 		case {{ruleNumber $index}}:
 			{{- if not .Skip}}
 				{{- if eq .FieldType "string"}}
-			tokens = append(tokens, {{$rule.Name}}Token{ {{.Field}}: string(src[start:end]) })
+			tokens = append(tokens, Lexeme{Token: {{$rule.Name}}Token{ {{.Field}}: string(src[start:end]) }, Span: span})
 				{{- else if eq .FieldType "int64"}}
 			value, err := strconv.ParseInt(string(src[start:end]), 10, 64)
 			if err != nil {
-				return lean.Err[[]Token](lexFailure("lex.invalid_integer", fmt.Sprintf("{{.Name}}: %v", err), start, end))
+				return lean.Err[[]Lexeme](lexFailure("lex.invalid_integer", fmt.Sprintf("{{.Name}}: %v", err), start, end))
 			}
-			tokens = append(tokens, {{$rule.Name}}Token{ {{.Field}}: value })
+			tokens = append(tokens, Lexeme{Token: {{$rule.Name}}Token{ {{.Field}}: value }, Span: span})
 				{{- else}}
-			tokens = append(tokens, {{$rule.Name}}Token{})
+			tokens = append(tokens, Lexeme{Token: {{$rule.Name}}Token{}, Span: span})
 				{{- end}}
 			{{- end}}
 		{{- end}}
 		}
 		start = end
 	}
-	return lean.Ok[[]Token, gosetta.Diagnostics](tokens)
+	return lean.Ok[[]Lexeme, gosetta.Diagnostics](tokens)
 }
 `
 }

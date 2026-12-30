@@ -171,7 +171,12 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 				}
 				switch {
 				case optional:
-					fmt.Fprintf(&cases, "value := %s\nif !value.IsSome() {return step%s{Node:zero,State:%s.fail(%q)}}\nresolved := value.UnwrapOr(%s)\n", expr, s.name, state, "missing "+rule.op, r.zero(p.typ))
+					code, message := "attribute.missing_declaration", `"missing declaration"`
+					if rule.op == "reference" {
+						field, _, _ := attrSelector(rule.node, rule.input)
+						code, message = "attribute.unresolved_name", `"unresolved name \""+node.`+field+`+"\""`
+					}
+					fmt.Fprintf(&cases, "value := %s\nif !value.IsSome() {return step%s{Node:zero,State:%s.fail(%q,%s,%s)}}\nresolved := value.UnwrapOr(%s)\n", expr, s.name, state, code, message, v.spanOf(), r.zero(p.typ))
 				case fallible:
 					fmt.Fprintf(&cases, "value := %s\nif !value.IsOk() {return step%s{Node:zero,State:%s.withFailure(value.Error())}}\nresolved := value.Value().UnwrapOr(%s)\n", expr, s.name, state, r.zero(p.typ))
 				default:
@@ -180,7 +185,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 				fields = append(fields, p.attribute+":resolved")
 				if rule.indexed {
 					name, _, _ := attrSelector(rule.node, rule.key)
-					fmt.Fprintf(&cases, "key := node.%s%s\nif %s.Index.Values.Find(key).IsSome() {return step%s{Node:zero,State:%s.fail(%q)}}\nindexed := %s.withIndex(AttributeIndex{Values:%s.Index.Values.Insert(key,resolved)})\n", name, index.id, state, s.name, state, "duplicate attribute key", state, state)
+					fmt.Fprintf(&cases, "key := node.%s%s\nif %s.Index.Values.Find(key).IsSome() {return step%s{Node:zero,State:%s.fail(%q,%q,%s)}}\nindexed := %s.withIndex(AttributeIndex{Values:%s.Index.Values.Insert(key,resolved)})\n", name, index.id, state, s.name, state, "attribute.duplicate_key", "duplicate attribute key", v.spanOf(), state, state)
 					state = "indexed"
 				}
 			}
@@ -199,7 +204,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 			if usesNode {
 				walk.WriteString("node:=")
 			}
-			fmt.Fprintf(&walk, "input.Case().(type) {\n%s}\nreturn step%s{Node:zero,State:current.fail(%q)}\n", cases.String(), s.name, "unknown AST variant")
+			fmt.Fprintf(&walk, "input.Case().(type) {\n%s}\nreturn step%s{Node:zero,State:current.fail(%q,%q,lean.None[gosetta.SourceSpan]())}\n", cases.String(), s.name, "attribute", "unknown AST variant")
 		} else {
 			if usesNode {
 				walk.WriteString("node:=input\n")
@@ -212,7 +217,7 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 	out.WriteString(diagnosticHelper)
 	fmt.Fprintf(&out, "\ntype passState struct { Clock uint64; Failure lean.Option[%s]; Index %s; %s }\n", failure, indexType, fields)
 	fmt.Fprintf(&out, "func (s passState) advance() passState {return passState{Clock:s.Clock+1,Failure:s.Failure,Index:s.Index,%s}}\n", reuse)
-	fmt.Fprintf(&out, "func (s passState) fail(message string) passState {return s.withFailure(lean.Some(failureDiagnostics(%q, %q, message)))}\n", r.ctx.Package, "attribute")
+	fmt.Fprintf(&out, "func (s passState) fail(code string, message string, span lean.Option[gosetta.SourceSpan]) passState {return s.withFailure(lean.Some(lean.Cons(gosetta.NewDiagnostic(%q, code, message, span), gosetta.Diagnostics{})))}\n", r.ctx.Package)
 	fmt.Fprintf(&out, "func (s passState) withFailure(failure lean.Option[%s]) passState {return passState{Clock:s.Clock,Failure:failure,Index:s.Index,%s}}\n", failure, reuse)
 	if index.key != nil {
 		fmt.Fprintf(&out, "func (s passState) withIndex(index AttributeIndex) passState {return passState{Clock:s.Clock,Failure:s.Failure,Index:index,%s}}\n", reuse)

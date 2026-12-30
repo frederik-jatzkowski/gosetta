@@ -17,7 +17,7 @@ import (
 
 //golean:abstract validation.Run
 //golean:verify preservesInput : ∀ program output, Validate dependency0 program = .ok output → output = program
-//golean:verify acceptsLiteral : ∀ value ty, let program := GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».Program.ProgramNode (.mk (.EmptyStatements .mk) (.IntLit (.mk value ty))); Validate dependency0 program = .ok program
+//golean:verify acceptsLiteral : ∀ value ty empty literal span, let program := GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model».Program.ProgramNode (.mk (.EmptyStatements (.mk empty)) (.IntLit (.mk value literal ty)) span); Validate dependency0 program = .ok program
 func Validate(program inferredmodel.Program) lean.Result[inferredmodel.Program, build.Diagnostics] {
 	return validation.Run(program)
 }

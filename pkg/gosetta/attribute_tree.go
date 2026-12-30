@@ -126,7 +126,8 @@ func (p *AttrTreeSpec[A]) Generate() error {
 	if err != nil {
 		return err
 	}
-	ctx := stageContext{StageLocation: location.StageLocation, Dependencies: map[string]stageLocation{input.ImportPath: input.StageLocation}}
+	compiler := configOf(p.input)
+	ctx := stageContext{StageLocation: location.StageLocation, Compiler: compiler, Dependencies: map[string]stageLocation{input.ImportPath: input.StageLocation}}
 	var nodes []reflect.Type
 	for _, target := range p.targets {
 		nodes = append(nodes, target.node)
@@ -143,7 +144,7 @@ func (p *AttrTreeSpec[A]) Generate() error {
 	file := r.file(declarations.String())[0]
 	file.Filename = "model/types_gen.go"
 	return gowriter.UpdateTree(location.OutputDir, location.Package, func() ([]SourceFile, error) {
-		return []SourceFile{file}, nil
+		return specializeDiagnostics([]SourceFile{file}, compiler, nil), nil
 	})
 }
 

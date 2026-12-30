@@ -20,7 +20,7 @@ func TestLexMiniCalc(t *testing.T) {
 	if result.IsErr() {
 		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
-	found := result.Value().UnwrapOr(nil)
+	found := tokensOf(result.Value().UnwrapOr(nil))
 	if !reflect.DeepEqual(found, want) {
 		t.Fatalf("Lex() = %#v, want %#v", found, want)
 	}
@@ -34,26 +34,52 @@ func TestLexPrefersLongerIdentifiersAndThenEarlierKeywords(t *testing.T) {
 	if result.IsErr() {
 		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
 	}
-	found := result.Value().UnwrapOr(nil)
+	found := tokensOf(result.Value().UnwrapOr(nil))
 	want := []Token{LetToken{}, IdentToken{Name: "letter"}, TypeIntToken{Name: "int"}, IdentToken{Name: "integer"}, IdentToken{Name: "int1"}}
 	if !reflect.DeepEqual(found, want) {
 		t.Fatalf("Lex() = %#v, want %#v", found, want)
 	}
 }
 
+func tokensOf(lexemes []Lexeme) []Token {
+	var tokens []Token
+	for _, lexeme := range lexemes {
+		tokens = append(tokens, lexeme.Token)
+	}
+	return tokens
+}
+
+func TestLexSpans(t *testing.T) {
+	const source = "  let\n x1:=  42"
+	result := Lex([]byte(source))
+	if result.IsErr() {
+		t.Fatal(result.Error().UnwrapOr(build.Diagnostics{}))
+	}
+	var texts []string
+	for _, lexeme := range result.Value().UnwrapOr(nil) {
+		texts = append(texts, source[lexeme.Span.Start:lexeme.Span.End])
+	}
+	if want := []string{"let", "x1", ":", "=", "42"}; !reflect.DeepEqual(texts, want) {
+		t.Fatalf("spans cover %q, want %q", texts, want)
+	}
+}
+
 func TestLexErrors(t *testing.T) {
 	for _, test := range []struct {
-		source string
-		offset int
-		part   string
+		source  string
+		start   uint
+		end     uint
+		code    string
+		message string
 	}{
-		{"let @", 4, "unexpected byte"},
-		{"1 + 9223372036854775808", 4, "Int"},
+		{"let @", 4, 5, "lex.unexpected_byte", "unexpected byte '@'"},
+		{"1 + 9223372036854775808", 4, 23, "lex.invalid_integer", ""},
 	} {
 		result := Lex([]byte(test.source))
 		failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
-		if result.Value().IsSome() || !result.IsErr() || failure.Span.UnwrapOr(build.SourceSpan{}).Start != uint(test.offset) || !strings.Contains(failure.Message, test.part) {
-			t.Errorf("Lex(%q) = %#v, want byte %d and error containing %q", test.source, failure, test.offset, test.part)
+		if result.Value().IsSome() || !result.IsErr() || failure.Span.UnwrapOr(build.SourceSpan{}) != (build.SourceSpan{Start: test.start, End: test.end}) || failure.Code != test.code ||
+			strings.HasPrefix(failure.Message, "byte ") || !strings.Contains(failure.Message, test.message) {
+			t.Errorf("Lex(%q) = %#v, want %+v", test.source, failure, test)
 		}
 	}
 	empty := Lex([]byte(" \n\t"))

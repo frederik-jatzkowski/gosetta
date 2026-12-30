@@ -29,7 +29,7 @@ func (a App) EmitAst(g syntaxgenvalue.Grammar) (string, error) {
 		}
 		fmt.Fprintf(&out, "//golean:generate:enum %s { %s }\n", sort.Name, strings.Join(names, ", "))
 	}
-	fmt.Fprintf(&out, "package %s\n\n", g.Package)
+	fmt.Fprintf(&out, "package %s\n\nimport (\n\t\"github.com/frederik-jatzkowski/go-lean/pkg/lean\"\n\tgosetta \"github.com/frederik-jatzkowski/gosetta/pkg/gosetta\"\n)\n\n", g.Package)
 
 	for _, sort := range g.Sorts {
 		for _, variant := range m.Variants[sort.Name] {
@@ -41,7 +41,7 @@ func (a App) EmitAst(g syntaxgenvalue.Grammar) (string, error) {
 				}
 				fmt.Fprintf(&out, "%s %s\n", field.Name, kind)
 			}
-			out.WriteString("}\n")
+			out.WriteString("Span lean.Option[gosetta.SourceSpan]\n}\n")
 		}
 		for _, variant := range m.Variants[sort.Name] {
 			for _, field := range variant.Fields {
@@ -57,6 +57,7 @@ func (a App) EmitAst(g syntaxgenvalue.Grammar) (string, error) {
 				}
 				fmt.Fprintf(&out, "\n//golean:export\nfunc (node %s) %s() %s { return node.%s }\n", variant.Variant, name, kind, field.Name)
 			}
+			fmt.Fprintf(&out, "\n// UseSpan returns the source range of the node, if it has one.\n//\n//golean:export\nfunc (node %s) UseSpan() lean.Option[gosetta.SourceSpan] { return node.Span }\n", variant.Variant)
 		}
 	}
 	return out.String(), nil

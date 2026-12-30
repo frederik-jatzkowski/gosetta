@@ -29,7 +29,7 @@ func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, build.Diagnostic
     if stmt.DeclaredType == inferred.TypeOf(stmt.Init) {
         return lean.Ok[valid, build.Diagnostics](valid{})
     }
-    return lean.Err[valid](build.SingleDiagnostic("validation", "validation.initializer_type", "initializer type does not match declaration"))
+    return lean.Err[valid](lean.Cons(build.NewDiagnostic("validation", "validation.initializer_type", "initializer type does not match declaration", stmt.Span), build.Diagnostics{}))
 }
 ```
 

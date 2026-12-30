@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"os"
@@ -45,20 +46,31 @@ func run(args []string) int {
 	}
 	compiled := compiler.Compile(settings, lean.ByteArrayFromBytes(source))
 	if err := compiled.Error(); err.IsSome() {
-		return report(path, err.UnwrapOr(build.Diagnostics{}))
+		return report(path, source, err.UnwrapOr(build.Diagnostics{}))
 	}
 	executed := vm.Run(compiled.Value().UnwrapOr(ir.Program{}))
 	if err := executed.Error(); err.IsSome() {
-		return report(path, err.UnwrapOr(build.Diagnostics{}))
+		return report(path, source, err.UnwrapOr(build.Diagnostics{}))
 	}
 	fmt.Println(executed.Value().UnwrapOr(0))
 	return 0
 }
 
-func report(path string, err build.Diagnostics) int {
+func report(path string, source []byte, err build.Diagnostics) int {
 	lean.FoldList(err, struct{}{}, func(diagnostic build.Diagnostic, acc struct{}) struct{} {
-		fmt.Fprintf(os.Stderr, "%s: %s: %s\n", path, diagnostic.Stage, diagnostic.Message)
+		location := path
+		if diagnostic.Span.IsSome() {
+			line, column := position(source, diagnostic.Span.UnwrapOr(build.SourceSpan{}).Start)
+			location = fmt.Sprintf("%s:%d:%d", path, line, column)
+		}
+		fmt.Fprintf(os.Stderr, "%s: %s: %s\n", location, diagnostic.Stage, diagnostic.Message)
 		return acc
 	})
 	return 1
+}
+
+// position converts a byte offset to a line and column. Columns count bytes.
+func position(source []byte, offset uint) (line, column int) {
+	before := source[:min(offset, uint(len(source)))]
+	return bytes.Count(before, []byte("\n")) + 1, len(before) - bytes.LastIndexByte(before, '\n')
 }

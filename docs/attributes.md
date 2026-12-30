@@ -45,6 +45,25 @@ field starts at its zero value. Return a `lean.Result` with the attribute
 value or the compiler's diagnostics. A helper can read a child's field
 directly or use a function that handles the child variants.
 
+The pass keeps source spans, so a helper can report an error at its node:
+
+```go
+return lean.Err[types.Type](lean.Cons(
+    build.NewDiagnostic("declared", "declared.failure", "unknown declared type", node.Span),
+    build.Diagnostics{},
+))
+```
+
+An attribute cannot be named `Span` on a node that has a source span.
+
+The generated pass reports these errors itself, with the span of the node:
+
+| Code | Message | Cause |
+| --- | --- | --- |
+| `attribute.unresolved_name` | `unresolved name "x"` | `FromReference` finds no visible declaration. |
+| `attribute.missing_declaration` | `missing declaration` | `FromDeclaration` finds no key for the node. |
+| `attribute.duplicate_key` | `duplicate attribute key` | `IndexBy` selects the same key twice. |
+
 `IndexBy` stores a successful result under a key read from the input node.
 A downstream pass declares that dependency with `f.IndexFrom(producer)`
 in its `f.Indices(...)` block and passes the handle after the helper in

@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"net/url"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -15,7 +16,7 @@ const leanImport = "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 
 type attrField struct {
 	name, sort, typ string
-	list            bool
+	list, span      bool
 	value           reflect.Type
 }
 type attrVariant struct {
@@ -49,7 +50,33 @@ func (r *attrRender) qualifier(path string) string {
 	r.imports[path] = alias
 	return alias + "."
 }
+
+// spanType renders the compiler's optional source span.
+func (r *attrRender) spanType() string {
+	r.imports[diagnosticsImport] = "gosetta"
+	return "lean.Option[gosetta.SourceSpan]"
+}
+
+func (r *attrRender) isSpan(typ reflect.Type) bool {
+	return typ != nil && typ == r.ctx.Compiler.SpanOption
+}
+
+func (v attrVariant) hasSpan() bool {
+	return slices.ContainsFunc(v.fields, func(f attrField) bool { return f.span })
+}
+
+// spanOf renders the span of a node bound to the name node.
+func (v attrVariant) spanOf() string {
+	if v.hasSpan() {
+		return "node.Span"
+	}
+	return "lean.None[gosetta.SourceSpan]()"
+}
+
 func (r *attrRender) typeName(typ reflect.Type) string {
+	if r.isSpan(typ) {
+		return r.spanType()
+	}
 	if typ.PkgPath() == "" {
 		return typ.String()
 	}
@@ -314,6 +341,10 @@ func validateAttributeType(typ reflect.Type) error {
 }
 
 func (r *attrRender) zero(typ reflect.Type) string {
+	if r.isSpan(typ) {
+		r.spanType()
+		return "lean.None[gosetta.SourceSpan]()"
+	}
 	switch typ.Kind() {
 	case reflect.Bool:
 		return "false"

@@ -92,6 +92,8 @@ func specializeDiagnostics(files []SourceFile, compiler specgen.Compiler, layout
 	lean := strings.NewReplacer(
 		leanDiagnosticsType(), "(List "+diagnostic+")",
 		leanDiagnosticsSingle(), "(fun stage code message => ["+constructor+" stage code message none])",
+		leanDiagnosticsAt(), "(fun stage code message span => ["+constructor+" stage code message span])",
+		leanSourceSpan(), leanGoName(pkg, compiler.Span.Name()),
 		leanDiagnosticsModule, leanCompilerModule(compiler.Module, pkg, reflectPackageName(compiler.Diagnostic), layout),
 	)
 	importPath := fmt.Sprintf("%q", diagnosticsImport)

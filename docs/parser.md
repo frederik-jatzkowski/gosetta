@@ -35,6 +35,24 @@ shift/reduce conflicts and any reduce/reduce conflicts. A token can be
 valid in the lexer and still produce a syntax error if the grammar
 never accepts it.
 
+## Source spans
+
+Every generated node has the field `Span lean.Option[build.SourceSpan]` and
+the accessor `UseSpan`. The grammar does not mention them, and the names
+`Span` and `UseSpan` are reserved. The parser sets the span:
+
+- A node covers its first to its last non-empty symbol, including delimiters
+  such as parentheses.
+- An empty production has zero width. It starts at the next token, or at the
+  end of the input.
+
+Later passes keep the spans. Nodes that you build by hand can use
+`lean.None[build.SourceSpan]()`. Helpers modeled in Lean must set the field,
+because go-lean requires complete record literals.
+
+The `build` package cannot import the syntax package, since the syntax tree
+uses its span type.
+
 ## Compose and call the parser
 
 Generate the AST with `syntax.Spec().Generate()` and run `go tool go-lean generate ./internal/syntax` (using your syntax package path). In the parser package,
@@ -43,7 +61,9 @@ lexer. Compose the parser in a frontend pipeline as `f.Pipeline(parser.Spec())`.
 
 `parser.Parse` takes a `lean.ByteArray` and returns
 `lean.Result[syntax.Program, build.Diagnostics]`. It forwards lexical
-diagnostics from the scanner and stops at the first syntax error. The Lean
+diagnostics from the scanner and stops at the first syntax error, which has
+the code `syntax.unexpected_token` and the span of that token. At the end of
+the input the span has zero width. The Lean
 frontend calls a parser operation under the generated diagnostic contract.
 
 ## eDSL reference

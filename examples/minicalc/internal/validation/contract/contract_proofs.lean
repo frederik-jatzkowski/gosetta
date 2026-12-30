@@ -21,7 +21,7 @@ theorem preservesInput : Laws.preservesInput := by
     rfl
 
 theorem acceptsLiteral : Laws.acceptsLiteral := by
-  intro dependency value ty
+  intro dependency value ty empty literal span
   dsimp only
   unfold Validate
   rw [dependency.matchesModel]

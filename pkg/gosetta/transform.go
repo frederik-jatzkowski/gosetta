@@ -5,6 +5,7 @@ package gosetta
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -185,15 +186,18 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *
 	step := r.qualifier("github.com/frederik-jatzkowski/gosetta/pkg/transform") + "Step"
 	params, args := arguments.goArgs(r)
 	for _, sort := range r.sorts {
+		if rules[sort.name] != "" && sort.hasSpan() {
+			renderInheritSpan(&out, r, sort)
+		}
 		result := step + "[ast." + sort.name + "]"
 		fmt.Fprintf(&out, "\nfunc walk%s(input ast.%s%s) %s {\n", sort.name, sort.name, params, result)
 		rule := rules[sort.name]
 		if p.driver.traversal == transformTopDown && rule != "" {
-			renderTransformMatch(&out, rule, "input", result)
+			renderTransformMatch(&out, sort, rule, "input", result)
 		}
 		if p.driver.traversal == transformBottomUp && rule != "" {
 			fmt.Fprintf(&out, "rebuilt := rebuild%s(input%s)\n", sort.name, args)
-			renderTransformMatch(&out, rule, "rebuilt.Value", result)
+			renderTransformMatch(&out, sort, rule, "rebuilt.Value", result)
 			out.WriteString("return rebuilt\n}\n")
 			fmt.Fprintf(&out, "\nfunc rebuild%s(input ast.%s%s) %s {\n", sort.name, sort.name, params, result)
 		}
@@ -233,8 +237,36 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *
 	return r.file(out.String())
 }
 
-func renderTransformMatch(out *strings.Builder, rule, input, result string) {
-	fmt.Fprintf(out, "replacement := %s%s)\nif replacement.IsSome() { return %s{Value: replacement.UnwrapOr(%s), Changed: true} }\n", rule, input, result, input)
+func renderTransformMatch(out *strings.Builder, sort attrSort, rule, input, result string) {
+	value := "replacement.UnwrapOr(" + input + ")"
+	if sort.hasSpan() {
+		value = "inheritSpan" + sort.name + "(" + value + ", " + input + ")"
+	}
+	fmt.Fprintf(out, "replacement := %s%s)\nif replacement.IsSome() { return %s{Value: %s, Changed: true} }\n", rule, input, result, value)
+}
+
+func (s attrSort) hasSpan() bool {
+	return slices.ContainsFunc(s.variants, attrVariant.hasSpan)
+}
+
+// renderInheritSpan gives a replacement without a span the span of the node it replaces.
+func renderInheritSpan(out *strings.Builder, r *attrRender, sort attrSort) {
+	span := r.spanType()
+	name := "ast." + sort.name
+	if !sort.enum {
+		fmt.Fprintf(out, "\nfunc inheritSpan%s(replacement, original %s) %s {\nif !replacement.Span.IsSome() { replacement.Span = original.Span }\nreturn replacement\n}\n", sort.name, name, name)
+		return
+	}
+	var spans, cases strings.Builder
+	for _, variant := range sort.variants {
+		if !variant.hasSpan() {
+			continue
+		}
+		fmt.Fprintf(&spans, "case ast.%s:\nreturn node.Span\n", variant.name)
+		fmt.Fprintf(&cases, "case ast.%s:\nif !node.Span.IsSome() {\nnode.Span = spanOf%s(original)\nreturn ast.New%s%s(node)\n}\n", variant.name, sort.name, sort.name, variant.name)
+	}
+	fmt.Fprintf(out, "\nfunc spanOf%s(input %s) %s {\nswitch node := input.Case().(type) {\n%s}\nreturn lean.None[gosetta.SourceSpan]()\n}\n", sort.name, name, span, spans.String())
+	fmt.Fprintf(out, "\nfunc inheritSpan%s(replacement, original %s) %s {\nswitch node := replacement.Case().(type) {\n%s}\nreturn replacement\n}\n", sort.name, name, name, cases.String())
 }
 
 func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVariant, result, args string) {

@@ -2,6 +2,7 @@ package constfoldmodel
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/types"
 )
@@ -70,5 +71,5 @@ func byteLiteral(expr typedmodel.Expr) int64 {
 }
 
 func byteExpr(value int64) lean.Option[typedmodel.Expr] {
-	return lean.Some(typedmodel.NewExprIntLit(typedmodel.IntLit{Value: value, InferredType: types.U8}))
+	return lean.Some(typedmodel.NewExprIntLit(typedmodel.IntLit{Value: value, InferredType: types.U8, Span: lean.None[build.SourceSpan]()}))
 }

@@ -94,20 +94,24 @@ func typeOf(expr typedir.Expr) typedir.Type {
 }
 
 func diagnostic(code string, message string) build.Diagnostics {
-	return lean.Cons(build.NewDiagnostic("type", code, message, lean.None[build.SourceSpan]()), build.Diagnostics{})
+	return diagnosticAt(code, message, lean.None[build.SourceSpan]())
+}
+
+func diagnosticAt(code string, message string, span lean.Option[build.SourceSpan]) build.Diagnostics {
+	return lean.Cons(build.NewDiagnostic("type", code, message, span), build.Diagnostics{})
 }
 
 //golean:export
 func CheckInteger(_ Context, node hintsmodel.IntLit) lean.Result[typedir.Expr, build.Diagnostics] {
 	if node.Value > 255 {
-		return lean.Err[typedir.Expr](diagnostic("literal_range", "integer literal must be in 0..255"))
+		return lean.Err[typedir.Expr](diagnosticAt("literal_range", "integer literal must be in 0..255", node.Span))
 	}
 	return lean.Ok[typedir.Expr, build.Diagnostics](typedir.MakeInteger(node.Value))
 }
 
 //golean:export
-func RejectOversizeInteger(_ Context, _ hintsmodel.OversizeIntLit) lean.Result[typedir.Expr, build.Diagnostics] {
-	return lean.Err[typedir.Expr](diagnostic("literal_range", "integer literal must be in 0..255"))
+func RejectOversizeInteger(_ Context, node hintsmodel.OversizeIntLit) lean.Result[typedir.Expr, build.Diagnostics] {
+	return lean.Err[typedir.Expr](diagnosticAt("literal_range", "integer literal must be in 0..255", node.Span))
 }
 
 //golean:export

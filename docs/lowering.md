@@ -31,6 +31,24 @@ func Spec() *gosetta.IRSpec {
 
 `Field[T]` adds a Go value field, `SortField` refers to another target sort, and `ListField` adds a `lean.List` of that sort. Sort descriptors can be used before their definitions. The first enum variant supplies the zero value and must have a finite default.
 
+`Span()` adds the field `Span lean.Option[build.SourceSpan]` to a variant or
+record. Lowering is the only place where you decide about source spans, and
+later passes over the IR keep them. The constructor takes the span in field
+order, and `Field` reads it from the source node:
+
+```go
+f.Variant("Load", f.Span(), f.SortField("Target", register))
+
+load := f.For[typed.Load]()
+load.Build(mir.MakeLoad,
+    load.Field(typed.Load.UseSpan),
+    load.Child[mir.Register](typed.Load.UseTarget),
+)
+```
+
+Generated errors about nodes without a span have no position. The name `Span`
+is reserved for this field.
+
 ## Map the input variants
 
 Pass a context initializer and one expression for each concrete source variant to `Pass`. Use `For[Variant]()` to bind selectors and helpers to that source variant. Nest an expression inside another expression to supply a value.

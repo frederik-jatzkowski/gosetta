@@ -58,6 +58,8 @@ func TestAttributeInvalidRules(t *testing.T) {
 	extra := gosetta.Attributes().PassFactory(extraTree.From(upstream, "Extra", extraTree.On[syntax.VarExpr]()), upstream)
 	unsupportedTree := gosetta.Attributes().TreeFactory[[]string]()
 	unsupported := gosetta.Attributes().PassFactory(unsupportedTree.From(upstream, "Extra", unsupportedTree.On[syntax.VarExpr]()), upstream)
+	spanTree := gosetta.Attributes().TreeFactory[uint32]()
+	span := gosetta.Attributes().PassFactory(spanTree.From(upstream, "Span", spanTree.On[syntax.VarExpr]()), upstream)
 	mismatch := gosetta.Attributes().PassFactory(extraTree.From(upstream, "Extra", extraTree.On[syntax.VarExpr]()), desugarIR())
 	variable := extra.For[syntax.VarExpr]()
 
@@ -66,6 +68,7 @@ func TestAttributeInvalidRules(t *testing.T) {
 		pass       *gosetta.AttrSpec
 	}{
 		{"collision", "field collision", name.Pass(name.Indices(), name.Rules(name.For[syntax.VarExpr]().Use("test")))},
+		{"reserved span", "field collision Span", span.Pass(span.Indices(), span.Rules(span.For[syntax.VarExpr]().Use(1)))},
 		{"duplicate", "duplicate", extra.Pass(extra.Indices(), extra.Rules(variable.Use(1), variable.Use(2)))},
 		{"missing rule", "exactly one rule", extra.Pass(extra.Indices(), extra.Rules())},
 		{"upstream mismatch", "does not match executable upstream", mismatch.Pass(mismatch.Indices(), mismatch.Rules(mismatch.For[syntax.VarExpr]().Use(1)))},

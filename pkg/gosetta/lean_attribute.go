@@ -85,8 +85,8 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 	} else {
 		fmt.Fprintln(&out, "  state + 1")
 	}
-	fmt.Fprintf(&out, "\nprivate def failure (message : List UInt8) : Except %s α :=\n  .error (%s %s %s message)\n\nmutual\n",
-		failure, leanDiagnosticsSingle(), leanBytes(m.ctx.Package), leanBytes("attribute"))
+	fmt.Fprintf(&out, "\nprivate def failure (code message : List UInt8) (span : Option %s) : Except %s α :=\n  .error (%s %s code message span)\n\nmutual\n",
+		leanSourceSpan(), failure, leanDiagnosticsAt(), leanBytes(m.ctx.Package))
 	lists := map[string]bool{}
 	for _, s := range r.sorts {
 		fmt.Fprintf(&out, "def run%s%s (state : %s) : %s → Except %s (%s × %s)\n",
@@ -132,7 +132,7 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 						key += "." + leanIdent("field:ID")
 					}
 					fmt.Fprintf(&out, "    let key := %s\n    let values := %s.index.«field:Values»\n", key, state)
-					fmt.Fprintf(&out, "    if (values.get? key).isSome then failure %s else\n", leanBytes("duplicate attribute key"))
+					fmt.Fprintf(&out, "    if (values.get? key).isSome then failure %s %s %s else\n", leanBytes("attribute.duplicate_key"), leanBytes("duplicate attribute key"), leanSpanField(fields))
 					fmt.Fprintf(&out, "    let indexed := { %s with index := .mk (values.insert key annotation) }\n", state)
 					state = "indexed"
 				}
@@ -158,6 +158,15 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 	fmt.Fprintf(&out, "end\n\ndef Run (program : %s)%s : Except %s %s := do\n  let (node, %s) ← run%s%s %s program\n  pure (%s)\n\nend %s\n",
 		leanGoName(r.ast, r.root), params, failure, resultType, final, r.root, inputs, seed, success, m.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
+}
+
+// leanSpanField returns the pattern variable of a variant's span. The key is
+// reserved, so a field named Span is always the source span.
+func leanSpanField(fields map[string]string) string {
+	if field, ok := fields["Span"]; ok {
+		return field
+	}
+	return "none"
 }
 
 func (m leanPassModel) attributeRule(out *strings.Builder, r *attrRender, p *AttrSpec, rule *attrRule, fields map[string]string, rebuilt []string, index attrIndex) error {
@@ -186,14 +195,17 @@ func (m leanPassModel) attributeRule(out *strings.Builder, r *attrRender, p *Att
 		if index.key != nil {
 			args += ".clock"
 		}
+		code, message := leanBytes("attribute.missing_declaration"), leanBytes("missing declaration")
 		if rule.op == "reference" {
 			method = "DefTable$ResolveAt"
 			field, _, _ := attrSelector(rule.node, rule.input)
 			args = fields[field] + " " + args
+			code = leanBytes("attribute.unresolved_name")
+			message = fmt.Sprintf("(%s ++ %s ++ %s)", leanBytes(`unresolved name "`), fields[field], leanBytes(`"`))
 		}
 		input := r.inputs[r.qualifier(path)+typ]
-		fmt.Fprintf(out, "    let annotation ← match %s %s %s with\n      | some value => pure value\n      | none => failure %s\n",
-			leanGoName(path, method), input, args, leanBytes("missing "+rule.op))
+		fmt.Fprintf(out, "    let annotation ← match %s %s %s with\n      | some value => pure value\n      | none => failure %s %s %s\n",
+			leanGoName(path, method), input, args, code, message, leanSpanField(fields))
 	}
 	return nil
 }

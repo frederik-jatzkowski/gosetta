@@ -4,8 +4,8 @@ namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/inte
 
 open Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred»
 
-theorem integerLiteral (value index) :
-    runExpr index 0 (.IntLit (.mk value)) = .ok (.IntLit (.mk value 1), 2) := by
+theorem integerLiteral (value span index) :
+    runExpr index 0 (.IntLit (.mk value span)) = .ok (.IntLit (.mk value span 1), 2) := by
   rfl
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred».Proofs

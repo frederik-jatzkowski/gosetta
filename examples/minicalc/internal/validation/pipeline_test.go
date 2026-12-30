@@ -33,6 +33,49 @@ func TestResolveRejectsInvisibleReferences(t *testing.T) {
 	}
 }
 
+func TestAttributePassesKeepSpans(t *testing.T) {
+	const source = "let x: int = 1; (x)"
+	annotated := must(t, declared.Run(resolve(t, source)))
+	program := must(t, inferred.Run(annotated.Program, annotated.Index))
+	node := program.Case().(inferredmodel.ProgramNode)
+	let := node.Statements.Case().(inferredmodel.MoreStatements).Head.Case().(inferredmodel.LetStmt)
+	group := node.Final.Case().(inferredmodel.GroupExpr)
+	for _, test := range []struct {
+		span lean.Option[build.SourceSpan]
+		want string
+	}{
+		{node.Span, source},
+		{let.Span, "let x: int = 1;"},
+		{let.Init.Case().(inferredmodel.IntLit).Span, "1"},
+		{group.Span, "(x)"},
+		{group.Inner.Case().(inferredmodel.VarExpr).Span, "x"},
+	} {
+		span := test.span.UnwrapOr(build.SourceSpan{})
+		if got := source[span.Start:span.End]; got != test.want {
+			t.Errorf("span covers %q, want %q", got, test.want)
+		}
+	}
+}
+
+func TestGeneratedAttributeDiagnostics(t *testing.T) {
+	check := func(result lean.Option[build.Diagnostics], code, message string, start, end uint) {
+		t.Helper()
+		failure := diagnosticstest.First(result.UnwrapOr(build.Diagnostics{}))
+		if failure.Code != code || failure.Message != message || failure.Span.UnwrapOr(build.SourceSpan{}) != (build.SourceSpan{Start: start, End: end}) {
+			t.Errorf("got %+v, want %s at %d..%d with message %s", failure, code, start, end, message)
+		}
+	}
+	parsed := parse(t, "let x: int = 1; y")
+	check(resolved.Run(parsed, must(t, symbols.Run(parsed))).Error(), "attribute.unresolved_name", `unresolved name "y"`, 16, 17)
+	check(resolved.Run(parsed, symbolsmodel.DefTable{}).Error(), "attribute.missing_declaration", "missing declaration", 0, 15)
+
+	input := resolve(t, "let x: int = 1; x").Case().(resolvedmodel.ProgramNode)
+	statements := input.Statements.Case().(resolvedmodel.MoreStatements)
+	statements.Tail = input.Statements
+	input.Statements = resolvedmodel.NewStatementsMoreStatements(statements)
+	check(declared.Run(resolvedmodel.NewProgramProgramNode(input)).Error(), "attribute.duplicate_key", "duplicate attribute key", 0, 15)
+}
+
 func TestAttributeIndexFailures(t *testing.T) {
 	input := resolve(t, "let x: int = 1; x")
 	declarations := must(t, declared.Run(input))

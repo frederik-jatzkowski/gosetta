@@ -7,7 +7,6 @@ directions describe proposed work beyond that example.
 | Direction | Next milestone |
 | --- | --- |
 | Reproducible setup | Exercise generation and verification from a clean checkout in CI using the pinned tool dependencies. |
-| Source diagnostics | Carry source spans from tokens into AST nodes and preserve them through analysis and lowering. Use those spans in CLI errors before exploring recovery and multiple diagnostics. |
 | A second language | Exercise nested scopes, several declaration kinds, and a typed desugaring pass in a complete example. Use the resulting specs to refine the public API. |
 | Optimization pipelines | Compose standalone [Transform passes](transform.md) and design bounded fixed-point execution. The stack-machine compiler already demonstrates one constant-folding sweep. |
 | Stateful lowering | Design explicit, typed lowering state for fresh temporaries and labels. Test evaluation order and single evaluation on a rewrite that requires both. |

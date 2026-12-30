@@ -50,7 +50,8 @@ func TestDuplicateDeclaration(t *testing.T) {
 		t.Fatal(parsed.Error())
 	}
 	result := Run(parsed.Value().UnwrapOr(syntax.Program{}))
-	if failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{})); failure.Stage != "symbols" || failure.Message != "duplicate declaration" {
+	if failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{})); failure.Stage != "symbols" || failure.Code != "definitions.duplicate_name" || failure.Message != `duplicate declaration "x"` ||
+		failure.Span.UnwrapOr(build.SourceSpan{}) != (build.SourceSpan{Start: 17, End: 33}) {
 		t.Fatalf("duplicate declaration error = %+v", failure)
 	}
 }

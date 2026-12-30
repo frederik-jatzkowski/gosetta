@@ -118,6 +118,9 @@ func (a *attrRender) leanType(typ string) string {
 	if item, ok := strings.CutPrefix(typ, "lean.List["); ok {
 		return "(List " + a.leanType(strings.TrimSuffix(item, "]")) + ")"
 	}
+	if item, ok := strings.CutPrefix(typ, "lean.Option["); ok {
+		return "(Option " + a.leanType(strings.TrimSuffix(item, "]")) + ")"
+	}
 	if alias, name, ok := strings.Cut(typ, "."); ok {
 		for path, imported := range a.imports {
 			if alias == imported {

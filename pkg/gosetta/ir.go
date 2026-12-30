@@ -30,6 +30,7 @@ type irField struct {
 	typ  reflect.Type
 	sort IRSortRef
 	list bool
+	span bool
 }
 type irFactory struct{ compiler compilerBinding }
 
@@ -57,6 +58,11 @@ func (irFactory) Variant(name string, fields ...irField) *irPayload {
 
 func (irFactory) Field[T any](name string) irField {
 	return irField{name: name, typ: reflect.TypeFor[T]()}
+}
+
+// Span declares the field Span with the node's optional source range.
+func (f irFactory) Span() irField {
+	return irField{name: "Span", typ: configOf(f.compiler).SpanOption, span: true}
 }
 
 func (irFactory) SortField(name string, sort IRSortRef) irField {
@@ -102,6 +108,15 @@ func (s *IRSpec) validate() error {
 					return fmt.Errorf("invalid or duplicate IR field %s.%s", p.name, f.name)
 				}
 				fields[f.name] = true
+				if f.span {
+					if f.typ == nil {
+						return fmt.Errorf("%s: a source span requires compiler types", p.name)
+					}
+					continue
+				}
+				if f.name == "Span" {
+					return fmt.Errorf("%s: field name Span is reserved for the source span, declare it with Span()", p.name)
+				}
 				if f.typ != nil {
 					if err := validateAttributeType(f.typ); err != nil {
 						return fmt.Errorf("%s.%s: %w", p.name, f.name, err)

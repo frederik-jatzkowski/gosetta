@@ -10,12 +10,16 @@ func failureDiagnostics(stage string, code string, message string) gosetta.Diagn
 }
 `
 
-func leanDiagnosticsType() string   { return leanGoName(diagnosticsImport, "Diagnostics") }
+func leanDiagnosticsType() string { return leanGoName(diagnosticsImport, "Diagnostics") }
+
+// leanDiagnosticsAt names the constructor of one diagnostic with a span.
+func leanDiagnosticsAt() string     { return leanGoName(diagnosticsImport, "DiagnosticAt") }
+func leanSourceSpan() string        { return leanGoName(diagnosticsImport, "SourceSpan") }
 func leanDiagnosticsSingle() string { return leanGoName(diagnosticsImport, "SingleDiagnostic") }
 
 const leanDiagnosticsModule = "pkg.gosetta.gosetta"
 
-func (p *SyntaxSpec) treeSchema(_ *attrRender) (string, []attrSort, error) {
+func (p *SyntaxSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
 	grammar, err := p.compileGrammar()
 	if err != nil {
 		return "", nil, err
@@ -36,6 +40,7 @@ func (p *SyntaxSpec) treeSchema(_ *attrRender) (string, []attrSort, error) {
 				}
 				variant.fields = append(variant.fields, field)
 			}
+			variant.fields = append(variant.fields, attrField{name: "Span", typ: r.spanType(), span: true, value: r.ctx.Compiler.SpanOption})
 			out.variants = append(out.variants, variant)
 		}
 		sorts = append(sorts, out)
@@ -53,7 +58,7 @@ func (p *IRSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
 		for _, payload := range def.variants {
 			variant := attrVariant{name: payload.name}
 			for _, f := range payload.fields {
-				field := attrField{name: f.name, list: f.list}
+				field := attrField{name: f.name, list: f.list, span: f.span}
 				if f.typ != nil {
 					field.typ, field.value = r.typeName(f.typ), f.typ
 				} else {

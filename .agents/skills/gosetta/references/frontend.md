@@ -6,7 +6,7 @@ Give the lexer typed payloads for source values such as names and numerals. Repr
 
 Generate tokens first so grammar rules can refer to their Go types. Define your grammar in the syntax package, generate the AST, then use `Parser(syntax.Spec())` in the parser package. Use `Term` for punctuation, `Payload` to capture a token field, and `Child` for a subtree that survives parsing. Choose a finite first variant for each sort to keep its zero value finite. Use grammar layers to make precedence explicit in the productions, or group operators by increasing precedence in `Precedence` when you want a compact expression grammar.
 
-Test tree shape for mixed precedence and associativity as well as acceptance. Exercise lexical and parser failures through the compiler entry point to check that the source span survives.
+Test tree shape for mixed precedence and associativity as well as acceptance. Exercise lexical and parser failures through the compiler entry point to check that the source span survives. Report semantic errors with `node.Span`, which the parser fills in and passes keep.
 
 ## Turn name spelling into binding identity
 

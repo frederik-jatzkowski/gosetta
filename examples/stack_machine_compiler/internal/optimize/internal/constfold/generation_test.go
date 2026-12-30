@@ -57,10 +57,25 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 import (
  "testing"
  ast %q
+ build %q
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
  "github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
 var _ func(ast.Program) transform.Step[ast.Program] = Run
+
+func TestSpans(t *testing.T) {
+ span := func(start, end uint) lean.Option[build.SourceSpan] { return lean.Some(build.SourceSpan{Start: start, End: end}) }
+ lit := func(value int64, start uint) ast.Expr { return ast.NewExprIntLit(ast.IntLit{Value: value, Span: span(start, start+1)}) }
+ add := ast.NewExprAddExpr(ast.AddExpr{Left: lit(1, 8), Right: lit(2, 10), Span: span(4, 11)})
+ not := ast.NewExprNotExpr(ast.NotExpr{Operand: add, Span: span(0, 11)})
+ result := Run(ast.NewProgramProgramNode(ast.ProgramNode{Expression: not, Span: span(0, 11)}))
+ root := result.Value.Case().(ast.ProgramNode).Expression.Case().(ast.NotExpr)
+ folded := root.Operand.Case().(ast.IntLit)
+ if folded.Value != 3 || folded.Span != span(4, 11) || root.Span != span(0, 11) {
+  t.Fatalf("got %%+v in %%+v", folded, root)
+ }
+}
 
 func TestTraversal(t *testing.T) {
  lit := func(value int64) ast.Expr { return ast.NewExprIntLit(ast.IntLit{Value: value}) }
@@ -101,7 +116,7 @@ func TestTraversal(t *testing.T) {
   }
  }
 }
-`, internal+"/typed/model", test.foldsOuter))
+`, internal+"/typed/model", internal+"/build", test.foldsOuter))
 			cmd := exec.Command("go", "test", "-mod=mod", ".")
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "GOWORK=off")

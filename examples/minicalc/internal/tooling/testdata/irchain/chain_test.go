@@ -83,14 +83,31 @@ func TestChainedIR(t *testing.T) {
 	}
 }
 
+func TestIRSpansReachLaterPasses(t *testing.T) {
+	const source = "let a: int = 1; 2 * a"
+	program := annotate(t, source)
+	spans := lean.FoldList(program.Entries, []string(nil), func(entry annotatedmodel.Entry, spans []string) []string {
+		if node, ok := entry.Case().(annotatedmodel.Reference); ok {
+			span := node.Span.UnwrapOr(build.SourceSpan{})
+			return append(spans, source[span.Start:span.End])
+		}
+		return spans
+	})
+	if !reflect.DeepEqual(spans, []string{"a"}) {
+		t.Fatalf("reference spans cover %q, want the reference to a", spans)
+	}
+}
+
 func TestChainedIRFailures(t *testing.T) {
 	duplicate := parse(t, "let a: int = 1; let a: int = 2; a")
-	if failure := diagnosticstest.First(bindings.Run(duplicate).Error().UnwrapOr(build.Diagnostics{})); failure.Message != "duplicate declaration" {
+	if failure := diagnosticstest.First(bindings.Run(duplicate).Error().UnwrapOr(build.Diagnostics{})); failure.Code != "definitions.duplicate_name" ||
+		failure.Message != `duplicate declaration "a"` || failure.Span.IsSome() {
 		t.Fatal(failure)
 	}
-	unresolved := parse(t, "missing")
+	unresolved := parse(t, "1+missing")
 	table := must(t, bindings.Run(unresolved))
-	if failure := diagnosticstest.First(annotated.Run(unresolved, table).Error().UnwrapOr(build.Diagnostics{})); failure.Message != "missing reference" {
+	if failure := diagnosticstest.First(annotated.Run(unresolved, table).Error().UnwrapOr(build.Diagnostics{})); failure.Code != "attribute.unresolved_name" || failure.Message != `unresolved name "missing"` ||
+		failure.Span.UnwrapOr(build.SourceSpan{}) != (build.SourceSpan{Start: 2, End: 9}) {
 		t.Fatal(failure)
 	}
 	invalid := annotate(t, "let invalid: int = 0; invalid")

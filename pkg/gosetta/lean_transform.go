@@ -34,6 +34,11 @@ func (m leanPassModel) transform(r *attrRender, rules map[string]string, strateg
 	args := leanArgs(arguments.names)
 	params := leanTransformParams(arguments.names, paramTypes, "", true)
 	fmt.Fprintf(&out, "\nnamespace %s\n\n", m.namespace())
+	for _, sort := range r.sorts {
+		if rules[sort.name] != "" && sort.hasSpan() {
+			renderLeanInheritSpan(&out, r, sort)
+		}
+	}
 	renderLeanTransform(&out, r, rules, "topDown", true, arguments.names, paramTypes, params, args)
 	renderLeanTransform(&out, r, rules, "bottomUp", false, arguments.names, paramTypes, params, args)
 	selected := "topDown"
@@ -87,6 +92,38 @@ func renderLeanTransform(out *strings.Builder, r *attrRender, rules map[string]s
 	fmt.Fprintln(out)
 }
 
+// renderLeanInheritSpan models renderInheritSpan.
+func renderLeanInheritSpan(out *strings.Builder, r *attrRender, sort attrSort) {
+	typ := leanGoName(r.ast, sort.name)
+	var spans, cases strings.Builder
+	complete := true
+	for _, variant := range sort.variants {
+		patterns, matched, fields := make([]string, len(variant.fields)), make([]string, len(variant.fields)), make([]string, len(variant.fields))
+		for i, field := range variant.fields {
+			name := fmt.Sprintf("field%d", i)
+			patterns[i], matched[i], fields[i] = "_", name, name
+			if field.span {
+				patterns[i], matched[i], fields[i] = "span", "none", "(spanOf"+sort.name+" original)"
+			}
+		}
+		if !variant.hasSpan() {
+			complete = false
+			continue
+		}
+		constructor := ""
+		if sort.enum {
+			constructor = "." + leanIdent(variant.name) + " "
+		}
+		fmt.Fprintf(&spans, "  | %s(.mk%s) => span\n", constructor, leanArgs(patterns))
+		fmt.Fprintf(&cases, "  | %s(.mk%s) => %s(.mk%s)\n", constructor, leanArgs(matched), constructor, leanArgs(fields))
+	}
+	if !complete {
+		spans.WriteString("  | _ => none\n")
+	}
+	fmt.Fprintf(out, "def spanOf%s : %s → Option %s\n%s\n", sort.name, typ, leanSourceSpan(), spans.String())
+	fmt.Fprintf(out, "def inheritSpan%s (replacement original : %s) : %s :=\n  match replacement with\n%s  | other => other\n\n", sort.name, typ, typ, cases.String())
+}
+
 func renderLeanTransformCase(out *strings.Builder, sort attrSort, variant attrVariant, rule, typ, prefix string, topDown bool, args string) {
 	fields := make([]string, len(variant.fields))
 	for i := range fields {
@@ -96,10 +133,16 @@ func renderLeanTransformCase(out *strings.Builder, sort attrSort, variant attrVa
 	if sort.enum {
 		pattern = "." + leanIdent(variant.name) + " " + pattern
 	}
+	replacement := func(original string) string {
+		if sort.hasSpan() {
+			return "inheritSpan" + sort.name + " replacement " + original
+		}
+		return "replacement"
+	}
 	indent := "    "
 	fmt.Fprint(out, "  | ")
 	if topDown && rule != "" {
-		fmt.Fprintf(out, "input@(%s) =>\n    match %s input with\n    | some replacement => (replacement, true)\n    | none =>\n", pattern, rule)
+		fmt.Fprintf(out, "input@(%s) =>\n    match %s input with\n    | some replacement => (%s, true)\n    | none =>\n", pattern, rule, replacement("input"))
 		indent += "  "
 	} else {
 		fmt.Fprintf(out, "%s =>\n", pattern)
@@ -127,8 +170,8 @@ func renderLeanTransformCase(out *strings.Builder, sort attrSort, variant attrVa
 		dirty = strings.Join(changed, " || ")
 	}
 	if !topDown && rule != "" {
-		fmt.Fprintf(out, "%slet rebuilt : %s := %s\n%smatch %s rebuilt with\n%s| some replacement => (replacement, true)\n%s| none => (rebuilt, %s)\n",
-			indent, typ, value, indent, rule, indent, indent, dirty)
+		fmt.Fprintf(out, "%slet rebuilt : %s := %s\n%smatch %s rebuilt with\n%s| some replacement => (%s, true)\n%s| none => (rebuilt, %s)\n",
+			indent, typ, value, indent, rule, indent, replacement("rebuilt"), indent, dirty)
 	} else {
 		fmt.Fprintf(out, "%s(%s, %s)\n", indent, value, dirty)
 	}

@@ -16,15 +16,15 @@ private def bools (op : Bool → Bool → Bool) : Option Value → Option Value 
   | _, _ => none
 
 private def evaluate : Expr → Option Value
-  | .IntLit (.mk value _) => some (.inl (value.toInt % 256))
+  | .IntLit (.mk value _ _) => some (.inl (value.toInt % 256))
   | .TrueLit _ => some (.inr true)
   | .FalseLit _ => some (.inr false)
-  | .AddExpr (.mk l r _) => bytes (fun a b => .inl ((a + b) % 256)) (evaluate l) (evaluate r)
-  | .SubExpr (.mk l r _) => bytes (fun a b => .inl ((a - b) % 256)) (evaluate l) (evaluate r)
-  | .EqExpr (.mk l r _) => bytes (fun a b => .inr (a == b)) (evaluate l) (evaluate r)
-  | .LtExpr (.mk l r _) => bytes (fun a b => .inr (decide (a < b))) (evaluate l) (evaluate r)
-  | .AndExpr (.mk l r _) => bools (· && ·) (evaluate l) (evaluate r)
-  | .NotExpr (.mk value _) =>
+  | .AddExpr (.mk l r _ _) => bytes (fun a b => .inl ((a + b) % 256)) (evaluate l) (evaluate r)
+  | .SubExpr (.mk l r _ _) => bytes (fun a b => .inl ((a - b) % 256)) (evaluate l) (evaluate r)
+  | .EqExpr (.mk l r _ _) => bytes (fun a b => .inr (a == b)) (evaluate l) (evaluate r)
+  | .LtExpr (.mk l r _ _) => bytes (fun a b => .inr (decide (a < b))) (evaluate l) (evaluate r)
+  | .AndExpr (.mk l r _ _) => bools (· && ·) (evaluate l) (evaluate r)
+  | .NotExpr (.mk value _ _) =>
     (evaluate value).bind fun
       | .inr value => some (.inr (!value))
       | .inl _ => none
@@ -34,7 +34,7 @@ private theorem byteLiteral_spec (expr : Expr) (valid : 0 ≤ byteLiteral expr) 
   cases expr <;> try (simp [byteLiteral] at valid <;> done)
   rename_i lit
   cases lit with
-  | mk value ty =>
+  | mk value span ty =>
     by_cases low : 0 ≤ value
     · by_cases high : value ≤ 255
       · have lo : 0 ≤ value.toInt := by simpa [Int64.le_iff_toInt_le] using low
@@ -49,7 +49,7 @@ private theorem foldPreserves (expr replacement : Expr) (hit : FoldExpr expr = s
   cases expr <;> try (simp [FoldExpr] at hit <;> done)
   rename_i addition
   cases addition with
-  | mk left right ty =>
+  | mk left right span ty =>
     simp only [FoldExpr, AddExpr.«field:Left», AddExpr.«field:Right»] at hit
     by_cases hl : byteLiteral left < 0
     · simp [hl] at hit
@@ -80,12 +80,18 @@ private theorem foldPreserves (expr replacement : Expr) (hit : FoldExpr expr = s
       subst replacement
       simp [evaluate, leftEval, rightEval, bytes, sumExact]
 
+private theorem inheritSpanPreserves (replacement original : Expr) :
+    evaluate (inheritSpanExpr replacement original) = evaluate replacement := by
+  unfold inheritSpanExpr
+  split <;> simp only [evaluate]
+
 theorem topDownPreserves (expr : Expr) : evaluate (topDownExpr expr).1 = evaluate expr := by
   cases expr <;> rename_i payload <;> cases payload
   all_goals
     simp only [topDownExpr]
     split
-    · exact foldPreserves _ _ ‹_›
+    · rw [inheritSpanPreserves]
+      exact foldPreserves _ _ ‹_›
     · simp only [evaluate]
       try rw [topDownPreserves]
       try rw [topDownPreserves]
@@ -96,7 +102,7 @@ theorem bottomUpPreserves (expr : Expr) : evaluate (bottomUpExpr expr).1 = evalu
   all_goals
     simp only [bottomUpExpr]
     split
-    · rw [foldPreserves _ _ ‹_›] <;> simp only [evaluate]
+    · rw [inheritSpanPreserves, foldPreserves _ _ ‹_›] <;> simp only [evaluate]
       try rw [bottomUpPreserves]
       try rw [bottomUpPreserves]
     · simp only [evaluate]
@@ -105,7 +111,7 @@ theorem bottomUpPreserves (expr : Expr) : evaluate (bottomUpExpr expr).1 = evalu
 termination_by sizeOf expr
 
 private def evaluateProgram : Program → Option Value
-  | .ProgramNode (.mk expr) => evaluate expr
+  | .ProgramNode (.mk expr _) => evaluate expr
 
 theorem topDownProgramPreserves (program : Program) :
     evaluateProgram (topDownProgram program).1 = evaluateProgram program := by

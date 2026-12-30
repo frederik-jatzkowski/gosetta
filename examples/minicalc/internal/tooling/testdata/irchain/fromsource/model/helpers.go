@@ -16,7 +16,7 @@ func EmitDeclaration(_ Context, node syntax.LetStmt) lean.Result[first.Entry, bu
 
 //golean:export
 func EmitReference(_ Context, node syntax.VarExpr) lean.Result[first.Entry, build.Diagnostics] {
-	return lean.Ok[first.Entry, build.Diagnostics](first.MakeReference(node.Name))
+	return lean.Ok[first.Entry, build.Diagnostics](first.MakeReference(node.Name, node.Span))
 }
 
 //golean:export

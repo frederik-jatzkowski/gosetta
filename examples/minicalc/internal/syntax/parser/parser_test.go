@@ -5,7 +5,6 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
 
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -65,19 +64,56 @@ func TestPrecedenceAndGrouping(t *testing.T) {
 }
 
 func TestParseStopsOnFailure(t *testing.T) {
-	for _, test := range []struct{ source, stage, message string }{
-		{"", "syntax", "token 0: unexpected end of input"},
-		{"x + ) * )", "syntax", "token 2: unexpected RParenToken"},
-		{"let x: int = 10", "syntax", "end of input"},
-		{"let x: int = 10 x", "syntax", "unexpected IdentToken"},
-		{"x + @ )", "lex", "byte 4"},
-		{"9223372036854775808", "lex", "byte 0"},
+	for _, test := range []struct {
+		source, stage, message string
+		start, end             uint
+	}{
+		{"", "syntax", "unexpected end of input", 0, 0},
+		{"x + ) * )", "syntax", "unexpected RParenToken", 4, 5},
+		{"let x: int = 10", "syntax", "unexpected end of input", 15, 15},
+		{"let x: int = 10 x", "syntax", "unexpected IdentToken", 16, 17},
+		{"x + @ )", "lex", "", 4, 5},
+		{"9223372036854775808", "lex", "", 0, 19},
 	} {
 		result := Parse(lean.ByteArrayFromBytes([]byte(test.source)))
 		failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
-		if !result.IsErr() || result.Value().IsSome() || failure.Stage != test.stage || !strings.Contains(failure.Message, test.message) {
-			t.Errorf("parse %q failure = %#v, want %s containing %q", test.source, failure, test.stage, test.message)
+		if !result.IsErr() || result.Value().IsSome() || failure.Stage != test.stage ||
+			(test.message != "" && failure.Message != test.message) || failure.Span.UnwrapOr(build.SourceSpan{}) != (build.SourceSpan{Start: test.start, End: test.end}) {
+			t.Errorf("parse %q failure = %#v, want %+v", test.source, failure, test)
 		}
+	}
+}
+
+func TestSpans(t *testing.T) {
+	const source = " let x: int =  (1 +  2) ;\n x * (3)  "
+	program := parseProgram(t, source)
+	first := program.Statements.Case().(syntax.MoreStatements)
+	let := first.Head.Case().(syntax.LetStmt)
+	group := let.Init.Case().(syntax.GroupExpr)
+	product := program.Final.Case().(syntax.MulExpr)
+	for _, test := range []struct {
+		name string
+		span lean.Option[build.SourceSpan]
+		want string
+	}{
+		{"program", program.UseSpan(), "let x: int =  (1 +  2) ;\n x * (3)"},
+		// The empty tail does not extend the list to the next token.
+		{"statements", first.Span, "let x: int =  (1 +  2) ;"},
+		{"let", let.Span, "let x: int =  (1 +  2) ;"},
+		{"group", group.Span, "(1 +  2)"},
+		{"sum", group.Inner.Case().(syntax.AddExpr).Span, "1 +  2"},
+		{"product", product.Span, "x * (3)"},
+		{"variable", product.Left.Case().(syntax.VarExpr).Span, "x"},
+	} {
+		span := test.span.UnwrapOr(build.SourceSpan{})
+		if got := source[span.Start:span.End]; !test.span.IsSome() || got != test.want {
+			t.Errorf("%s covers %q, want %q", test.name, got, test.want)
+		}
+	}
+	// An empty production starts at the next token.
+	empty := first.Tail.Case().(syntax.EmptyStatements).Span
+	if want := (build.SourceSpan{Start: 27, End: 27}); empty.UnwrapOr(build.SourceSpan{}) != want {
+		t.Errorf("empty tail has span %+v, want %+v", empty, want)
 	}
 }
 

@@ -20,7 +20,8 @@ go run ./examples/minicalc/cmd/minicalc ./examples/minicalc/testdata/reference.m
 ~~~
 
 The CLI accepts one source file and prints the final integer. File,
-compiler, and VM errors go to standard error. Each snippet below comes
+compiler, and VM errors go to standard error. Compiler errors start with
+`path:line:column`, where columns count bytes. Each snippet below comes
 from the working MiniCalc source.
 
 ## 1. Describe the tokens
@@ -167,7 +168,7 @@ func inferDeclaredType(node LetStmt) lean.Result[types.Type, build.Diagnostics] 
 	if node.TypeName == "int" {
 		return lean.Ok[types.Type, build.Diagnostics](types.Int)
 	}
-	return lean.Err[types.Type](build.SingleDiagnostic("declared", "declared.failure", "unknown declared type"))
+	return lean.Err[types.Type](lean.Cons(build.NewDiagnostic("declared", "declared.failure", "unknown declared type", node.Span), build.Diagnostics{}))
 }
 ~~~
 
@@ -215,7 +216,7 @@ func checkInitializer(stmt inferred.LetStmt) lean.Result[valid, build.Diagnostic
 	if stmt.DeclaredType == inferred.TypeOf(stmt.Init) {
 		return lean.Ok[valid, build.Diagnostics](valid{})
 	}
-	return lean.Err[valid](build.SingleDiagnostic("validation", "validation.failure", "initializer type does not match declaration"))
+	return lean.Err[valid](lean.Cons(build.NewDiagnostic("validation", "validation.failure", "initializer type does not match declaration", stmt.Span), build.Diagnostics{}))
 }
 ~~~
 

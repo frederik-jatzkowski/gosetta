@@ -68,11 +68,38 @@ func TestOptionalProjectionPreservesEarlierFieldsAndOrder(t *testing.T) {
 	}
 }
 
+func TestRewriteSpans(t *testing.T) {
+	span := func(start, end uint) lean.Option[build.SourceSpan] {
+		return lean.Some(build.SourceSpan{Start: start, End: end})
+	}
+	literal := func(value int64, start, end uint) resolvedmodel.Expr {
+		return resolvedmodel.NewExprIntLit(resolvedmodel.IntLit{Value: value, Span: span(start, end)})
+	}
+	program := func(final resolvedmodel.Expr) resolvedmodel.Program {
+		return resolvedmodel.NewProgramProgramNode(resolvedmodel.ProgramNode{
+			Statements: resolvedmodel.NewStatementsEmptyStatements(resolvedmodel.EmptyStatements{}),
+			Final:      final, Span: span(0, 9),
+		})
+	}
+	for _, test := range []struct {
+		name        string
+		input, want resolvedmodel.Expr
+	}{
+		{"new node inherits", literal(4, 2, 3), literal(17, 2, 3)},
+		{"existing child keeps its span", resolvedmodel.NewExprGroupExpr(resolvedmodel.GroupExpr{Inner: literal(1, 3, 4), Span: span(2, 5)}), literal(1, 3, 4)},
+	} {
+		result := optional.Run(build.DefaultSettings(), program(test.input))
+		if result.IsErr() || !reflect.DeepEqual(result.Value().UnwrapOr(resolvedmodel.Program{}), program(test.want)) {
+			t.Errorf("%s: got %v", test.name, result)
+		}
+	}
+}
+
 func TestOptionalProjectionPreservesListFields(t *testing.T) {
 	input := first.MakeProgram(lean.Cons(first.MakeDeclare("a"),
 		lean.Cons(first.MakeDeclare("b"),
-			lean.Cons(first.MakeReference("a"),
-				lean.Cons(first.MakeReference("b"), lean.List[first.Entry]{})))))
+			lean.Cons(first.MakeReference("a", lean.Some(build.SourceSpan{Start: 3, End: 4})),
+				lean.Cons(first.MakeReference("b", lean.None[build.SourceSpan]()), lean.List[first.Entry]{})))))
 	result := listprojection.Run(build.DefaultSettings(), input)
 	if result.IsErr() || !reflect.DeepEqual(result.Value().UnwrapOr(first.Program{}), input) {
 		t.Fatalf("list projection did not preserve the input: %v", result)

@@ -39,14 +39,16 @@ endings to a whitespace rule.
 f.Skip("LineComment", `//[^\r\n]*`)
 ```
 
-The generated `tokens_gen.go` provides `Lex([]byte) lean.Result[[]Token, build.Diagnostics]`,
+The generated `tokens_gen.go` provides `Lex([]byte) lean.Result[[]Lexeme, build.Diagnostics]`,
 `TokenKind` constants such as `TokenKindLet`, and value variants such as
 `LetToken{}` and `IdentToken{Name: "x"}`. Each token exposes a `Kind()`
-method.
+method. A `Lexeme` pairs a `Token` with the `Span` of the bytes it matched.
+Spans are half-open byte ranges.
 
 At each position, the scanner chooses the rule that consumes the most
 bytes and uses declaration order to break ties. It stops at the first
-unmatched byte or failed integer conversion and returns a diagnostic with a byte span and message.
+unmatched byte or failed integer conversion and returns a diagnostic with a byte span and message. The codes are
+`lex.unexpected_byte` and `lex.invalid_integer`.
 
 ## eDSL reference
 

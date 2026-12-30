@@ -8,11 +8,11 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/types"
 )
 
-func inferArithmetic(left, right types.Type) lean.Result[types.Type, build.Diagnostics] {
+func inferArithmetic(left, right types.Type, span lean.Option[build.SourceSpan]) lean.Result[types.Type, build.Diagnostics] {
 	if types.IsInt(left) && types.IsInt(right) {
 		return lean.Ok[types.Type, build.Diagnostics](types.Int)
 	}
-	return lean.Err[types.Type](build.SingleDiagnostic("inferred", "inferred.failure", "arithmetic operands must be int"))
+	return lean.Err[types.Type](lean.Cons(build.NewDiagnostic("inferred", "inferred.failure", "arithmetic operands must be int", span), build.Diagnostics{}))
 }
 
 // TypeOf returns the inferred type attached to the expression.
@@ -36,12 +36,12 @@ func TypeOf(expr Expr) types.Type {
 
 //golean:export
 func InferAddExpr(node AddExpr) lean.Result[types.Type, build.Diagnostics] {
-	return inferArithmetic(TypeOf(node.Left), TypeOf(node.Right))
+	return inferArithmetic(TypeOf(node.Left), TypeOf(node.Right), node.Span)
 }
 
 //golean:export
 func InferMulExpr(node MulExpr) lean.Result[types.Type, build.Diagnostics] {
-	return inferArithmetic(TypeOf(node.Left), TypeOf(node.Right))
+	return inferArithmetic(TypeOf(node.Left), TypeOf(node.Right), node.Span)
 }
 
 //golean:export
@@ -53,7 +53,7 @@ func InferGroupExpr(node GroupExpr) lean.Result[types.Type, build.Diagnostics] {
 func InferVarExpr(node VarExpr, declaredTypes declaredmodel.AttributeIndex) lean.Result[types.Type, build.Diagnostics] {
 	result := declaredTypes.Lookup(node.DefKey)
 	if !result.IsSome() {
-		return lean.Err[types.Type](build.SingleDiagnostic("inferred", "attribute", "missing index"))
+		return lean.Err[types.Type](lean.Cons(build.NewDiagnostic("inferred", "attribute", "missing index", node.Span), build.Diagnostics{}))
 	}
 	return lean.Ok[types.Type, build.Diagnostics](result.UnwrapOr(types.Int))
 }

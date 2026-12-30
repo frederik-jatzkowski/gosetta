@@ -9,6 +9,7 @@ roots = [
   'examples.minicalc.internal.analysis.deadcode.internal.reachability.contract',
   'examples.minicalc.internal.analysis.deadcode.internal.project.model.termination',
   'examples.minicalc.internal.inferred.inferred_proofs',
+  'examples.minicalc.internal.resolved.resolved_proofs',
   'examples.minicalc.internal.lowered.lowered_proofs',
   'examples.minicalc.internal.tooling.testdata.optional.OptionalTests',
   'examples.stack_machine_compiler.internal.syntax.Termination',

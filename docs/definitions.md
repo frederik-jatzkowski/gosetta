@@ -59,7 +59,9 @@ spec := f.Pass(
 
 Group name and visibility rules in `Declarations` and scope rules in the optional `Scopes` block. Each declaration gets a key in traversal order. Multiple declaration rules
 share the table and key sequence. Duplicate names in the same frame fail
-the pass. The generator rejects a visibility anchor if a declaration can
+the pass with the code `definitions.duplicate_name`, a message such as
+`duplicate declaration "x"`, and the span of the second declaration's node.
+Running out of keys reports `definitions.too_many`. The generator rejects a visibility anchor if a declaration can
 be reached without it. Recursive blocks can nest through a directly
 recursive AST sort. The Lean-backed generation path can also walk mutually
 recursive syntax sorts. The [recursion fixture](https://github.com/frederik-jatzkowski/gosetta/blob/3a61534/pkg/gosetta/lean_pass_model_test.go#L143)

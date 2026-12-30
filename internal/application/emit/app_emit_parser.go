@@ -66,7 +66,7 @@ func (App) parserTables(out *strings.Builder, m syntaxgenvalue.Model) {
 }
 
 func (App) parserReduce(out *strings.Builder, m syntaxgenvalue.Model) {
-	out.WriteString("func reduce(rule int, values []any) any {\nswitch rule {\n")
+	out.WriteString("func reduce(rule int, values []any, span lean.Option[gosetta.SourceSpan]) any {\nswitch rule {\n")
 	for i, statement := range m.Grammar.Statements {
 		fmt.Fprintf(out, "case %d:\nreturn ast.New%s%s(ast.%s{\n", i, statement.Left, statement.Variant, statement.Variant)
 		for _, field := range statement.Fields {
@@ -77,13 +77,30 @@ func (App) parserReduce(out *strings.Builder, m syntaxgenvalue.Model) {
 				fmt.Fprintf(out, "values[%d].(ast.%s),\n", field.Position, statement.Right[field.Position])
 			}
 		}
-		out.WriteString("})\n")
+		out.WriteString("Span: span,\n})\n")
 	}
 	out.WriteString("default: panic(\"invalid parser production\")\n}\n}\n\n")
 }
 
 func (App) parserEntry(out *strings.Builder, start string) {
-	template := `// Parse lexes the input then applies the generated LALR(1) parse table.
+	template := `// nodeSpan covers the non-empty symbols of a production. Without any, it is empty
+// and starts at next.
+func nodeSpan(symbols []gosetta.SourceSpan, next uint) gosetta.SourceSpan {
+	span := gosetta.SourceSpan{Start: next, End: next}
+	found := false
+	for _, symbol := range symbols {
+		if symbol.Start == symbol.End {
+			continue
+		}
+		if !found {
+			span.Start, found = symbol.Start, true
+		}
+		span.End = symbol.End
+	}
+	return span
+}
+
+// Parse lexes the input then applies the generated LALR(1) parse table.
 func Parse(src lean.ByteArray) lean.Result[ast.START, gosetta.Diagnostics] {
 	input := make([]byte, src.Size())
 	for index := range input {
@@ -96,10 +113,13 @@ func Parse(src lean.ByteArray) lean.Result[ast.START, gosetta.Diagnostics] {
 	tokens := lexed.Value().UnwrapOr(nil)
 	states := []int{0}
 	var values []any
+	var spans []gosetta.SourceSpan
 	for cursor := 0; ; {
 		symbol := 0
+		next := gosetta.SourceSpan{Start: uint(len(input)), End: uint(len(input))}
 		if cursor < len(tokens) {
-			symbol = terminal(tokens[cursor].Kind())
+			symbol = terminal(tokens[cursor].Token.Kind())
+			next = tokens[cursor].Span
 		}
 		action := 0
 		if symbol >= 0 {
@@ -110,22 +130,25 @@ func Parse(src lean.ByteArray) lean.Result[ast.START, gosetta.Diagnostics] {
 			return lean.Ok[ast.START, gosetta.Diagnostics](values[0].(ast.START))
 		case action > 0:
 			states = append(states, action-1)
-			values = append(values, tokens[cursor])
+			values = append(values, tokens[cursor].Token)
+			spans = append(spans, next)
 			cursor++
 		case action < -1:
 			rule := -action-2
 			base := len(values)-widths[rule]
-			value := reduce(rule, values[base:])
+			span := nodeSpan(spans[base:], next.Start)
+			value := reduce(rule, values[base:], lean.Some(span))
 			states = append(states[:base+1], gotos[states[base]][parents[rule]]-1)
 			values = append(values[:base], value)
+			spans = append(spans[:base], span)
 		default:
 			unexpected := "end of input"
 			if symbol > 0 {
 				unexpected = terminalNames[symbol]
 			} else if symbol < 0 {
-				unexpected = fmt.Sprintf("%T", tokens[cursor])
+				unexpected = fmt.Sprintf("%T", tokens[cursor].Token)
 			}
-			return lean.Err[ast.START](lean.Cons(gosetta.NewDiagnostic("syntax", "syntax.unexpected_token", fmt.Sprintf("token %d: unexpected %s", cursor, unexpected), lean.None[gosetta.SourceSpan]()), gosetta.Diagnostics{}))
+			return lean.Err[ast.START](lean.Cons(gosetta.NewDiagnostic("syntax", "syntax.unexpected_token", "unexpected "+unexpected, lean.Some(next)), gosetta.Diagnostics{}))
 		}
 	}
 }

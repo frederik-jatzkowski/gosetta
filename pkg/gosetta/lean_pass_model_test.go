@@ -131,11 +131,13 @@ import (
 	"log"
 	"example.test/compiler/ast"
 	"example.test/compiler/listast"
+	"example.test/compiler/spanir"
 )
 
 func main() {
 	if err := ast.Spec().Generate(); err != nil { log.Fatal(err) }
 	if err := listast.Spec().Generate(); err != nil { log.Fatal(err) }
+	if err := spanir.Spec().Generate(); err != nil { log.Fatal(err) }
 }
 `,
 		"listast/spec.go": `//go:build gosetta
@@ -157,6 +159,83 @@ func WholeSpec() *gosetta.IRSpec {
  f := gosetta.IR().Factory(build.Types())
  root := f.Sort("Program")
  return f.Spec(root, f.Record(root))
+}
+`,
+		"spanir/spec.go": `//go:build gosetta
+
+package spanir
+
+import (
+ "example.test/compiler/build"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.IRSpec {
+ f := gosetta.IR().Factory(build.Types())
+ node := f.Sort("Node")
+ return f.Spec(node, f.Enum(node,
+  f.Variant("Scalar", f.Field[int64]("Value")),
+  f.Variant("Empty", f.Span()),
+  f.Variant("Pair", f.Span(), f.SortField("Left", node), f.SortField("Right", node)),
+ ))
+}
+`,
+		"spanlower/spec.go": `//go:build gosetta
+
+package spanlower
+
+import (
+ "example.test/compiler/ast"
+ "example.test/compiler/build"
+ "example.test/compiler/spanir"
+ "example.test/compiler/spanlower/model"
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+ "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.LowerSpec {
+ f := gosetta.IR().LoweringFactory[spanlowermodel.Context](ast.Spec(), spanir.Spec())
+ leaf, branch := f.For[ast.Leaf](), f.For[ast.Branch]()
+ end, more := f.For[ast.End](), f.For[ast.More]()
+ return f.Pass(spanlowermodel.InitialContext,
+  leaf.Build(spanir.MakeScalar, leaf.Field(ast.Leaf.UseValue)),
+  branch.Build(spanir.MakePair,
+   branch.Field(ast.Branch.UseSpan),
+   branch.Child[spanir.Node](ast.Branch.UseLeft),
+   branch.Child[spanir.Node](ast.Branch.UseRight)),
+  end.Build(spanir.MakeEmpty, end.Field[lean.Option[build.SourceSpan]](ast.End.UseSpan)),
+  more.Child[spanir.Node](ast.More.UseTree),
+ )
+}
+`,
+		"spanlower/model/helpers.go": `package spanlowermodel
+
+import "example.test/compiler/ast"
+
+type Context struct{}
+
+//golean:export
+func InitialContext(_ ast.Tree) Context { return Context{} }
+`,
+		"spanlower/pass_test.go": `package spanlower
+
+import (
+ "testing"
+ "example.test/compiler/ast"
+ "example.test/compiler/build"
+ "example.test/compiler/spanir"
+ "github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+
+func TestSpans(t *testing.T) {
+ span := func(start, end uint) lean.Option[build.SourceSpan] { return lean.Some(build.SourceSpan{Start: start, End: end}) }
+ left := ast.NewLinkMore(ast.More{Tree: ast.NewTreeLeaf(ast.Leaf{Value: 7, Span: span(2, 3)}), Span: span(1, 3)})
+ right := ast.NewLinkEnd(ast.End{Span: span(4, 5)})
+ result := Run(ast.NewTreeBranch(ast.Branch{Left: left, Right: right, Span: span(0, 5)}))
+ pair, ok := result.Value().UnwrapOr(spanir.Node{}).Case().(spanir.Pair)
+ if !ok || pair.Span != span(0, 5) || pair.Right.Case().(spanir.Empty).Span != span(4, 5) || pair.Left.Case().(spanir.Scalar).Value != 7 {
+  t.Fatalf("got %+v", result)
+ }
 }
 `,
 		"abstractcheck/spec.go": `//go:build gosetta
@@ -414,6 +493,7 @@ import (
 	"example.test/compiler/collect"
 	"example.test/compiler/defs"
 	"example.test/compiler/listcheck"
+	"example.test/compiler/spanlower"
  "example.test/compiler/abstractcheck"
  "example.test/compiler/abstractlower"
 	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
@@ -423,6 +503,7 @@ func main() {
 	if err := check.Spec().Generate(); err != nil { log.Fatal(err) }
 	if err := collect.Spec().Generate(); err != nil { log.Fatal(err) }
 	if err := defs.Spec().Generate(); err != nil { log.Fatal(err) }
+	if err := spanlower.Spec().Generate(); err != nil { log.Fatal(err) }
 	if err := listcheck.Spec().Generate(); err != nil { log.Fatal(err) }
  if err := abstractcheck.Spec().Generate(); err != nil { log.Fatal(err) }
  if err := abstractlower.Spec().Generate(); err != nil { log.Fatal(err) }
@@ -505,14 +586,15 @@ import collectpipeline.pass_gen
 import listcheck
 import pass_gen
 import nestedabstract.pass_gen
+import spanlower.pass_gen
 
 open GoLean.«example.test/compiler/ast»
 open Gosetta.«example.test/compiler/pipeline»
 
-def leafLink (value : Int64) : Link := .More (.mk (.Leaf (.mk value [])))
+def leafLink (value : Int64) : Link := .More (.mk (.Leaf (.mk value [] none)) none)
 
 theorem firstFailure :
-    Run .mk (Tree.Branch (.mk (leafLink 1) (leafLink 2)))
+    Run .mk (Tree.Branch (.mk (leafLink 1) (leafLink 2) none))
       = .error [⟨[99, 104, 101, 99, 107], [99, 104, 101, 99, 107, 46, 102, 105, 114, 115, 116], [102, 105, 114, 115, 116], none, 7⟩] := by
   rfl
 
@@ -521,17 +603,24 @@ def expectedDiagnostic (code : UInt8) (detail : UInt64) : GoLean.«example.test/
     some ⟨[102, 105, 120, 116, 117, 114, 101], detail, detail + 1⟩, detail⟩
 
 theorem allFindings :
-    Gosetta.«example.test/compiler/collectpipeline».Run .mk (Tree.Branch (.mk (leafLink 1) (leafLink 2)))
+    Gosetta.«example.test/compiler/collectpipeline».Run .mk (Tree.Branch (.mk (leafLink 1) (leafLink 2) none))
       = .error [expectedDiagnostic 97 1, expectedDiagnostic 98 2, expectedDiagnostic 99 3,
           expectedDiagnostic 100 4, expectedDiagnostic 101 5] := by
   rfl
 
 theorem emptyFailure :
-    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk 3 [])) = .error [] := by
+    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk 3 [] none)) = .error [] := by
   rfl
 
 theorem validTree :
-    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk 0 [])) = .ok (.Leaf (.mk 0 [])) := by
+    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk 0 [] none)) = .ok (.Leaf (.mk 0 [] none)) := by
+  rfl
+
+open GoLean.«example.test/compiler/spanir» in
+theorem loweringSelectsSpans (value left right branch : Option GoLean.«example.test/compiler/build».SourceSpan) :
+    Gosetta.«example.test/compiler/spanlower».Run
+      (.Branch (.mk (.More (.mk (.Leaf (.mk 7 [] value)) left)) (.End (.mk right)) branch)) =
+      .ok (.Pair (.mk branch (.Scalar (.mk 7)) (.Empty (.mk right)))) := by
   rfl
 
 theorem listFindings :
@@ -612,11 +701,13 @@ func TestMutualDefinitions(t *testing.T) {
 	workspace := "off"
 	run(workspace, "go", "run", "-tags=gosetta", "./generateast")
 	run(workspace, "go", "tool", "go-lean", "generate", "./ast")
+	run(workspace, "go", "tool", "go-lean", "generate", "./spanir")
 	run(workspace, "go", "run", "-tags=gosetta", "./generate")
 	run(workspace, "go", "run", "-tags=gosetta", "./generatepipeline")
 	run(workspace, "go", "test", "./check")
 	run(workspace, "go", "test", "./collect")
 	run(workspace, "go", "test", "./defs")
+	run(workspace, "go", "test", "./spanlower")
 	run(workspace, "go", "test", "./nestedabstract")
 	run(workspace, "go", "tool", "go-lean", "transpile", "./...")
 	run(workspace, "lake", "build")
