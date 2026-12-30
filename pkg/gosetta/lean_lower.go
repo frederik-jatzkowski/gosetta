@@ -32,13 +32,8 @@ func (m leanPassModel) lower(a *lowerAnalysis) (SourceFile, error) {
 		m.dependencyModule(a.ast):                           true,
 		m.dependencyModule(a.target):                        true,
 	}
-	for stage := range m.ctx.Dependencies {
-		path := m.owner(stage)
-		for typ := range a.inputs {
-			if strings.HasPrefix(typ, a.imports[path]+".") {
-				modules[m.dependencyModule(path)] = true
-			}
-		}
+	for typ := range a.inputs {
+		modules[m.inputModule(a.attrRender, typ)] = true
 	}
 	var imports []string
 	for module := range modules {
@@ -64,7 +59,7 @@ func (m leanPassModel) lower(a *lowerAnalysis) (SourceFile, error) {
 	fmt.Fprintln(&out, "import", leanDiagnosticsModule)
 	fmt.Fprintf(&out, "\nnamespace %s\n\n%s", m.namespace(), leanWalkers)
 	lists, optional := map[string]attrField{}, map[string]attrField{}
-	for _, sort := range a.sorts {
+	for _, sort := range a.reached {
 		fmt.Fprintf(&out, "def lower%s (context : %s)%s : %s → Except %s %s\n",
 			sort.name, contextType, params, leanGoName(a.ast, sort.name), failure, a.leanType(a.shapes[sort.name].value))
 		for _, variant := range sort.variants {

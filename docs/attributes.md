@@ -71,6 +71,10 @@ in its `f.Indices(...)` block and passes the handle after the helper in
 the node. With multiple indices, their order on the rule is the parameter
 order.
 
+Add `.Abstract()` to the pass if a `Compute` helper uses Go that go-lean cannot
+model, and put that helper outside the `model` package. The pass can still
+publish an index. See [the example for numbers](validation.md#use-go-that-go-lean-cannot-model).
+
 Use a [validation pass](validation.md) to check the tree after the required
 attributes are available.
 

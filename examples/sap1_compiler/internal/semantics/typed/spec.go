@@ -36,7 +36,6 @@ func Spec() *gosetta.LowerSpec {
 	unaryBase := f.For[hintsmodel.UnaryBase]()
 	negate := f.For[hintsmodel.Negate]()
 	intLit := f.For[hintsmodel.IntLit]()
-	oversizeIntLit := f.For[hintsmodel.OversizeIntLit]()
 	trueLit := f.For[hintsmodel.TrueLit]()
 	falseLit := f.For[hintsmodel.FalseLit]()
 	varExpr := f.For[hintsmodel.VarExpr]()
@@ -70,7 +69,6 @@ func Spec() *gosetta.LowerSpec {
 		sub.Call(typedmodel.CheckSub, sub.Child[typedir.Expr](hintsmodel.Sub.UseLeft), sub.Child[typedir.Expr](hintsmodel.Sub.UseRight)),
 		negate.Call(typedmodel.CheckNot, negate.Child[typedir.Expr](hintsmodel.Negate.UseOperand)),
 		intLit.Compute(typedmodel.CheckInteger),
-		oversizeIntLit.Compute(typedmodel.RejectOversizeInteger),
 		trueLit.Compute(typedmodel.MakeTrue),
 		falseLit.Compute(typedmodel.MakeFalse),
 		varExpr.Compute(typedmodel.CheckReference),

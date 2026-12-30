@@ -110,11 +110,6 @@ func CheckInteger(_ Context, node hintsmodel.IntLit) lean.Result[typedir.Expr, b
 }
 
 //golean:export
-func RejectOversizeInteger(_ Context, node hintsmodel.OversizeIntLit) lean.Result[typedir.Expr, build.Diagnostics] {
-	return lean.Err[typedir.Expr](diagnosticAt("literal_range", "integer literal must be in 0..255", node.Span))
-}
-
-//golean:export
 func MakeTrue(_ Context, _ hintsmodel.TrueLit) lean.Result[typedir.Expr, build.Diagnostics] {
 	return lean.Ok[typedir.Expr, build.Diagnostics](typedir.MakeBoolean(true))
 }

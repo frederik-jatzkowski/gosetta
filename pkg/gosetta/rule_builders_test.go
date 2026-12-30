@@ -19,7 +19,7 @@ func TestFactoriesTakeRulesInArgumentOrder(t *testing.T) {
 	first := tokens.Pattern("First", "a")
 	second := tokens.Pattern("Second", "b", tokens.String("Value"))
 	spec := tokens.Spec(second, first)
-	if len(spec.rules) != 2 || spec.rules[0].Name != "Second" || spec.rules[1].FieldType != "" {
+	if len(spec.rules) != 2 || spec.rules[0].Name != "Second" || spec.rules[1].Field != "" {
 		t.Fatal(spec.rules)
 	}
 

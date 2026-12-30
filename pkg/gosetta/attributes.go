@@ -24,6 +24,13 @@ type AttrSpec struct {
 	attribute string
 	typ       reflect.Type
 	rules     []*attrRule
+	abstract  bool
+}
+
+// Abstract models the entire attribute pass as a typed contract.
+func (p *AttrSpec) Abstract() *AttrSpec {
+	p.abstract = true
+	return p
 }
 
 type attrRule struct {

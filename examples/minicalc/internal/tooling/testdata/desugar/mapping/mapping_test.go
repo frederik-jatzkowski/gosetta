@@ -5,6 +5,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
 
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -13,7 +14,9 @@ import (
 )
 
 func TestDesugar(t *testing.T) {
-	literal := func(n int64) surface.Expr { return surface.Expr{Payload: surface.Literal{Value: n}} }
+	literal := func(n int64) surface.Expr {
+		return surface.Expr{Payload: surface.Literal{Text: strconv.FormatInt(n, 10)}}
+	}
 	nested := surface.Expr{Payload: surface.Unless{Condition: literal(2), Body: literal(3)}}
 	input := surface.Expr{Payload: surface.Unless{Condition: literal(1), Body: surface.Expr{Payload: surface.Group{Inner: nested}}}}
 	expected := core.MakeIf(core.MakeNot(core.MakeValue(11)), core.MakeIf(core.MakeNot(core.MakeValue(1112)), core.MakeValue(1213), core.MakeEmpty()), core.MakeEmpty())
@@ -33,8 +36,8 @@ func TestDesugar(t *testing.T) {
 }
 
 func TestScopedSequence(t *testing.T) {
-	left := surface.Items{Payload: surface.Item{Value: 1}}
-	right := surface.Items{Payload: surface.Item{Value: 2}}
+	left := surface.Items{Payload: surface.Item{Text: "1"}}
+	right := surface.Items{Payload: surface.Item{Text: "2"}}
 	pair := surface.Items{Payload: surface.Pair{Left: left, Right: right}}
 	input := surface.Expr{Payload: surface.Block{Items: pair}}
 	expected := core.MakeBlock(lean.Cons(core.MakeValue(111), lean.Cons(core.MakeValue(102), lean.List[core.Expr]{})))
@@ -42,7 +45,7 @@ func TestScopedSequence(t *testing.T) {
 	if !output.IsOk() || !reflect.DeepEqual(output.Value().UnwrapOr(core.Expr{}), expected) {
 		t.Fatal(output)
 	}
-	invalid := surface.Expr{Payload: surface.Block{Items: surface.Items{Payload: surface.Pair{Left: surface.Items{Payload: surface.Item{Value: -1}}, Right: right}}}}
+	invalid := surface.Expr{Payload: surface.Block{Items: surface.Items{Payload: surface.Pair{Left: surface.Items{Payload: surface.Item{Text: "-1"}}, Right: right}}}}
 	err := diagnosticstest.First(Run(invalid).Error().UnwrapOr(build.Diagnostics{}))
 	if err.Message != "pair context failed" {
 		t.Fatal(err)

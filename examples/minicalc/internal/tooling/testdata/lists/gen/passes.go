@@ -8,6 +8,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/check"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/firstcheck"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/lowered"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/numbered"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/resolved"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/rewrite"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/syntax/parser"
@@ -18,6 +19,7 @@ func main() {
 	for _, generate := range []func() error{
 		parser.Spec().Generate,
 		resolved.Spec().Generate,
+		numbered.Spec().Generate,
 		firstcheck.Spec().Generate,
 		lowered.Spec().Generate,
 		rewrite.Spec().Generate,

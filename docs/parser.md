@@ -15,7 +15,7 @@ f := gosetta.Syntax().SyntaxFactory(build.Types())
 expr := f.NonTerminal("Expr")
 spec := f.Spec(expr,
     f.Productions(
-        f.Production(expr, "IntLit", f.Payload[tokens.IntToken]("Value")),
+        f.Production(expr, "IntLit", f.Payload[tokens.IntToken]("Text")),
         f.Production(expr, "AddExpr",
             f.Child(expr, "Left"),
             f.Term[tokens.PlusToken](),

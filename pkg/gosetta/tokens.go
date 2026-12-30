@@ -17,7 +17,7 @@ type TokenSpec struct {
 
 type tokenFactory struct{ compiler compilerBinding }
 
-type tokenPayload struct{ field, kind string }
+type tokenPayload struct{ field string }
 
 type tokenRule struct {
 	rule lexgenvalue.Rule
@@ -45,7 +45,10 @@ func (tokenFactory) Pattern(name, pattern string, payload ...tokenPayload) token
 	switch len(payload) {
 	case 0:
 	case 1:
-		rule.rule.Field, rule.rule.FieldType = payload[0].field, payload[0].kind
+		rule.rule.Field = payload[0].field
+		if rule.rule.Field == "" {
+			rule.err = fmt.Errorf("token pattern %s has a payload without a name", name)
+		}
 	default:
 		rule.err = fmt.Errorf("token pattern %s accepts at most one payload", name)
 	}
@@ -60,8 +63,7 @@ func (tokenFactory) Skip(name, pattern string) tokenRule {
 	return tokenRule{rule: lexgenvalue.Rule{Name: name, Pattern: pattern, Skip: true}}
 }
 
-func (tokenFactory) String(field string) tokenPayload { return tokenPayload{field, "string"} }
-func (tokenFactory) Int64(field string) tokenPayload  { return tokenPayload{field, "int64"} }
+func (tokenFactory) String(field string) tokenPayload { return tokenPayload{field} }
 
 // Generate renders tokens_gen.go for a composer stage.
 func (s *TokenSpec) render(ctx stageContext) ([]SourceFile, error) {

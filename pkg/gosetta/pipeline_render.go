@@ -256,6 +256,10 @@ func isAbstractPass(step pipelineStep) bool {
 		return p.abstract
 	case *LowerSpec:
 		return p.abstract
+	case *AttrSpec:
+		return p.abstract
+	case *TransformSpec:
+		return p.abstract
 	default:
 		return false
 	}
@@ -357,7 +361,15 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		} else if !declaration[name] {
 			declaration[name] = true
 			input, output := leanPipelineType(contract.call.inputs[0].typ), leanPipelineType(contract.call.output)
-			fmt.Fprintf(&body, "structure %s where\n  operation : %s → Except %s %s\n", name, input, diagnostics, output)
+			result := "Except " + diagnostics + " " + output
+			if contract.call.transform {
+				result = "(" + output + " × Bool)"
+			}
+			operation := ""
+			for _, value := range contract.call.inputs {
+				operation += leanPipelineType(value.typ) + " → "
+			}
+			fmt.Fprintf(&body, "structure %s where\n  operation : %s%s\n", name, operation, result)
 			switch step := contract.call.step.(type) {
 			case *ParserSpec:
 				fmt.Fprintf(&body, "  correct : ∀ input, Gosetta.%s.Allows (operation input)\n", leanIdent(contract.owner.ImportPath))
@@ -442,14 +454,14 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		if call.settings {
 			args = append(args, "settings")
 		}
-		switch call.step.(type) {
+		switch step := call.step.(type) {
 		case *GraphProjectionSpec:
 			callee = "Gosetta." + leanIdent(call.owner.ImportPath) + ".project"
 		case *ParserSpec, *DefSpec, *GraphAnalysisSpec:
 			callee = arguments[cursor] + ".operation"
 			cursor++
-		case *ValidationSpec, *LowerSpec:
-			if isAbstractPass(call.step) {
+		case *ValidationSpec, *LowerSpec, *AttrSpec, *TransformSpec:
+			if isAbstractPass(step) {
 				callee = arguments[cursor] + ".operation"
 				cursor++
 			}

@@ -58,7 +58,7 @@ func Spec() *gosetta.SyntaxSpec {
 			f.Term[tokens.SemicolonToken](),
 		),
 		f.Production(expr, "IntLit",
-			f.Payload[tokens.IntToken]("Value"),
+			f.Payload[tokens.IntToken]("Text"),
 		),
 		f.Production(expr, "VarExpr",
 			f.Payload[tokens.IdentToken]("Name"),

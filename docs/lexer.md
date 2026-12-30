@@ -9,7 +9,7 @@ func Spec() *gosetta.TokenSpec {
     return f.Spec(
         f.Symbol("Let", "let"),
         f.Pattern("Ident", "[a-z][a-z0-9]*", f.String("Name")),
-        f.Pattern("Int", "[0-9]+", f.Int64("Val")),
+        f.Pattern("Int", "[0-9]+", f.String("Text")),
         f.Symbol("Plus", "+"),
         f.Skip("Whitespace", "[ \t\r\n]+"),
     )
@@ -19,8 +19,8 @@ func Spec() *gosetta.TokenSpec {
 Generate the lexer with its [per-spec command](generation.md).
 
 - `Symbol` matches the bytes of a literal string exactly.
-- `Pattern` takes an optional payload descriptor. Use `String(field)` to retain the
-  matched text or `Int64(field)` to parse a base-ten signed integer.
+- `Pattern` takes an optional payload descriptor. `String(field)` retains the
+  matched text, also for numbers.
   Rule and payload field names use exported Go identifiers.
 - `Skip` matches a byte pattern and consumes its input without emitting a token.
 
@@ -29,6 +29,16 @@ Patterns concatenate ASCII literals and character classes such as
 or more, zero or more, or zero or one occurrence. Use `\t`, `\r`, and
 `\n` for whitespace escapes and a backslash before a pattern metacharacter
 to match it literally. Patterns must consume at least one byte.
+
+Separate alternatives with `|`. They apply to the whole pattern, since there
+are no groups, and none may be empty. Inside a class and as `\|`, the character
+stands for itself. This token accepts binary, hexadecimal and decimal
+numbers. The lexer and parser keep their text, and a later pass
+[converts](validation.md#use-go-that-go-lean-cannot-model) it:
+
+~~~go
+f.Pattern("Number", "0b[01]+|0x[0-9a-f]+|[0-9]+", f.String("Text"))
+~~~
 
 A caret immediately after `[` negates a class over all 256 byte values.
 For example, `[^0-9]` matches any byte outside the ASCII digit range.
@@ -47,8 +57,8 @@ Spans are half-open byte ranges.
 
 At each position, the scanner chooses the rule that consumes the most
 bytes and uses declaration order to break ties. It stops at the first
-unmatched byte or failed integer conversion and returns a diagnostic with a byte span and message. The codes are
-`lex.unexpected_byte` and `lex.invalid_integer`.
+unmatched byte and returns a diagnostic with a byte span, a message and the
+code `lex.unexpected_byte`.
 
 ## eDSL reference
 
@@ -57,7 +67,7 @@ unmatched byte or failed integer conversion and returns a diagnostic with a byte
 | `Syntax().TokenFactory(build.Types())`, `Spec(rules...)` | Build a lexer from rules in priority order. |
 | `Symbol(name, literal)` | Emit a token for an exact byte sequence. |
 | `Pattern(name, pattern)` | Start a token rule using the lexer’s byte-pattern syntax. |
-| `String(field)`, `Int64(field)` | Capture the matched text or parse it as a decimal integer. |
+| `String(field)` | Capture the matched text. |
 | `Skip(name, pattern)` | Consume a match without emitting a token. |
 
 The longest match wins. Rule order breaks ties.

@@ -86,7 +86,7 @@ func TestRejectInvalidSource(t *testing.T) {
 		{"notfalse", "syntax", ""},
 		{"add 01 2", "syntax", ""},
 		{"@", "syntax", ""},
-		{"999999999999999999999999999", "lex", ""},
+		{"999999999999999999999999999", "numbered", "integer literal must be between 0 and 255"},
 		{"256", "typed", "integer literal must be between 0 and 255"},
 		{"add true 1", "typed", "arithmetic operands must be U8"},
 		{"eq false true", "typed", "comparison operands must be U8"},
@@ -124,12 +124,12 @@ func TestCompileFoldsAddition(t *testing.T) {
 	}
 }
 
-func TestCompilePreservesLexerDiagnostic(t *testing.T) {
+func TestCompilePreservesConversionDiagnostic(t *testing.T) {
 	const source = "add 1 9223372036854775808"
 	result := Compile(build.DefaultSettings(), lean.ByteArrayFromBytes([]byte(source)))
 	failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
 	span := failure.Span.UnwrapOr(build.SourceSpan{})
-	if !result.IsErr() || failure.Stage != "lex" || failure.Code != "lex.invalid_integer" ||
+	if !result.IsErr() || failure.Stage != "numbered" || failure.Code != "numbered.range" ||
 		!failure.Span.IsSome() || span.Start != 6 || span.End != uint(len(source)) {
 		t.Fatalf("got diagnostic %+v, span %+v", failure, span)
 	}

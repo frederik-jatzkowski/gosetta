@@ -43,7 +43,7 @@ func Spec() *gosetta.SyntaxSpec {
 		f.Production(alternative, "AlternativeNode", f.Term[tokens.ElseToken](), f.Term[tokens.LBraceToken](), body, f.Term[tokens.RBraceToken]()),
 		f.Production(label, "LabelNode", f.Payload[tokens.IdentToken]("Name")),
 
-		f.Production(expr, "Number", f.Payload[tokens.IntToken]("Value")),
+		f.Production(expr, "Number", f.Payload[tokens.IntToken]("Text")),
 		f.Production(expr, "Variable", f.Payload[tokens.IdentToken]("Name")),
 		f.Production(expr, "Tuple", f.Term[tokens.LParenToken](), f.NonEmptyList(expr, "Values").DelimitedBy(f.NonTerm(separator)), f.Term[tokens.RParenToken]()),
 		f.Production(expr, "Cell", f.Term[tokens.LBracketToken](), f.Child(expr, "First"), f.Optional(rest, "Rest"), f.Term[tokens.RBracketToken]()),

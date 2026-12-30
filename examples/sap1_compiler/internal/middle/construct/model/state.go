@@ -138,11 +138,6 @@ func failed(code, message string) lean.Result[ssa.Program, build.Diagnostics] {
 func InitialContext(_ sitesmodel.Program) Context { return Context{} }
 
 //golean:export
-func Unreachable(_ Context) lean.Result[ssa.Program, build.Diagnostics] {
-	return failed("ssa.unreachable_rule", "the whole-program SSA rule owns the traversal")
-}
-
-//golean:export
 func LowerProgram(_ Context, program sitesmodel.Program) lean.Result[ssa.Program, build.Diagnostics] {
 	initial := State{Tasks: lean.Array[Task]{}, Blocks: lean.List[ssa.Block]{},
 		Open: OpenBlock{ID: 0, Parameters: lean.List[ssa.Parameter]{}, Reversed: lean.List[ssa.Instruction]{}, Active: true},

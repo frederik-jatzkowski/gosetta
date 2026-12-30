@@ -225,6 +225,14 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 `, name, optionalWalker(name), r.inputZero(name))
 	}
 	args, fields, init, reuse := r.stateInputs()
+	var inputs []passInput
+	if r.model != nil {
+		for _, arg := range strings.Split(strings.TrimPrefix(args, ","), ",") {
+			if name, typ, ok := strings.Cut(arg, " "); ok {
+				inputs = append(inputs, passInput{name, r.leanType(typ), r.model.inputModule(r, typ)})
+			}
+		}
+	}
 	out.WriteString(diagnosticHelper)
 	fmt.Fprintf(&out, "\ntype passState struct { Clock uint64; Failure lean.Option[%s]; Index %s; %s }\n", failure, indexType, fields)
 	fmt.Fprintf(&out, "func (s passState) advance() passState {return passState{Clock:s.Clock+1,Failure:s.Failure,Index:s.Index,%s}}\n", reuse)
@@ -241,12 +249,12 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 	}
 	if r.model == nil {
 		fmt.Fprintln(&out, "\n//golean:export")
+	} else if p.abstract {
+		fmt.Fprintf(&out, "\n%s\n", r.model.abstractAssume("Run", inputs))
 	} else {
 		binders := []string{"program"}
-		for _, arg := range strings.Split(strings.TrimPrefix(args, ","), ",") {
-			if name, _, ok := strings.Cut(arg, " "); ok {
-				binders = append(binders, name)
-			}
+		for _, input := range inputs {
+			binders = append(binders, input.name)
 		}
 		fmt.Fprintln(&out, r.model.assume(strings.Join(binders, " ")))
 	}
@@ -257,8 +265,15 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 	}
 	files := r.file(body)
 	if r.model != nil {
-		model, err := r.model.attribute(r, p, rules, index, args)
-		if err != nil {
+		var model SourceFile
+		if p.abstract {
+			path := r.model.importPath()
+			model = r.model.abstractPass(passContract{
+				input: leanGoName(r.ast, r.root), inputModule: r.model.dependencyModule(r.ast),
+				output: leanGoName(path, resultType), outputModule: r.model.moduleName(path, r.ctx.Package+"model"),
+				inputs: inputs,
+			})
+		} else if model, err = r.model.attribute(r, p, rules, index, inputs); err != nil {
 			return nil, err
 		}
 		types := modelRender.file(declarations.String())[0]

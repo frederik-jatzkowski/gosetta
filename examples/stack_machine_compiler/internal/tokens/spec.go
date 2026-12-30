@@ -19,7 +19,7 @@ func Spec() *gosetta.TokenSpec {
 		f.Symbol("True", "true"),
 		f.Symbol("False", "false"),
 		f.Pattern("LeadingZero", "0[0-9]+"),
-		f.Pattern("Int", "[0-9]+", f.Int64("Value")),
+		f.Pattern("Int", "[0-9]+", f.String("Text")),
 		f.Pattern("InvalidWord", "[!-~]+"),
 		f.Skip("Whitespace", `[ \t\r\n]+`),
 	)

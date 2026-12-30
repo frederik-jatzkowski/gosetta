@@ -4,7 +4,7 @@ package repeat
 
 import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/numbered"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional/predicate"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional/sequence"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
@@ -12,6 +12,6 @@ import (
 
 func Spec() *gosetta.FixedPointPipelineSpec[build.Settings, build.Diagnostic] {
 	return gosetta.Pipelines().FixedPointFactory[build.Settings, build.Diagnostic, build.SourceSpan](build.Types()).FixedPoint(
-		resolved.Spec(), predicate.RepeatLimit, sequence.Spec(),
+		numbered.Spec(), predicate.RepeatLimit, sequence.Spec(),
 	)
 }

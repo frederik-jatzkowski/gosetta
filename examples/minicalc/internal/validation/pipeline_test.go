@@ -4,7 +4,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/numbered/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
 
@@ -15,6 +15,7 @@ import (
 
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/declared"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/numbered"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax"
@@ -69,11 +70,27 @@ func TestGeneratedAttributeDiagnostics(t *testing.T) {
 	check(resolved.Run(parsed, must(t, symbols.Run(parsed))).Error(), "attribute.unresolved_name", `unresolved name "y"`, 16, 17)
 	check(resolved.Run(parsed, symbolsmodel.DefTable{}).Error(), "attribute.missing_declaration", "missing declaration", 0, 15)
 
-	input := resolve(t, "let x: int = 1; x").Case().(resolvedmodel.ProgramNode)
-	statements := input.Statements.Case().(resolvedmodel.MoreStatements)
+	input := resolve(t, "let x: int = 1; x").Case().(numberedmodel.ProgramNode)
+	statements := input.Statements.Case().(numberedmodel.MoreStatements)
 	statements.Tail = input.Statements
-	input.Statements = resolvedmodel.NewStatementsMoreStatements(statements)
-	check(declared.Run(resolvedmodel.NewProgramProgramNode(input)).Error(), "attribute.duplicate_key", "duplicate attribute key", 0, 15)
+	input.Statements = numberedmodel.NewStatementsMoreStatements(statements)
+	check(declared.Run(numberedmodel.NewProgramProgramNode(input)).Error(), "attribute.duplicate_key", "duplicate attribute key", 0, 15)
+}
+
+func TestIntegerConversion(t *testing.T) {
+	program := resolve(t, "007 + 9223372036854775807").Case().(numberedmodel.ProgramNode)
+	sum := program.Final.Case().(numberedmodel.AddExpr)
+	left, right := sum.Left.Case().(numberedmodel.IntLit), sum.Right.Case().(numberedmodel.IntLit)
+	if left.Text != "007" || left.Value != 7 || right.Value != 9223372036854775807 {
+		t.Errorf("got %+v and %+v", left, right)
+	}
+	parsed := parse(t, "1 + 9223372036854775808")
+	result := numbered.Run(must(t, resolved.Run(parsed, must(t, symbols.Run(parsed)))))
+	requireFailure(t, result, "numbered", "does not fit in 64 bits")
+	failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
+	if span := failure.Span.UnwrapOr(build.SourceSpan{}); span != (build.SourceSpan{Start: 4, End: 23}) {
+		t.Errorf("got span %+v", span)
+	}
 }
 
 func TestAttributeIndexFailures(t *testing.T) {
@@ -81,10 +98,10 @@ func TestAttributeIndexFailures(t *testing.T) {
 	declarations := must(t, declared.Run(input))
 	requireFailure(t, inferred.Run(declarations.Program, declaredmodel.AttributeIndex{}), "inferred", "")
 
-	node := input.Case().(resolvedmodel.ProgramNode)
-	statements := node.Statements.Case().(resolvedmodel.MoreStatements)
-	duplicate := resolvedmodel.NewStatementsMoreStatements(resolvedmodel.MoreStatements{Head: statements.Head, Tail: node.Statements})
-	requireFailure(t, declared.Run(resolvedmodel.NewProgramProgramNode(resolvedmodel.ProgramNode{Statements: duplicate, Final: node.Final})), "declared", "duplicate")
+	node := input.Case().(numberedmodel.ProgramNode)
+	statements := node.Statements.Case().(numberedmodel.MoreStatements)
+	duplicate := numberedmodel.NewStatementsMoreStatements(numberedmodel.MoreStatements{Head: statements.Head, Tail: node.Statements})
+	requireFailure(t, declared.Run(numberedmodel.NewProgramProgramNode(numberedmodel.ProgramNode{Statements: duplicate, Final: node.Final})), "declared", "duplicate")
 }
 
 func TestValidationRejectsInitializerMismatch(t *testing.T) {
@@ -122,10 +139,10 @@ func parse(t *testing.T, source string) syntax.Program {
 	return must(t, parser.Parse(lean.ByteArrayFromBytes([]byte(source))))
 }
 
-func resolve(t *testing.T, source string) resolvedmodel.Program {
+func resolve(t *testing.T, source string) numberedmodel.Program {
 	t.Helper()
 	program := parse(t, source)
-	return must(t, resolved.Run(program, must(t, symbols.Run(program))))
+	return must(t, numbered.Run(must(t, resolved.Run(program, must(t, symbols.Run(program))))))
 }
 
 func must[T any](t *testing.T, result lean.Result[T, build.Diagnostics]) T {

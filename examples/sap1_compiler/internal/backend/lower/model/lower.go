@@ -34,12 +34,6 @@ func Assemble(_ Context, blocks lean.List[machine.Fragment]) lean.Result[machine
 }
 
 //golean:export
-func Unreachable(_ Context) lean.Result[machine.Fragment, build.Diagnostics] {
-	d := build.NewDiagnostic("sap1", "sap1.unreachable_rule", "the block rule owns instruction selection", lean.None[build.SourceSpan]())
-	return lean.Err[machine.Fragment](lean.Cons(d, build.Diagnostics{}))
-}
-
-//golean:export
 func LowerBlock(ctx Context, block ssa.Block) lean.Result[machine.Fragment, build.Diagnostics] {
 	start := Emitter{Label: entryLabel(block.ID), ReversedCode: lean.List[machine.Instruction]{},
 		ReversedBlocks: lean.List[machine.Block]{}, ReversedData: lean.List[machine.Data]{}, Sequence: 0}

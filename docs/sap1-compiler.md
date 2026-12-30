@@ -91,8 +91,8 @@ terminators that determine the final byte count.
 
 The [lexer spec](lexer.md) declares keywords, operators, skips, and
 typed payloads. For example, an identifier carries its spelling into
-the syntax tree. The lexer distinguishes oversized decimal literals
-so the semantic pass can issue a range diagnostic. The
+the syntax tree, and so does a number. The semantic pipeline converts
+the text and reports numbers outside the range of a byte. The
 [parser spec](parser.md) declares precedence through grammar layers
 for conjunction, comparison, arithmetic, and unary expressions.
 

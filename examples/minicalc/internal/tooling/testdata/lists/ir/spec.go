@@ -33,7 +33,7 @@ func Spec() *gosetta.IRSpec {
 			f.Variant("Labels", f.Field[lean.List[string]]("Names")),
 		),
 		f.Enum(value,
-			f.Variant("Constant", f.Field[int64]("Value")),
+			f.Variant("Constant", f.Field[uint64]("Value")),
 			f.Variant("Load", f.Field[uint32]("ID")),
 			f.Variant("Group", f.ListField("Values", value)),
 			f.Variant("Pair", f.SortField("First", value), f.OptionalField("Second", value)),

@@ -33,7 +33,7 @@ func Spec() *gosetta.TokenSpec {
 		f.Symbol("Let", "let"),
 		f.Pattern("TypeInt", "int", f.String("Name")),
 		f.Pattern("Ident", "[a-zA-Z_][a-zA-Z_0-9]*", f.String("Name")),
-		f.Pattern("Int", "[0-9]+", f.Int64("Val")),
+		f.Pattern("Int", "[0-9]+", f.String("Text")),
 		f.Symbol("Colon", ":"),
 		f.Symbol("Assign", "="),
 		f.Symbol("Semicolon", ";"),
@@ -80,7 +80,7 @@ func Spec() *gosetta.SyntaxSpec {
 			f.Term[tokens.SemicolonToken](),
 		),
 		f.Production(expr, "IntLit",
-			f.Payload[tokens.IntToken]("Value"),
+			f.Payload[tokens.IntToken]("Text"),
 		),
 		f.Production(expr, "VarExpr",
 			f.Payload[tokens.IdentToken]("Name"),
@@ -152,13 +152,29 @@ a `DefKey` on each declaration and reference. The use of `x` in
 `x + 20` gets key 0. The use of `y` in the final expression gets key 1.
 The binding table supplies scope and visibility at each occurrence.
 
+### Convert integer literals
+
+~~~go
+func Spec() *gosetta.AttrSpec {
+	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), resolved.Spec())
+	return f.Pass(f.Indices(), f.Rules(
+		f.For[resolvedmodel.IntLit]().Compute(convert.Integer),
+	)).Abstract()
+}
+~~~
+
+The syntax tree holds the text of each literal. This pass adds the `Value` and
+reports literals that do not fit in 64 bits. It is
+[abstract](validation.md#use-go-that-go-lean-cannot-model), because
+`convert.Integer` uses Go's `strconv`, which go-lean cannot model.
+
 ## 5. Attach declared types
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.Attributes().PassFactory(declaredtree.Spec(), resolved.Spec())
+	f := gosetta.Attributes().PassFactory(declaredtree.Spec(), numbered.Spec())
 	return f.Pass(f.Indices(), f.Rules(
-		f.For[resolvedmodel.LetStmt]().Compute(declaredmodel.InferDeclaredType).IndexBy(resolvedmodel.LetStmt.UseDefKey),
+		f.For[numberedmodel.LetStmt]().Compute(declaredmodel.InferDeclaredType).IndexBy(numberedmodel.LetStmt.UseDefKey),
 	))
 }
 ~~~

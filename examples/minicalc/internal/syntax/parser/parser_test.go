@@ -4,7 +4,6 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/internal/diagnosticstest"
 
-	"strconv"
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
@@ -73,7 +72,6 @@ func TestParseStopsOnFailure(t *testing.T) {
 		{"let x: int = 10", "syntax", "unexpected end of input", 15, 15},
 		{"let x: int = 10 x", "syntax", "unexpected IdentToken", 16, 17},
 		{"x + @ )", "lex", "", 4, 5},
-		{"9223372036854775808", "lex", "", 0, 19},
 	} {
 		result := Parse(lean.ByteArrayFromBytes([]byte(test.source)))
 		failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))
@@ -130,7 +128,7 @@ func expression(t *testing.T, expr syntax.Expr) string {
 	t.Helper()
 	switch node := expr.Case().(type) {
 	case syntax.IntLit:
-		return string(strconv.AppendInt(nil, node.Value, 10))
+		return node.Text
 	case syntax.VarExpr:
 		return node.Name
 	case syntax.AddExpr:

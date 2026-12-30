@@ -1,7 +1,7 @@
 # Removing friction from Gosetta
 
-**Status:** changes 1, 4, 6 and 8 are approved and implemented. The others are
-proposals and not approved.
+**Status:** changes 1, 2, 4, 6 to 9 and 12 are approved and implemented. The
+others are proposals and not approved.
 
 Goal: a compiler of realistic size should need no workarounds around Gosetta.
 The reference case is HVIL, a typed, block-based intermediate language that
@@ -9,7 +9,7 @@ is lowered through several IRs to bytecode.
 
 This file has two parts:
 
-- [Changes](#changes) proposes eleven changes and their complete eDSL surface.
+- [Changes](#changes) proposes twelve changes and their complete eDSL surface.
 - [Plan for changes 1 and 8](#plan-for-changes-1-and-8) describes how to
   implement source spans and generated errors together.
 
@@ -18,16 +18,17 @@ This file has two parts:
 | # | Change | Public API | Breaking |
 | --- | --- | --- | --- |
 | [1](#1-source-spans-by-default) | Source spans by default | `irFactory.Span` | Yes |
-| [2](#2-numbers) | Unsigned and prefixed numbers | `tokenFactory.Uint64`, `\|` in patterns | No |
+| [2](#2-numbers) | Numbers in any notation | `\|` in patterns | No |
 | [3](#3-contextual-words) | Contextual words | `tokenRule.FallbackTo` | No |
 | [4](#4-lists-and-optional-parts) | Lists and optional parts in syntax | `List`, `NonEmptyList`, `DelimitedBy`, `AllowTrailing`, `RequireTrailing`, `Optional`, `OptionalField` | Only spreading a slice into `Production` |
 | [5](#5-fresh-ids) | Fresh IDs | `OnAll`, `Number` | No |
 | [6](#6-ir-cycles-and-list-fields) | IR cycles and list fields | None, more specs are accepted | Behavior |
-| [7](#7-no-placeholder-rules) | No placeholder lowering rules | None, more specs are accepted | No |
+| [7](#7-no-placeholder-rules) | No placeholder lowering rules | None | Unused rules are rejected |
 | [8](#8-useful-generated-errors) | Useful generated errors | None | Codes and messages |
 | [9](#9-abstract-on-more-passes) | `Abstract` on more passes | `AttrSpec.Abstract`, `TransformSpec.Abstract` | No |
 | [10](#10-one-generation-command) | One generation command | `gosetta generate` | No |
 | [11](#11-drivers-modeled-by-go-lean) | Drivers modeled by go-lean | None | Lean proofs |
+| [12](#12-no-numbers-in-the-lexer) | No numbers in the lexer | Removes `tokenFactory.Int64` | Yes |
 
 ### What has been tested
 
@@ -141,17 +142,14 @@ r.Field[lean.Option[build.SourceSpan]](typed.Load.UseSpan)
 ### 2. Numbers
 
 ```go
-func (tokenFactory) Uint64(field string) tokenPayload
-
-f.Pattern("Int", "0b[01]+|0x[0-9a-f]+|[0-9]+", f.Uint64("Value"))
+f.Pattern("Number", "0b[01]+|0x[0-9a-f]+|[0-9]+", f.String("Text"))
 ```
 
-- Patterns support `|` at the top level.
-- `Uint64` reads a `0b` or `0x` prefix and otherwise base ten. Leading zeros
-  have no effect. Values above 64 bits are lexer errors.
-- `Payload` accepts tokens with a `uint64` field.
-
-`Int64` stays as it is.
+- Patterns support `|` at the top level. There are no groups, and an empty
+  alternative is rejected.
+- Converting the text is not the job of the lexer or parser. The AST keeps it,
+  and an [abstract](#9-abstract-on-more-passes) attribute pass converts it with
+  Go's `strconv` and reports numbers that are too large.
 
 ### 3. Contextual words
 
@@ -247,9 +245,17 @@ termination proofs across packages. The handwritten size lemmas are gone.
 ### 7. No placeholder rules
 
 A lowering needs rules only for variants that are reachable through `Child`
-and `Splice`. The skill's API reference already describes it this way, but the
-generator demands a rule for every variant. SAP-1's twelve `Unreachable` rules
-can be removed.
+and `Splice`. The generator demanded a rule for every variant, which cost SAP-1
+29 `Unreachable` rules in two passes.
+
+A rule that is never reached is now an error, so placeholder rules have to be
+deleted. Otherwise a forgotten `Child` would silently drop a part of the
+program:
+
+| Situation | Error |
+| --- | --- |
+| Rule missing | `missing lowering rule for Halt, reached through Block.Terminator` |
+| Rule never used | `unused lowering rule for Edge: no Child or Splice reaches it` |
 
 ### 8. Useful generated errors
 
@@ -274,22 +280,24 @@ themselves. Failures that indicate a bug in the generator, such as
 
 ### 9. `Abstract` on more passes
 
-`ValidationSpec` and `LowerSpec` already have `Abstract`, which keeps the Go
-driver and models the pass in Lean as a contract. Helpers of abstract passes
-can use Go that go-lean cannot model. Two gaps remain:
+`Abstract` keeps the Go driver and models a pass in Lean as a contract, so its
+helpers can use Go that go-lean cannot model. Validation and lowering passes
+had it before. Attribute and transform passes now have it too:
 
 ```go
 func (*AttrSpec) Abstract() *AttrSpec
 func (*TransformSpec) Abstract() *TransformSpec
 
 f.Pass(f.Indices(), f.Rules(
-	f.For[syntax.LetStmt]().Compute(typedmodel.CheckLet),
+	f.For[syntax.LetStmt]().Compute(check.Let),
 )).Abstract()
 ```
 
-- Attribute and transform passes get the same modifier.
 - Abstract lowerings accept table and index inputs, which become parameters of
-  the contract. They are rejected today.
+  the contract.
+- Helpers of abstract passes may live in any package. go-lean checks every Go
+  file of a modeled package, so a helper that it cannot model must stay out of
+  the generated `model` package of an attribute pass.
 
 Definition passes need no modifier because their only helper is a generated
 name accessor.
@@ -321,6 +329,15 @@ the second renderer for each kind of pass would go away.
 The [list fixture](../examples/minicalc/internal/tooling/testdata/lists/gen/plain.go)
 already checks this path for validation, lowering and attributes with constants.
 
+### 12. No numbers in the lexer
+
+`Int64` parsed a number in the lexer, which change 2 makes unnecessary. It is
+gone, together with the error `lex.invalid_integer`, so tokens carry only text.
+`Payload` accepts only tokens with a `string` field.
+
+All three examples now have an abstract `numbered` pass that adds the value.
+SAP-1 no longer needs a second token for literals that are too large to convert.
+
 ### Not included
 
 - **Error recovery.** The parser stops at the first syntax error.
@@ -335,6 +352,7 @@ already checks this path for validation, lowering and attributes with constants.
 4. Lowering and IDs (5, 7)
 5. Tooling (9, 10)
 6. Modeled drivers (11)
+7. Removing `Int64` (12), done together with 2, 7 and 9
 
 Spans come first because every later change produces or walks nodes. Each
 change updates its tests, the guide, the
@@ -496,6 +514,6 @@ diagnostics without a span.
 
 ## Approval
 
-Changes 1, 4, 6 and 8 were approved with their API, breaks, codes and messages.
-According to [AGENTS.md](../AGENTS.md), the API in changes 2, 3, 5, 7
-and 9 to 11 needs explicit approval before its implementation starts.
+Changes 1, 2, 4, 6 to 9 and 12 were approved with their API, breaks, codes and messages.
+According to [AGENTS.md](../AGENTS.md), the API in changes 3, 5,
+10 and 11 needs explicit approval before its implementation starts.

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/numbered"
+	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/numbered/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/syntax/parser"
 	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/types"
@@ -17,7 +19,11 @@ func TestAnnotateOperandsAndResult(t *testing.T) {
 	if parsed.IsErr() {
 		t.Fatal(parsed.Error().UnwrapOr(build.Diagnostics{}))
 	}
-	checked := Run(parsed.Value().UnwrapOr(syntax.Program{}))
+	converted := numbered.Run(parsed.Value().UnwrapOr(syntax.Program{}))
+	if converted.IsErr() {
+		t.Fatal(converted.Error().UnwrapOr(build.Diagnostics{}))
+	}
+	checked := Run(converted.Value().UnwrapOr(numberedmodel.Program{}))
 	if checked.IsErr() {
 		t.Fatal(checked.Error().UnwrapOr(build.Diagnostics{}))
 	}

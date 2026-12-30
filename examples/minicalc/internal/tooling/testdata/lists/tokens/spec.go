@@ -19,7 +19,7 @@ func Spec() *gosetta.TokenSpec {
 		f.Symbol("Mark", "mark"),
 		f.Symbol("IntType", "int"),
 		f.Pattern("Ident", "[a-zA-Z_][a-zA-Z_0-9]*", f.String("Name")),
-		f.Pattern("Int", "[0-9]+", f.Int64("Value")),
+		f.Pattern("Int", "0b[01]+|0x[0-9a-f]+|[0-9]+", f.String("Text")),
 		f.Symbol("LParen", "("),
 		f.Symbol("RParen", ")"),
 		f.Symbol("LBrace", "{"),

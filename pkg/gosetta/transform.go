@@ -21,6 +21,13 @@ type TransformSpec struct {
 	upstream treeSpec
 	driver   transformDriver
 	rules    transformRules
+	abstract bool
+}
+
+// Abstract models the entire transform as a typed contract.
+func (p *TransformSpec) Abstract() *TransformSpec {
+	p.abstract = true
+	return p
 }
 
 type transformFactory struct{ upstream treeSpec }
@@ -101,14 +108,14 @@ func (p *TransformSpec) generate(ctx stageContext, model *leanPassModel) ([]Sour
 		if err != nil {
 			return nil, err
 		}
-		if path != ctx.ImportPath+"/model" {
+		if !p.abstract && path != ctx.ImportPath+"/model" {
 			return nil, fmt.Errorf("transform helper for %s must be declared in %s/model", name, ctx.ImportPath)
 		}
 		goRules[name], _, err = r.helper(rule.helper)
 		if err != nil {
 			return nil, err
 		}
-		if model != nil {
+		if model != nil && !p.abstract {
 			leanRules[name], err = model.helper(rule.helper)
 			if err != nil {
 				return nil, err
@@ -126,7 +133,13 @@ func (p *TransformSpec) generate(ctx stageContext, model *leanPassModel) ([]Sour
 		}
 	}
 	files := p.renderGo(r, goRules, model, arguments)
-	if model != nil {
+	if model != nil && p.abstract {
+		tree := leanGoName(r.ast, r.root)
+		files = append(files, model.abstractPass(passContract{
+			input: tree, output: tree, inputModule: model.dependencyModule(r.ast),
+			inputs: arguments.passInputs(model), infallible: true,
+		}))
+	} else if model != nil {
 		leanFile, err := model.transform(r, leanRules, p.driver.traversal, arguments)
 		if err != nil {
 			return nil, err
@@ -170,6 +183,15 @@ func (a *transformArguments) bind(r *attrRender, rule transformRule) (string, er
 	a.types = append(a.types, rule.input)
 	a.stages = append(a.stages, rule.index.stage)
 	return arg, nil
+}
+
+func (a transformArguments) passInputs(model *leanPassModel) []passInput {
+	inputs := make([]passInput, len(a.names))
+	for i, name := range a.names {
+		typ := a.types[i]
+		inputs[i] = passInput{name, leanGoName(typ.PkgPath(), typ.Name()), model.dependencyModule(typ.PkgPath())}
+	}
+	return inputs
 }
 
 func (a transformArguments) goArgs(r *attrRender) (params, args string) {
@@ -241,7 +263,11 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *
 	fmt.Fprintf(&out, "\n// Run transforms one tree.\nfunc Run(program %s%s) %s[%s] { return walk%s(program%s) }\n", root, params, step, root, r.root, args)
 	if model != nil {
 		leanArgs := leanArgs(arguments.names)
-		fmt.Fprintf(&out, "\n// Apply returns the transformed tree.\n//\n//golean:assume matchesModel : ∀ program%s, Apply program%s = (%s.Run program%s).1\nfunc Apply(program %s%s) %s { return Run(program%s).Value }\n", leanArgs, leanArgs, model.namespace(), leanArgs, root, params, root, args)
+		assume := fmt.Sprintf("//golean:assume matchesModel : ∀ program%s, Apply program%s = (%s.Run program%s).1", leanArgs, leanArgs, model.namespace(), leanArgs)
+		if p.abstract {
+			assume = model.abstractAssume("Apply", arguments.passInputs(model))
+		}
+		fmt.Fprintf(&out, "\n// Apply returns the transformed tree.\n//\n%s\nfunc Apply(program %s%s) %s { return Run(program%s).Value }\n", assume, root, params, root, args)
 	}
 	return r.file(out.String())
 }

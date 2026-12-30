@@ -39,35 +39,34 @@ func (Service) Compile(rules []lexgenvalue.Rule) ([]lexgenvalue.State, error) {
 		if err := validatePayload(rule); err != nil {
 			return nil, fmt.Errorf("token rule %s: %w", rule.Name, err)
 		}
-		atoms, err := parse(rule)
+		alternatives, err := parse(rule)
 		if err != nil {
 			return nil, fmt.Errorf("token rule %s: %w", rule.Name, err)
 		}
-		starts = append(starts, len(states))
-		nullable := true
-		for _, atom := range atoms {
-			optional := atom.Quantifier == '?' || atom.Quantifier == '*'
-			nullable = nullable && optional
-			states = append(states, lexgenvalue.NFAState{
-				Bytes:    atom.Bytes,
-				Repeat:   atom.Quantifier == '+' || atom.Quantifier == '*',
-				Optional: optional,
-			})
+		for _, atoms := range alternatives {
+			starts = append(starts, len(states))
+			nullable := true
+			for _, atom := range atoms {
+				optional := atom.Quantifier == '?' || atom.Quantifier == '*'
+				nullable = nullable && optional
+				states = append(states, lexgenvalue.NFAState{
+					Bytes:    atom.Bytes,
+					Repeat:   atom.Quantifier == '+' || atom.Quantifier == '*',
+					Optional: optional,
+				})
+			}
+			if nullable {
+				return nil, fmt.Errorf("token rule %s can match empty input", rule.Name)
+			}
+			states = append(states, lexgenvalue.NFAState{Accept: index + 1})
 		}
-		if nullable {
-			return nil, fmt.Errorf("token rule %s can match empty input", rule.Name)
-		}
-		states = append(states, lexgenvalue.NFAState{Accept: index + 1})
 	}
 	return determinize(states, starts), nil
 }
 
 func validatePayload(rule lexgenvalue.Rule) error {
-	if rule.FieldType == "" {
+	if rule.Field == "" {
 		return nil
-	}
-	if rule.FieldType != "string" && rule.FieldType != "int64" {
-		return fmt.Errorf("unknown payload type %q", rule.FieldType)
 	}
 	if !token.IsIdentifier(rule.Field) || !token.IsExported(rule.Field) || rule.Field == "Kind" {
 		return fmt.Errorf("payload field %q must be an exported identifier other than Kind", rule.Field)

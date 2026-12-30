@@ -322,13 +322,13 @@ func (t terminalSymbol) payload(field syntaxgenvalue.Field) (syntaxgenvalue.Fiel
 			break
 		}
 		field.TokenField, field.ValueType = member.Name, member.Type.Name()
-		if member.Type != reflect.TypeFor[string]() && member.Type != reflect.TypeFor[int64]() && member.Type != reflect.TypeFor[bool]() {
+		if member.Type != reflect.TypeFor[string]() {
 			field.TokenField = ""
 			break
 		}
 	}
 	if field.TokenField == "" {
-		return field, fmt.Errorf("token %s must have exactly one exported string, int64 or bool payload field", t.terminal.Name)
+		return field, fmt.Errorf("token %s must have exactly one exported string payload field", t.terminal.Name)
 	}
 	field.TokenType, field.TokenImport = t.terminal.Variant, t.terminal.Import
 	return field, nil

@@ -11,7 +11,8 @@ import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 )
 
-// LowerSpec describes exhaustive translations from an upstream AST to an IR.
+// LowerSpec describes translations from an upstream AST to an IR. Every variant
+// that a rule reaches from the root needs a rule.
 type LowerSpec struct {
 	specSource
 	context    reflect.Type
@@ -153,6 +154,7 @@ type lowerAnalysis struct {
 	shapes    map[string]lowerShape
 	values    map[string]reflect.Type
 	nodes     map[string]*lowerNode
+	reached   []attrSort // sorts that rules lower, in schema order
 	changed   bool
 	listSteps map[lowerShape]string
 }
@@ -201,6 +203,9 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 		}
 		rules[rule.node.Name()] = rule
 	}
+	if err := a.reach(p.rules, rules); err != nil {
+		return nil, err
+	}
 	// A root callable identifies the target from its return type.
 	for _, sort := range r.sorts {
 		if sort.name != r.root {
@@ -232,18 +237,9 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 		return nil, fmt.Errorf("lowering requires a direct IR stage dependency")
 	}
 	a.shapes[r.root] = lowerShape{value: r.qualifier(a.target) + p.ir.root.name}
-	for _, sort := range r.sorts {
-		for _, variant := range sort.variants {
-			rule := rules[variant.name]
-			if rule == nil {
-				return nil, fmt.Errorf("missing lowering rule for %s", variant.name)
-			}
-			a.nodes[variant.name] = &lowerNode{rule: rule, variant: variant, sort: sort.name}
-		}
-	}
 	for {
 		a.changed = false
-		for _, sort := range r.sorts {
+		for _, sort := range a.reached {
 			for _, variant := range sort.variants {
 				if err := a.check(a.nodes[variant.name]); err != nil {
 					return nil, fmt.Errorf("%s: %w", variant.name, err)
@@ -254,17 +250,83 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 			break
 		}
 	}
-	for _, sort := range r.sorts {
+	for _, sort := range a.reached {
 		for _, variant := range sort.variants {
 			if a.shapes[sort.name].value == "" {
 				return nil, fmt.Errorf("%s: unresolved lowering result type", variant.name)
 			}
 		}
 	}
-	if p.abstract && len(a.orderedInputs()) != 0 {
-		return nil, fmt.Errorf("abstract lowering requires a single program input")
-	}
 	return a.render()
+}
+
+// reach collects the sorts that are lowered from the root through Child and
+// Splice, and pairs their variants with rules.
+func (a *lowerAnalysis) reach(ordered []*lowerRule, rules map[string]*lowerRule) error {
+	sorts := map[string]attrSort{}
+	for _, sort := range a.sorts {
+		sorts[sort.name] = sort
+	}
+	reached := map[string]bool{a.root: true}
+	var visit func(sort, through string) error
+	visit = func(sort, through string) error {
+		for _, variant := range sorts[sort].variants {
+			rule := rules[variant.name]
+			if rule == nil {
+				return fmt.Errorf("missing lowering rule for %s%s", variant.name, through)
+			}
+			node := &lowerNode{rule: rule, variant: variant, sort: sort}
+			a.nodes[variant.name] = node
+			fields, err := a.lowered(node, rule.expr)
+			if err != nil {
+				return fmt.Errorf("%s: %w", variant.name, err)
+			}
+			for _, field := range fields {
+				if field.sort == "" || reached[field.sort] {
+					continue
+				}
+				reached[field.sort] = true
+				if err := visit(field.sort, ", reached through "+variant.name+"."+field.name); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := visit(a.root, ""); err != nil {
+		return err
+	}
+	for _, rule := range ordered {
+		if name := rule.node.Name(); a.nodes[name] == nil {
+			return fmt.Errorf("unused lowering rule for %s: no Child or Splice reaches it", name)
+		}
+	}
+	for _, sort := range a.sorts {
+		if reached[sort.name] {
+			a.reached = append(a.reached, sort)
+		}
+	}
+	return nil
+}
+
+// lowered returns the fields that an expression lowers.
+func (a *lowerAnalysis) lowered(n *lowerNode, arg lowerArg) ([]attrField, error) {
+	if arg.node != n.rule.node {
+		return nil, fmt.Errorf("expression for %s used in rule for %s", arg.node, n.rule.node)
+	}
+	if arg.kind == "child" || arg.kind == "splice" {
+		field, _, err := a.selectField(n, arg.value)
+		return []attrField{field}, err
+	}
+	var fields []attrField
+	for _, child := range arg.args {
+		nested, err := a.lowered(n, child)
+		if err != nil {
+			return nil, err
+		}
+		fields = append(fields, nested...)
+	}
+	return fields, nil
 }
 
 func (a *lowerAnalysis) findRootResult(arg lowerArg) {
@@ -410,9 +472,6 @@ func (a *lowerAnalysis) function(arg lowerArg) (string, reflect.Type, lowerShape
 }
 func (a *lowerAnalysis) arg(n *lowerNode, arg lowerArg, expected lowerShape) (lowerShape, error) {
 	var actual lowerShape
-	if arg.node != n.rule.node {
-		return actual, fmt.Errorf("expression for %s used in rule for %s", arg.node, n.rule.node)
-	}
 	if arg.result != nil {
 		declared := a.shape(arg.result)
 		if expected.value != "" && declared.value != expected.value {

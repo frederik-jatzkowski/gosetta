@@ -64,6 +64,47 @@ MiniCalc runs inference before validation. An inference error later in a
 program can therefore surface before an initializer mismatch earlier in
 the program.
 
+## Use Go that go-lean cannot model
+
+go-lean models a subset of Go. Validation, attribute, transform and lowering
+passes have an `Abstract` modifier for helpers outside this subset. The
+generated Go code stays the same. In Lean, a contract replaces the model of the
+pass, and enclosing pipelines take it as a parameter.
+
+A typical case is converting number literals, which the lexer and parser keep
+as text. An attribute pass adds the value to the node:
+
+```go
+func Spec() *gosetta.AttrSpec {
+	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), syntax.Spec())
+	return f.Pass(f.Indices(), f.Rules(
+		f.For[syntax.Number]().Compute(convert.Number),
+	)).Abstract()
+}
+```
+
+The helper is ordinary Go and can use the standard library:
+
+```go
+package convert
+
+func Number(node numberedmodel.Number) lean.Result[uint64, build.Diagnostics] {
+	value, err := strconv.ParseUint(node.Text, 10, 64)
+	if err != nil {
+		return lean.Err[uint64](lean.Cons(build.NewDiagnostic("numbered", "numbered.range", "number does not fit in 64 bits", node.Span), build.Diagnostics{}))
+	}
+	return lean.Ok[uint64, build.Diagnostics](value)
+}
+```
+
+Put such helpers in a package of their own. go-lean checks every Go file of a
+modeled package, and the `model` package of an attribute pass contains modeled
+types.
+
+The contract of a validation pass states that success returns the input tree.
+The other contracts fix only the types. Proofs about an abstract pass therefore
+need their own assumptions about it.
+
 ## Generate and verify
 
 From the module root, the validation tool regenerates the
@@ -83,3 +124,4 @@ go tool go-lean verify ./examples/minicalc/internal/validation
 | `Check(helper)` | Describe a named function that takes the variant and returns `lean.Result[Payload, E]`. |
 | `Pass(checks...)` | Build a fail-fast pass. |
 | `CollectingPass(checks...)` | Build a pass that combines diagnostics from every failing check. |
+| `(*ValidationSpec).Abstract()` | Replace the Lean model with a contract. |

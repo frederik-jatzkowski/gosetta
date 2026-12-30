@@ -35,6 +35,7 @@ __pycache__/
 /examples/minicalc/internal/tooling/testdata/irchain/second/second.lean
 /examples/minicalc/internal/tooling/testdata/irchain/spliced/model/splicedmodel.lean
 /examples/minicalc/internal/tooling/testdata/lists/**/*.lean
+!/examples/minicalc/internal/tooling/testdata/lists/abstract/AbstractTests.lean
 /examples/minicalc/internal/tooling/testdata/optional/predicate/predicate.lean
 /examples/minicalc/internal/tooling/testdata/optional/rewrite/model/rewritemodel.lean
 /examples/minicalc/internal/types/types.lean

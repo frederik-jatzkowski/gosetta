@@ -14,7 +14,7 @@ func Spec() *gosetta.TokenSpec {
 		f.Symbol("Let", "let"),
 		f.Pattern("TypeInt", "int", f.String("Name")),
 		f.Pattern("Ident", "[a-zA-Z_][a-zA-Z_0-9]*", f.String("Name")),
-		f.Pattern("Int", "[0-9]+", f.Int64("Val")),
+		f.Pattern("Int", "[0-9]+", f.String("Text")),
 		f.Symbol("Colon", ":"),
 		f.Symbol("Assign", "="),
 		f.Symbol("Semicolon", ";"),

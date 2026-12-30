@@ -12,9 +12,9 @@ import (
 func TestLexMiniCalc(t *testing.T) {
 	src := []byte("let x: int = 10;\r\nlet y: int = x + 20;\n(y * 2)")
 	want := []Token{
-		LetToken{}, IdentToken{Name: "x"}, ColonToken{}, TypeIntToken{Name: "int"}, AssignToken{}, IntToken{Val: 10}, SemicolonToken{},
-		LetToken{}, IdentToken{Name: "y"}, ColonToken{}, TypeIntToken{Name: "int"}, AssignToken{}, IdentToken{Name: "x"}, PlusToken{}, IntToken{Val: 20}, SemicolonToken{},
-		LParenToken{}, IdentToken{Name: "y"}, StarToken{}, IntToken{Val: 2}, RParenToken{},
+		LetToken{}, IdentToken{Name: "x"}, ColonToken{}, TypeIntToken{Name: "int"}, AssignToken{}, IntToken{Text: "10"}, SemicolonToken{},
+		LetToken{}, IdentToken{Name: "y"}, ColonToken{}, TypeIntToken{Name: "int"}, AssignToken{}, IdentToken{Name: "x"}, PlusToken{}, IntToken{Text: "20"}, SemicolonToken{},
+		LParenToken{}, IdentToken{Name: "y"}, StarToken{}, IntToken{Text: "2"}, RParenToken{},
 	}
 	result := Lex(src)
 	if result.IsErr() {
@@ -73,7 +73,6 @@ func TestLexErrors(t *testing.T) {
 		message string
 	}{
 		{"let @", 4, 5, "lex.unexpected_byte", "unexpected byte '@'"},
-		{"1 + 9223372036854775808", 4, 23, "lex.invalid_integer", ""},
 	} {
 		result := Lex([]byte(test.source))
 		failure := diagnosticstest.First(result.Error().UnwrapOr(build.Diagnostics{}))

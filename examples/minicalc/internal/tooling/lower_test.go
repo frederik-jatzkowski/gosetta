@@ -26,6 +26,10 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/desugar/surface"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/annotated"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/second"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/ir"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/lowered/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/numbered"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/numbered/model"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
@@ -33,7 +37,7 @@ func desugarGrammar() *gosetta.SyntaxSpec {
 	f := gosetta.Syntax().SyntaxFactory(build.Types())
 	expr := f.NonTerminal("Expr")
 	return f.Spec(expr, f.Productions(
-		f.Production(expr, "Literal", f.Payload[tokens.IntToken]("Value")),
+		f.Production(expr, "Literal", f.Payload[tokens.IntToken]("Text")),
 		f.Production(expr, "Group", f.Term[tokens.LParenToken](), f.Child(expr, "Inner"), f.Term[tokens.RParenToken]()),
 		f.Production(expr, "Unless", f.Term[tokens.LetToken](), f.Child(expr, "Condition"), f.Term[tokens.AssignToken](), f.Child(expr, "Body"), f.Term[tokens.SemicolonToken]()),
 	))
@@ -62,11 +66,11 @@ func TestLowerDesugaring(t *testing.T) {
 	syn := gosetta.Syntax().SyntaxFactory(build.Types())
 	expr, items := syn.NonTerminal("Expr"), syn.NonTerminal("Items")
 	grammar := syn.Spec(expr, syn.Productions(
-		syn.Production(expr, "Literal", syn.Payload[tokens.IntToken]("Value")),
+		syn.Production(expr, "Literal", syn.Payload[tokens.IntToken]("Text")),
 		syn.Production(expr, "Group", syn.Term[tokens.LParenToken](), syn.Child(expr, "Inner"), syn.Term[tokens.RParenToken]()),
 		syn.Production(expr, "Unless", syn.Term[tokens.LetToken](), syn.Child(expr, "Condition"), syn.Term[tokens.AssignToken](), syn.Child(expr, "Body"), syn.Term[tokens.SemicolonToken]()),
 		syn.Production(expr, "Block", syn.Term[tokens.SemicolonToken](), syn.Child(items, "Items"), syn.Term[tokens.RParenToken]()),
-		syn.Production(items, "Item", syn.Payload[tokens.IntToken]("Value")),
+		syn.Production(items, "Item", syn.Payload[tokens.IntToken]("Text")),
 		syn.Production(items, "Pair", syn.Child(items, "Left"), syn.Term[tokens.AssignToken](), syn.Child(items, "Right")),
 	), syn.Precedence(syn.Right(syn.Term[tokens.AssignToken]())))
 	f := gosetta.IR().LoweringFactory[int64](grammar, desugarIR())
@@ -128,7 +132,7 @@ func TestLowerRejectsConflictingResult(t *testing.T) {
 	f := gosetta.IR().LoweringFactory[int64](desugarGrammar(), desugarIR())
 	literal := f.For[surface.Literal]()
 	spec := f.Pass(mapping.InitialContext,
-		literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue)),
+		literal.Build(mapping.MakeValue, literal.Field(surface.Literal.UseText)),
 		f.For[surface.Group]().Compute(mapping.ReturningScalar),
 		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
 	)
@@ -140,7 +144,7 @@ func TestLowerRejectsConflictingResult(t *testing.T) {
 func TestLowerRejectsInvalidRules(t *testing.T) {
 	f := gosetta.IR().LoweringFactory[int64](desugarGrammar(), desugarIR())
 	literal, group, unless := f.For[surface.Literal](), f.For[surface.Group](), f.For[surface.Unless]()
-	value := literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue))
+	value := literal.Build(mapping.MakeValue, literal.Field(surface.Literal.UseText))
 	forward := group.Child[core.Expr](surface.Group.UseInner)
 	child := unless.Child[core.Expr](surface.Unless.UseBody)
 	for _, tt := range []struct {
@@ -162,26 +166,61 @@ func TestLowerRejectsInvalidRules(t *testing.T) {
 	}
 }
 
-func TestLowerSequenceAnnotationAndRuleOrder(t *testing.T) {
+func TestLowerRequiresReachedRules(t *testing.T) {
+	f := gosetta.IR().LoweringFactory[loweredmodel.Context](numbered.Spec(), ir.Spec())
+	program, alias, fn := f.For[numberedmodel.ProgramNode](), f.For[numberedmodel.TypeDecl](), f.For[numberedmodel.FnDecl]()
+	module := program.Build(ir.MakeModule, program.Child[lean.List[ir.Decl]](numberedmodel.ProgramNode.UseDecls))
+	name := alias.Build(ir.MakeAlias, alias.Field(numberedmodel.TypeDecl.UseName), alias.Call(loweredmodel.LowerScalar))
+	result := fn.Child[lean.Option[ir.Type]](numberedmodel.FnDecl.UseResult)
+	scalar := f.For[numberedmodel.ScalarType]().Compute(loweredmodel.LowerScalar)
+	for _, tt := range []struct {
+		name, want string
+		spec       *gosetta.LowerSpec
+	}{
+		{"root", "missing lowering rule for ProgramNode", f.Pass(loweredmodel.InitialContext, scalar)},
+		{"list", "missing lowering rule for TypeDecl, reached through ProgramNode.Decls", f.Pass(loweredmodel.InitialContext, module)},
+		{"optional", "missing lowering rule for ResultNode, reached through FnDecl.Result", f.Pass(loweredmodel.InitialContext, module, name, result)},
+		{"unused", "unused lowering rule for ScalarType: no Child or Splice reaches it", f.Pass(loweredmodel.InitialContext, program.Compute(EmptyModule), scalar)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := specgen.Context{
+				StageLocation: specgen.StageLocation{Package: "lowered", ImportPath: strings.TrimSuffix(reflect.TypeFor[loweredmodel.Context]().PkgPath(), "/model")},
+				Dependencies: map[string]specgen.StageLocation{
+					"numbered": {ImportPath: strings.TrimSuffix(reflect.TypeFor[numberedmodel.Program]().PkgPath(), "/model")},
+					"ir":       {ImportPath: reflect.TypeFor[ir.Module]().PkgPath()},
+				},
+			}
+			if _, err := specgen.Render(tt.spec, ctx); err == nil || err.Error() != tt.want {
+				t.Fatalf("want %q, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+func EmptyModule(loweredmodel.Context, numberedmodel.ProgramNode) lean.Result[ir.Module, build.Diagnostics] {
+	return lean.Ok[ir.Module, build.Diagnostics](ir.MakeModule(lean.List[ir.Decl]{}))
+}
+
+// The rule order has no effect, and a sort that is never lowered needs no rule.
+func TestLowerRuleOrder(t *testing.T) {
 	syn := gosetta.Syntax().SyntaxFactory(build.Types())
 	expr, unused := syn.NonTerminal("Expr"), syn.NonTerminal("Unused")
 	grammar := syn.Spec(expr, syn.Productions(
-		syn.Production(expr, "Literal", syn.Payload[tokens.IntToken]("Value")),
+		syn.Production(expr, "Literal", syn.Payload[tokens.IntToken]("Text")),
 		syn.Production(expr, "Group", syn.Child(expr, "Inner")),
 		syn.Production(expr, "Unless", syn.Child(expr, "Condition"), syn.Child(expr, "Body")),
 		syn.Production(unused, "UnusedNode"),
 	))
 	f := gosetta.IR().LoweringFactory[int64](grammar, desugarIR())
 	literal := f.For[surface.Literal]()
-	value := literal.Build(core.MakeValue, literal.Field(surface.Literal.UseValue))
+	value := literal.Build(mapping.MakeValue, literal.Field(surface.Literal.UseText))
 	group := f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner)
 	unless := f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody)
-	empty := f.For[surface.UnusedNode]().Sequence[core.Expr]()
-	first, err := specgen.Render(f.Pass(mapping.InitialContext, value, group, unless, empty), desugarContext())
+	first, err := specgen.Render(f.Pass(mapping.InitialContext, value, group, unless), desugarContext())
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := specgen.Render(f.Pass(mapping.InitialContext, empty, unless, group, value), desugarContext())
+	second, err := specgen.Render(f.Pass(mapping.InitialContext, unless, group, value), desugarContext())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +271,7 @@ func TestLowerNestedBuildAndCallWithDependencies(t *testing.T) {
 			literal.Build(core.MakeValue, literal.Call(mapping.LiteralWithDependencies,
 				literal.TableValue(table),
 				literal.IndexValue(index),
-				literal.Field(surface.Literal.UseValue),
+				literal.Field(surface.Literal.UseText),
 			)),
 		),
 		group.Child[core.Expr](surface.Group.UseInner),
@@ -245,7 +284,7 @@ func TestLowerNestedBuildAndCallWithDependencies(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := files[0].Source
-	call := strings.Index(source, "LiteralWithDependencies(context,Input0,Input1,node.Value)")
+	call := strings.Index(source, "LiteralWithDependencies(context,Input0,Input1,node.Text)")
 	inner := strings.Index(source, ".MakeValue(")
 	outer := strings.Index(source, ".MakeNot(")
 	if call < 0 || inner <= call || outer <= inner {

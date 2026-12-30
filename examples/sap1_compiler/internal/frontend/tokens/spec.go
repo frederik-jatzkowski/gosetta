@@ -34,10 +34,7 @@ func Spec() *gosetta.TokenSpec {
 		f.Symbol("RBrace", "}"),
 		f.Symbol("Semi", ";"),
 		f.Pattern("Ident", `[a-zA-Z_][a-zA-Z_0-9]*`, f.String("Name")),
-		// Only convert literals with up to three significant digits. Longer
-		// literals reach type checking as OversizeInt without integer conversion.
-		f.Pattern("Int", `0*[0-9][0-9]?[0-9]?`, f.Int64("Value")),
-		f.Pattern("OversizeInt", `[0-9]+`),
+		f.Pattern("Int", `[0-9]+`, f.String("Text")),
 		f.Skip("LineComment", `//[^\r\n]*`),
 		f.Skip("Whitespace", `[ \t\r\n]+`),
 	)

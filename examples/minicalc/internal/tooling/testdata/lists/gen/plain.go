@@ -14,7 +14,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/check"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/firstcheck"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/lowered"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/plain/marked"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/plain/marked/tree"
 	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
 )
 
@@ -23,7 +23,7 @@ const lists = "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal
 func main() {
 	dependencies := map[string]specgen.StageLocation{}
 	for _, dep := range []struct{ path, name string }{
-		{"syntax", "syntax"}, {"ir", "ir"}, {"resolved", "resolved"}, {"bindings", "bindings"},
+		{"syntax", "syntax"}, {"ir", "ir"}, {"resolved", "resolved"}, {"numbered", "numbered"}, {"bindings", "bindings"},
 	} {
 		dependencies[lists+dep.path] = specgen.StageLocation{Package: dep.name, ImportPath: lists + dep.path}
 	}
@@ -31,7 +31,7 @@ func main() {
 		"check":      check.Spec(),
 		"firstcheck": firstcheck.Spec(),
 		"lowered":    lowered.Spec(),
-		"marked":     marked.Spec(),
+		"marked":     markedtree.Spec(),
 	} {
 		files, err := specgen.Render(spec, specgen.Context{
 			StageLocation: specgen.StageLocation{Package: name, ImportPath: lists + "plain/" + name},

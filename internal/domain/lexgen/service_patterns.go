@@ -6,9 +6,19 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/internal/domain/lexgen/value"
 )
 
-func parse(rule lexgenvalue.Rule) ([]lexgenvalue.Atom, error) {
+// parse returns the atoms of each alternative.
+func parse(rule lexgenvalue.Rule) ([][]lexgenvalue.Atom, error) {
+	var alternatives [][]lexgenvalue.Atom
 	var atoms []lexgenvalue.Atom
 	for remaining := rule.Pattern; remaining != ""; {
+		if !rule.Literal && remaining[0] == '|' {
+			if len(atoms) == 0 || len(remaining) == 1 {
+				return nil, fmt.Errorf("pattern byte %d: empty alternative", len(rule.Pattern)-len(remaining))
+			}
+			alternatives, atoms = append(alternatives, atoms), nil
+			remaining = remaining[1:]
+			continue
+		}
 		var atom lexgenvalue.Atom
 		if rule.Literal {
 			atom.Bytes[remaining[0]] = true
@@ -27,7 +37,7 @@ func parse(rule lexgenvalue.Rule) ([]lexgenvalue.Atom, error) {
 		}
 		atoms = append(atoms, atom)
 	}
-	return atoms, nil
+	return append(alternatives, atoms), nil
 }
 
 func isQuantifier(char byte) bool {

@@ -17,7 +17,7 @@ func Spec() *gosetta.SyntaxSpec {
 			f.Child(expr, "Expression"),
 		),
 		f.Production(expr, "IntLit",
-			f.Payload[tokens.IntToken]("Value"),
+			f.Payload[tokens.IntToken]("Text"),
 		),
 		f.Production(expr, "TrueLit",
 			f.Term[tokens.TrueToken](),

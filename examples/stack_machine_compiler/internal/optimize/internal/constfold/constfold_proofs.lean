@@ -16,7 +16,7 @@ private def bools (op : Bool → Bool → Bool) : Option Value → Option Value 
   | _, _ => none
 
 private def evaluate : Expr → Option Value
-  | .IntLit (.mk value _ _) => some (.inl (value.toInt % 256))
+  | .IntLit (.mk _ _ value _) => some (.inl (value.toInt % 256))
   | .TrueLit _ => some (.inr true)
   | .FalseLit _ => some (.inr false)
   | .AddExpr (.mk l r _ _) => bytes (fun a b => .inl ((a + b) % 256)) (evaluate l) (evaluate r)
@@ -34,7 +34,7 @@ private theorem byteLiteral_spec (expr : Expr) (valid : 0 ≤ byteLiteral expr) 
   cases expr <;> try (simp [byteLiteral] at valid <;> done)
   rename_i lit
   cases lit with
-  | mk value span ty =>
+  | mk text span value ty =>
     by_cases low : 0 ≤ value
     · by_cases high : value ≤ 255
       · have lo : 0 ≤ value.toInt := by simpa [Int64.le_iff_toInt_le] using low

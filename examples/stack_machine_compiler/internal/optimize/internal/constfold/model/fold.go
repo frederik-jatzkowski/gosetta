@@ -70,6 +70,7 @@ func byteLiteral(expr typedmodel.Expr) int64 {
 	return -1
 }
 
+// byteExpr creates a literal without source text.
 func byteExpr(value int64) lean.Option[typedmodel.Expr] {
-	return lean.Some(typedmodel.NewExprIntLit(typedmodel.IntLit{Value: value, InferredType: types.U8, Span: lean.None[build.SourceSpan]()}))
+	return lean.Some(typedmodel.NewExprIntLit(typedmodel.IntLit{Text: "", Value: value, InferredType: types.U8, Span: lean.None[build.SourceSpan]()}))
 }

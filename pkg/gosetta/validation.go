@@ -149,7 +149,7 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 `, stateType, failure)
 	}
 	if p.abstract && model != nil {
-		fmt.Fprintln(&out, model.abstractAssume())
+		fmt.Fprintf(&out, "\n%s\n", model.abstractAssume("Run", nil))
 	} else if model != nil {
 		fmt.Fprintln(&out, model.assume("program"))
 	} else {
@@ -170,7 +170,10 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 	body := measureRecursion(out.String())
 	files := r.file(body)
 	if p.abstract && model != nil {
-		files = append(files, model.abstractPass(r.ast, r.root, r.ast, r.root, true))
+		tree := leanGoName(r.ast, r.root)
+		files = append(files, model.abstractPass(passContract{
+			input: tree, output: tree, inputModule: model.dependencyModule(r.ast), preservesInput: true,
+		}))
 	} else if model != nil {
 		leanFile, err := model.validation(r, leanChecks, p.collecting)
 		if err != nil {

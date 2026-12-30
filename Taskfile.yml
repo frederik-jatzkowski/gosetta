@@ -8,6 +8,9 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/syntax.go
       - go tool go-lean generate ./examples/stack_machine_compiler/internal/syntax
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/parser.go
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/numbered_tree.go
+      - go tool go-lean generate ./examples/stack_machine_compiler/internal/numbered/model
+      - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/numbered.go
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/ir.go
       - go tool go-lean generate ./examples/stack_machine_compiler/internal/ir
       - go run -tags gosetta,gosettagen ./examples/stack_machine_compiler/tools/gosettagen/typed_tree.go
@@ -29,6 +32,9 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolved_tree.go
       - go tool go-lean generate ./examples/minicalc/internal/resolved/model
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/resolved.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/numbered_tree.go
+      - go tool go-lean generate ./examples/minicalc/internal/numbered/model
+      - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/numbered.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/declared_tree.go
       - go tool go-lean generate ./examples/minicalc/internal/declared/model
       - go run -tags gosetta,gosettagen ./examples/minicalc/tools/gosettagen/declared.go
@@ -69,9 +75,16 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/bindings.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/resolved_tree.go
       - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/resolved/model
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/numbered_tree.go
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/numbered/model
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/passes.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/uses.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/pipelines.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/lengths_tree.go
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/abstract/lengths/model
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/lengths.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/abstract.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/abstract_pipelines.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/plain.go
       - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/plain/marked
       - task: sap1:generate
@@ -93,6 +106,9 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/resolved_tree.go
       - go tool go-lean generate ./examples/sap1_compiler/internal/semantics/resolved/model
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/resolved.go
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/numbered_tree.go
+      - go tool go-lean generate ./examples/sap1_compiler/internal/semantics/numbered/model
+      - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/numbered.go
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/hints_tree.go
       - go tool go-lean generate ./examples/sap1_compiler/internal/semantics/hints/model
       - go run -tags gosetta,gosettagen ./examples/sap1_compiler/tools/gosettagen/hints.go

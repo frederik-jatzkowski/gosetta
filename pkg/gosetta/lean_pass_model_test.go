@@ -174,7 +174,7 @@ func Spec() *gosetta.IRSpec {
  f := gosetta.IR().Factory(build.Types())
  node := f.Sort("Node")
  return f.Spec(node, f.Enum(node,
-  f.Variant("Scalar", f.Field[int64]("Value")),
+  f.Variant("Scalar", f.Field[string]("Value")),
   f.Variant("Empty", f.Span()),
   f.Variant("Pair", f.Span(), f.SortField("Left", node), f.SortField("Right", node)),
  ))
@@ -229,11 +229,11 @@ import (
 
 func TestSpans(t *testing.T) {
  span := func(start, end uint) lean.Option[build.SourceSpan] { return lean.Some(build.SourceSpan{Start: start, End: end}) }
- left := ast.NewLinkMore(ast.More{Tree: ast.NewTreeLeaf(ast.Leaf{Value: 7, Span: span(2, 3)}), Span: span(1, 3)})
+ left := ast.NewLinkMore(ast.More{Tree: ast.NewTreeLeaf(ast.Leaf{Value: "7", Span: span(2, 3)}), Span: span(1, 3)})
  right := ast.NewLinkEnd(ast.End{Span: span(4, 5)})
  result := Run(ast.NewTreeBranch(ast.Branch{Left: left, Right: right, Span: span(0, 5)}))
  pair, ok := result.Value().UnwrapOr(spanir.Node{}).Case().(spanir.Pair)
- if !ok || pair.Span != span(0, 5) || pair.Right.Case().(spanir.Empty).Span != span(4, 5) || pair.Left.Case().(spanir.Scalar).Value != 7 {
+ if !ok || pair.Span != span(0, 5) || pair.Right.Case().(spanir.Empty).Span != span(4, 5) || pair.Left.Case().(spanir.Scalar).Value != "7" {
   t.Fatalf("got %+v", result)
  }
 }
@@ -360,10 +360,10 @@ import (
 
 //golean:export
 func Check(node ast.Leaf) lean.Result[bool, build.Diagnostics] {
-	if node.Value == 1 {
+	if node.Value == "1" {
 		return lean.Err[bool](lean.Cons(build.Diagnostic{Stage:"check", Code:"check.first", Message:"first", Span:lean.None[build.SourceSpan](), Detail: 7}, build.Diagnostics{}))
 	}
-	if node.Value == 2 {
+	if node.Value == "2" {
 		return lean.Err[bool](lean.Cons(build.Diagnostic{Stage:"check", Code:"check.second", Message:"second", Span:lean.None[build.SourceSpan](), Detail: 7}, build.Diagnostics{}))
 	}
 	return lean.Ok[bool, build.Diagnostics](true)
@@ -378,7 +378,7 @@ import (
  "example.test/compiler/build"
 )
 
-type NumberToken struct { Value int64 }
+type NumberToken struct { Value string }
 type NameToken struct { Name string }
 func (NumberToken) Kind() int { return 1 }
 func (NameToken) Kind() int { return 2 }
@@ -449,15 +449,15 @@ func findings(code string, detail uint, tail build.Diagnostics) build.Diagnostic
 
 //golean:export
 func Leaf(node ast.Leaf) lean.Result[bool, build.Diagnostics] {
- if node.Value == 1 { return lean.Err[bool](findings("a", 1, findings("b", 2, build.Diagnostics{}))) }
- if node.Value == 2 { return lean.Err[bool](findings("d", 4, build.Diagnostics{})) }
- if node.Value == 3 { return lean.Err[bool](build.Diagnostics{}) }
+ if node.Value == "1" { return lean.Err[bool](findings("a", 1, findings("b", 2, build.Diagnostics{}))) }
+ if node.Value == "2" { return lean.Err[bool](findings("d", 4, build.Diagnostics{})) }
+ if node.Value == "3" { return lean.Err[bool](build.Diagnostics{}) }
  return lean.Ok[bool, build.Diagnostics](true)
 }
 
 //golean:export
 func Second(node ast.Leaf) lean.Result[bool, build.Diagnostics] {
- if node.Value == 1 { return lean.Err[bool](findings("c", 3, build.Diagnostics{})) }
+ if node.Value == "1" { return lean.Err[bool](findings("c", 3, build.Diagnostics{})) }
  return lean.Ok[bool, build.Diagnostics](true)
 }
 
@@ -528,10 +528,10 @@ import (
 )
 
 func TestFirstFailure(t *testing.T) {
-	link := func(value int64) ast.Link {
+	link := func(value string) ast.Link {
 		return ast.NewLinkMore(ast.More{Tree:ast.NewTreeLeaf(ast.Leaf{Value:value})})
 	}
-	input := ast.NewTreeBranch(ast.Branch{Left:link(1), Right:link(2)})
+	input := ast.NewTreeBranch(ast.Branch{Left:link("1"), Right:link("2")})
 	result := Run(input)
 	failure := lean.FoldList(result.Error().UnwrapOr(build.Diagnostics{}), "", func(d build.Diagnostic, _ string) string { if d.Detail != 7 { t.Fatalf("diagnostic detail = %d", d.Detail) }; return d.Message })
  if failure != "first" {
@@ -551,12 +551,12 @@ import (
  "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 )
 
-func leaf(value int64) ast.Tree { return ast.NewTreeLeaf(ast.Leaf{Value:value}) }
+func leaf(value string) ast.Tree { return ast.NewTreeLeaf(ast.Leaf{Value:value}) }
 
 func TestCollecting(t *testing.T) {
  input := ast.NewTreeBranch(ast.Branch{
-  Left:ast.NewLinkMore(ast.More{Tree:leaf(1)}),
-  Right:ast.NewLinkMore(ast.More{Tree:leaf(2)}),
+  Left:ast.NewLinkMore(ast.More{Tree:leaf("1")}),
+  Right:ast.NewLinkMore(ast.More{Tree:leaf("2")}),
  })
  assertFindings := func(failure lean.Option[build.Diagnostics]) {
   t.Helper()
@@ -574,10 +574,10 @@ func TestCollecting(t *testing.T) {
 }
 
 func TestSuccessAndEmptyFailure(t *testing.T) {
- input := leaf(0)
+ input := leaf("0")
  result := collect.Run(input)
  if !result.IsOk() || !reflect.DeepEqual(result.Value().UnwrapOr(ast.Tree{}), input) { t.Fatal(result) }
- failed := collect.Run(leaf(3)).Error()
+ failed := collect.Run(leaf("3")).Error()
  if !failed.IsSome() || !reflect.DeepEqual(failed.UnwrapOr(build.Diagnostics{}), build.Diagnostics{}) { t.Fatal(failed) }
 }
 `,
@@ -591,10 +591,10 @@ import spanlower.pass_gen
 open GoLean.«example.test/compiler/ast»
 open Gosetta.«example.test/compiler/pipeline»
 
-def leafLink (value : Int64) : Link := .More (.mk (.Leaf (.mk value [] none)) none)
+def leafLink (value : List UInt8) : Link := .More (.mk (.Leaf (.mk value [] none)) none)
 
 theorem firstFailure :
-    Run .mk (Tree.Branch (.mk (leafLink 1) (leafLink 2) none))
+    Run .mk (Tree.Branch (.mk (leafLink [49]) (leafLink [50]) none))
       = .error [⟨[99, 104, 101, 99, 107], [99, 104, 101, 99, 107, 46, 102, 105, 114, 115, 116], [102, 105, 114, 115, 116], none, 7⟩] := by
   rfl
 
@@ -603,24 +603,24 @@ def expectedDiagnostic (code : UInt8) (detail : UInt64) : GoLean.«example.test/
     some ⟨[102, 105, 120, 116, 117, 114, 101], detail, detail + 1⟩, detail⟩
 
 theorem allFindings :
-    Gosetta.«example.test/compiler/collectpipeline».Run .mk (Tree.Branch (.mk (leafLink 1) (leafLink 2) none))
+    Gosetta.«example.test/compiler/collectpipeline».Run .mk (Tree.Branch (.mk (leafLink [49]) (leafLink [50]) none))
       = .error [expectedDiagnostic 97 1, expectedDiagnostic 98 2, expectedDiagnostic 99 3,
           expectedDiagnostic 100 4, expectedDiagnostic 101 5] := by
   rfl
 
 theorem emptyFailure :
-    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk 3 [] none)) = .error [] := by
+    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk [51] [] none)) = .error [] := by
   rfl
 
 theorem validTree :
-    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk 0 [] none)) = .ok (.Leaf (.mk 0 [] none)) := by
+    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk [48] [] none)) = .ok (.Leaf (.mk [48] [] none)) := by
   rfl
 
 open GoLean.«example.test/compiler/spanir» in
 theorem loweringSelectsSpans (value left right branch : Option GoLean.«example.test/compiler/build».SourceSpan) :
     Gosetta.«example.test/compiler/spanlower».Run
-      (.Branch (.mk (.More (.mk (.Leaf (.mk 7 [] value)) left)) (.End (.mk right)) branch)) =
-      .ok (.Pair (.mk branch (.Scalar (.mk 7)) (.Empty (.mk right)))) := by
+      (.Branch (.mk (.More (.mk (.Leaf (.mk [55] [] value)) left)) (.End (.mk right)) branch)) =
+      .ok (.Pair (.mk branch (.Scalar (.mk [55])) (.Empty (.mk right)))) := by
   rfl
 
 theorem listFindings :

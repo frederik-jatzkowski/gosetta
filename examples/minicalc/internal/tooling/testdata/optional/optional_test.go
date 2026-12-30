@@ -6,7 +6,7 @@ import (
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/resolved/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/numbered/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/irchain/first"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional"
@@ -17,27 +17,27 @@ import (
 
 func TestOptionalProjectionPreservesEarlierFieldsAndOrder(t *testing.T) {
 	first, second := symbolsmodel.Key{ID: 2}, symbolsmodel.Key{ID: 5}
-	resolved := func(typeName string, firstValue int64) resolvedmodel.Program {
-		binding := func(key symbolsmodel.Key, name string, value int64) resolvedmodel.Stmt {
-			return resolvedmodel.NewStmtLetStmt(resolvedmodel.LetStmt{
+	resolved := func(typeName string, firstValue int64) numberedmodel.Program {
+		binding := func(key symbolsmodel.Key, name string, value int64) numberedmodel.Stmt {
+			return numberedmodel.NewStmtLetStmt(numberedmodel.LetStmt{
 				DefKey: key, Name: name, TypeName: typeName,
-				Init: resolvedmodel.NewExprIntLit(resolvedmodel.IntLit{Value: value}),
+				Init: numberedmodel.NewExprIntLit(numberedmodel.IntLit{Value: value}),
 			})
 		}
-		return resolvedmodel.NewProgramProgramNode(resolvedmodel.ProgramNode{
-			Statements: resolvedmodel.NewStatementsMoreStatements(resolvedmodel.MoreStatements{
+		return numberedmodel.NewProgramProgramNode(numberedmodel.ProgramNode{
+			Statements: numberedmodel.NewStatementsMoreStatements(numberedmodel.MoreStatements{
 				Head: binding(first, "first", firstValue),
-				Tail: resolvedmodel.NewStatementsMoreStatements(resolvedmodel.MoreStatements{
+				Tail: numberedmodel.NewStatementsMoreStatements(numberedmodel.MoreStatements{
 					Head: binding(second, "second", 9),
-					Tail: resolvedmodel.NewStatementsEmptyStatements(resolvedmodel.EmptyStatements{}),
+					Tail: numberedmodel.NewStatementsEmptyStatements(numberedmodel.EmptyStatements{}),
 				}),
 			}),
-			Final: resolvedmodel.NewExprVarExpr(resolvedmodel.VarExpr{Name: "second", DefKey: second}),
+			Final: numberedmodel.NewExprVarExpr(numberedmodel.VarExpr{Name: "second", DefKey: second}),
 		})
 	}
 	input := resolved("int", 4)
 	result := optional.Run(build.DefaultSettings(), input)
-	if result.IsErr() || !reflect.DeepEqual(result.Value().UnwrapOr(resolvedmodel.Program{}), resolved("int", 17)) {
+	if result.IsErr() || !reflect.DeepEqual(result.Value().UnwrapOr(numberedmodel.Program{}), resolved("int", 17)) {
 		t.Fatalf("enabled driver failed to retain the rewrite after projection: %v", result)
 	}
 
@@ -46,11 +46,11 @@ func TestOptionalProjectionPreservesEarlierFieldsAndOrder(t *testing.T) {
 		t.Fatal("enabled driver accepted an invalid type")
 	}
 	skipped := optional.Run(build.Settings{OptimizationLevel: 1}, invalid)
-	if skipped.IsErr() || !reflect.DeepEqual(skipped.Value().UnwrapOr(resolvedmodel.Program{}), invalid) {
+	if skipped.IsErr() || !reflect.DeepEqual(skipped.Value().UnwrapOr(numberedmodel.Program{}), invalid) {
 		t.Fatalf("skipped driver failed to return the input: %v", skipped)
 	}
 
-	var zero transform.Step[resolvedmodel.Program]
+	var zero transform.Step[numberedmodel.Program]
 	folded := repeat.RunTracked(build.DefaultSettings(), input)
 	if step := folded.Value().UnwrapOr(zero); folded.IsErr() || !step.Changed || !reflect.DeepEqual(step.Value, resolved("int", 23)) {
 		t.Fatalf("nested rewrite did not reach its fixed point: %v", folded)
@@ -72,24 +72,24 @@ func TestRewriteSpans(t *testing.T) {
 	span := func(start, end uint) lean.Option[build.SourceSpan] {
 		return lean.Some(build.SourceSpan{Start: start, End: end})
 	}
-	literal := func(value int64, start, end uint) resolvedmodel.Expr {
-		return resolvedmodel.NewExprIntLit(resolvedmodel.IntLit{Value: value, Span: span(start, end)})
+	literal := func(value int64, start, end uint) numberedmodel.Expr {
+		return numberedmodel.NewExprIntLit(numberedmodel.IntLit{Value: value, Span: span(start, end)})
 	}
-	program := func(final resolvedmodel.Expr) resolvedmodel.Program {
-		return resolvedmodel.NewProgramProgramNode(resolvedmodel.ProgramNode{
-			Statements: resolvedmodel.NewStatementsEmptyStatements(resolvedmodel.EmptyStatements{}),
+	program := func(final numberedmodel.Expr) numberedmodel.Program {
+		return numberedmodel.NewProgramProgramNode(numberedmodel.ProgramNode{
+			Statements: numberedmodel.NewStatementsEmptyStatements(numberedmodel.EmptyStatements{}),
 			Final:      final, Span: span(0, 9),
 		})
 	}
 	for _, test := range []struct {
 		name        string
-		input, want resolvedmodel.Expr
+		input, want numberedmodel.Expr
 	}{
 		{"new node inherits", literal(4, 2, 3), literal(17, 2, 3)},
-		{"existing child keeps its span", resolvedmodel.NewExprGroupExpr(resolvedmodel.GroupExpr{Inner: literal(1, 3, 4), Span: span(2, 5)}), literal(1, 3, 4)},
+		{"existing child keeps its span", numberedmodel.NewExprGroupExpr(numberedmodel.GroupExpr{Inner: literal(1, 3, 4), Span: span(2, 5)}), literal(1, 3, 4)},
 	} {
 		result := optional.Run(build.DefaultSettings(), program(test.input))
-		if result.IsErr() || !reflect.DeepEqual(result.Value().UnwrapOr(resolvedmodel.Program{}), program(test.want)) {
+		if result.IsErr() || !reflect.DeepEqual(result.Value().UnwrapOr(numberedmodel.Program{}), program(test.want)) {
 			t.Errorf("%s: got %v", test.name, result)
 		}
 	}

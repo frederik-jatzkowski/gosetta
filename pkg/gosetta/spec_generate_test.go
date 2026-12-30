@@ -10,7 +10,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
-type FixtureToken struct{ Value int64 }
+type FixtureToken struct{ Value string }
 
 func (FixtureToken) Kind() int { return 7 }
 

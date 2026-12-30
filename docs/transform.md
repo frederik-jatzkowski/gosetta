@@ -60,6 +60,11 @@ proves that folding preserves expression evaluation for both traversal
 orders. The modeled compiler connects its Go call to the selected traversal
 through a generated `matchesModel` contract.
 
+Add `.Abstract()` to the pass if its helpers use Go that go-lean cannot model.
+Lean then gets a contract instead of the traversal model, and the helpers may
+live in any package. See
+[the example for numbers](validation.md#use-go-that-go-lean-cannot-model).
+
 ## Read a fact index
 
 Pass the producer spec directly to

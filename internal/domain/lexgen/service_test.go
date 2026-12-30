@@ -12,6 +12,8 @@ func TestCompileTokenPatterns(t *testing.T) {
 		{Name: "OptionalAndRepeat", Pattern: `x?[a-c]+z*`},
 		{Name: "Literal", Pattern: `x?[a-c]+z*`, Literal: true},
 		{Name: "EscapedDash", Pattern: `[a\-]+`},
+		{Name: "Number", Pattern: `0b[01]+|0x[0-9a-f]+|[0-9]+`},
+		{Name: "Bar", Pattern: `=\||[|]>|<`},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +29,15 @@ func TestCompileTokenPatterns(t *testing.T) {
 		{"aa--!", 3, 4},
 		{"a!", 1, 1},
 		{"x", 0, 0},
+		{"0b102", 4, 4},
+		{"0xfg", 4, 3},
+		{"0042 ", 4, 4},
+		{"0x", 4, 1},
+		{"0b2", 4, 1},
+		{"=|", 5, 2},
+		{"|>", 5, 2},
+		{"<|", 5, 1},
+		{"=", 0, 0},
 	} {
 		state := 1
 		accept, end := 0, 0
@@ -62,7 +73,11 @@ func TestCompileRejectsInvalidRules(t *testing.T) {
 		{"[]", "non-empty"},
 		{"[a", "unclosed"},
 		{"a**", "unsupported"},
-		{"a|b", "unsupported"},
+		{"a||b", "pattern byte 2: empty alternative"},
+		{"|a", "pattern byte 0: empty alternative"},
+		{"a|", "pattern byte 1: empty alternative"},
+		{"a|b*", "empty input"},
+		{"a|*", "unsupported"},
 		{`\`, "incomplete escape"},
 	} {
 		_, err := (Service{}).Compile([]lexgenvalue.Rule{{Name: "Example", Pattern: test.pattern}})

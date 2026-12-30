@@ -1,6 +1,6 @@
 //go:build gosetta
 
-package marked
+package markedtree
 
 import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/ir"

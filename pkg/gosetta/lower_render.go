@@ -93,6 +93,17 @@ func (a *lowerAnalysis) orderedInputs() []string {
 	}
 	return names
 }
+func (a *lowerAnalysis) passInputs() []passInput {
+	var inputs []passInput
+	for _, name := range a.orderedInputs() {
+		for typ, input := range a.inputs {
+			if input == name {
+				inputs = append(inputs, passInput{name, a.leanType(typ), a.model.inputModule(a.attrRender, typ)})
+			}
+		}
+	}
+	return inputs
+}
 func (e *lowerEmitter) childContext(arg lowerArg) (string, error) {
 	if len(arg.contexts) == 0 {
 		return "context", nil
@@ -360,7 +371,7 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 			emitExpressions(child)
 		}
 	}
-	for _, sort := range a.sorts {
+	for _, sort := range a.reached {
 		emitListStep(a.shapes[sort.name])
 		for _, variant := range sort.variants {
 			emitExpressions(a.nodes[variant.name].rule.expr)
@@ -375,7 +386,7 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 		params += "," + name + " " + inputTypes[name]
 		args += "," + name
 	}
-	for _, sort := range a.sorts {
+	for _, sort := range a.reached {
 		result := a.shapes[sort.name]
 		acc := ""
 		if result.item != "" {
@@ -440,7 +451,7 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	out.WriteString(helpers.String())
 	result := a.shapes[a.root]
 	if a.abstract && a.model != nil {
-		fmt.Fprintln(&out, a.model.abstractAssume())
+		fmt.Fprintf(&out, "\n%s\n", a.model.abstractAssume("Run", a.passInputs()))
 	} else if a.model != nil {
 		binders := append([]string{"program"}, a.orderedInputs()...)
 		fmt.Fprintln(&out, a.model.assume(strings.Join(binders, " ")))
@@ -451,7 +462,11 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	body := measureRecursion(out.String())
 	files := a.file(body)
 	if a.abstract && a.model != nil {
-		files = append(files, a.model.abstractPass(a.ast, a.root, a.target, a.spec.root.name, false))
+		files = append(files, a.model.abstractPass(passContract{
+			input: leanGoName(a.ast, a.root), inputModule: a.model.dependencyModule(a.ast),
+			output: leanGoName(a.target, a.spec.root.name), outputModule: a.model.dependencyModule(a.target),
+			inputs: a.passInputs(),
+		}))
 	} else if a.model != nil {
 		model, err := a.model.lower(a)
 		if err != nil {

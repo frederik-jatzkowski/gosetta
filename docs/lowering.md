@@ -53,7 +53,16 @@ is reserved for this field.
 
 ## Map the input variants
 
-Pass a context initializer and one expression for each concrete source variant to `Pass`. Use `For[Variant]()` to bind selectors and helpers to that source variant. Nest an expression inside another expression to supply a value.
+Pass a context initializer and one expression for each reached source variant to `Pass`. Use `For[Variant]()` to bind selectors and helpers to that source variant. Nest an expression inside another expression to supply a value.
+
+A sort is reached if it is the root, or if a rule of a reached variant selects it with `Child` or `Splice`. Every variant of a reached sort needs a rule, and no other variant may have one. Generation reports both cases:
+
+| Error | Cause |
+| --- | --- |
+| `missing lowering rule for Halt, reached through Block.Terminator` | A reached variant has no rule. |
+| `unused lowering rule for Edge: no Child or Splice reaches it` | The rule would never run. Remove it, or add the missing `Child` or `Splice`. |
+
+A `Compute` or `Call` helper that handles a part of the tree itself does not reach that part.
 
 ```go
 f := gosetta.IR().LoweringFactory[Context](optir.Spec(), ir.Spec())
@@ -102,6 +111,10 @@ return f.Pass(loweredmodel.InitialContext, rootRule, noopRule, literalRule)
 
 Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, build.Diagnostics]`. It runs once before the child, including for an empty child list or an absent child. Siblings inherit their parent’s context. The first failure stops the traversal.
 
+## Abstract lowerings
+
+Add `.Abstract()` to a lowering whose helpers use Go that go-lean cannot model. The Go code stays the same, and Lean gets a contract that fixes only the types of the tree, tables, indices and result. See [the example for numbers](validation.md#use-go-that-go-lean-cannot-model).
+
 ## Chain IR passes
 
 An IR schema can be the input to a definition, attribute, validation, or
@@ -149,3 +162,4 @@ Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
 | `Child[R](selector)`, `Splice[I](selector)`, `Field(selector)` | Lower a child, list, or optional part, splice the lists that children produce, or read a field. |
 | `WithContext(child, helper)` | Derive context for a child and its descendants. |
 | `TableValue(table)`, `IndexValue(index)` | Supply a read-only dependency to a helper. |
+| `(*LowerSpec).Abstract()` | Replace the Lean model with a contract. |

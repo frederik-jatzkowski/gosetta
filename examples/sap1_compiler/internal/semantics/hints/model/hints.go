@@ -15,11 +15,6 @@ func fixed(t typedir.Type) lean.Result[hint.Hint, build.Diagnostics] {
 func OfIntLit(_ IntLit) lean.Result[hint.Hint, build.Diagnostics] { return fixed(typedir.U8) }
 
 //golean:export
-func OfOversizeIntLit(_ OversizeIntLit) lean.Result[hint.Hint, build.Diagnostics] {
-	return fixed(typedir.U8)
-}
-
-//golean:export
 func OfAdd(_ Add) lean.Result[hint.Hint, build.Diagnostics] { return fixed(typedir.U8) }
 
 //golean:export
@@ -105,8 +100,6 @@ func OfAddBase(node AddBase) lean.Result[hint.Hint, build.Diagnostics] {
 func OfUnaryBase(node UnaryBase) lean.Result[hint.Hint, build.Diagnostics] {
 	switch inner := node.Inner.Case().(type) {
 	case IntLit:
-		return lean.Ok[hint.Hint, build.Diagnostics](inner.Hint)
-	case OversizeIntLit:
 		return lean.Ok[hint.Hint, build.Diagnostics](inner.Hint)
 	case TrueLit:
 		return lean.Ok[hint.Hint, build.Diagnostics](inner.Hint)

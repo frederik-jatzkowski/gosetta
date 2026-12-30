@@ -27,7 +27,7 @@ func Spec() *gosetta.TokenSpec {
 		f.Symbol("True", "true"),
 		f.Symbol("False", "false"),
 		f.Pattern("LeadingZero", "0[0-9]+"),
-		f.Pattern("Int", "[0-9]+", f.Int64("Value")),
+		f.Pattern("Int", "[0-9]+", f.String("Text")),
 		f.Pattern("InvalidWord", "[!-~]+"),
 		f.Skip("Whitespace", `[ \t\r\n]+`),
 	)
@@ -37,8 +37,7 @@ func Spec() *gosetta.TokenSpec {
 The lexer accepts decimal numerals and keywords separated by space, tab,
 CR, or LF. Its fallback word rule wins on a longer match, so `notfalse`
 is rejected as one word. An earlier rule rejects multi-digit numerals
-starting with zero. The lexer carries integers as `int64` payloads for
-the type pass to check.
+starting with zero. Numerals keep their text.
 
 ## 2. Define the prefix grammar and AST
 
@@ -52,7 +51,7 @@ func Spec() *gosetta.SyntaxSpec {
 			f.Child(expr, "Expression"),
 		),
 		f.Production(expr, "IntLit",
-			f.Payload[tokens.IntToken]("Value"),
+			f.Payload[tokens.IntToken]("Text"),
 		),
 		f.Production(expr, "TrueLit",
 			f.Term[tokens.TrueToken](),
@@ -100,6 +99,22 @@ maps `add Expr Expr` to an `AddExpr` with `Left` and `Right` fields,
 and `not Expr` to a `NotExpr` with an `Operand` field. The generated
 parser rejects incomplete expressions and trailing tokens.
 
+### Convert the literals
+
+~~~go
+func Spec() *gosetta.AttrSpec {
+	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), syntax.Spec())
+	return f.Pass(f.Indices(), f.Rules(
+		f.For[syntax.IntLit]().Compute(convert.Integer),
+	)).Abstract()
+}
+~~~
+
+This attribute pass adds a `Value` of type `int64` to each literal. It is
+[abstract](validation.md#use-go-that-go-lean-cannot-model), because
+`convert.Integer` uses Go's `strconv`, which go-lean cannot model. The type
+pass checks the range of the value, so that check is still modeled in Lean.
+
 ## 3. Resolve local types
 
 | Expression | Operand types | Result type |
@@ -117,17 +132,17 @@ The integer rule checks the literal's range. Operator helpers read the types fro
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-	f := gosetta.Attributes().PassFactory(typedtree.Spec(), syntax.Spec())
+	f := gosetta.Attributes().PassFactory(typedtree.Spec(), numbered.Spec())
 	return f.Pass(f.Indices(), f.Rules(
-		f.For[syntax.IntLit]().Compute(typedmodel.InferIntLit),
-		f.For[syntax.TrueLit]().Use(types.Bool),
-		f.For[syntax.FalseLit]().Use(types.Bool),
-		f.For[syntax.AddExpr]().Compute(typedmodel.InferAddExpr),
-		f.For[syntax.SubExpr]().Compute(typedmodel.InferSubExpr),
-		f.For[syntax.EqExpr]().Compute(typedmodel.InferEqExpr),
-		f.For[syntax.LtExpr]().Compute(typedmodel.InferLtExpr),
-		f.For[syntax.AndExpr]().Compute(typedmodel.InferAndExpr),
-		f.For[syntax.NotExpr]().Compute(typedmodel.InferNotExpr),
+		f.For[numberedmodel.IntLit]().Compute(typedmodel.InferIntLit),
+		f.For[numberedmodel.TrueLit]().Use(types.Bool),
+		f.For[numberedmodel.FalseLit]().Use(types.Bool),
+		f.For[numberedmodel.AddExpr]().Compute(typedmodel.InferAddExpr),
+		f.For[numberedmodel.SubExpr]().Compute(typedmodel.InferSubExpr),
+		f.For[numberedmodel.EqExpr]().Compute(typedmodel.InferEqExpr),
+		f.For[numberedmodel.LtExpr]().Compute(typedmodel.InferLtExpr),
+		f.For[numberedmodel.AndExpr]().Compute(typedmodel.InferAndExpr),
+		f.For[numberedmodel.NotExpr]().Compute(typedmodel.InferNotExpr),
 	))
 }
 

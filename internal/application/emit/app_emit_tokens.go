@@ -20,13 +20,11 @@ func (a App) EmitTokens(pkg string, rules []lexgenvalue.Rule) (string, error) {
 	}
 	data := struct {
 		Package   string
-		HasInt    bool
 		HasTokens bool
 		Rules     []lexgenvalue.Rule
 		States    []lexgenvalue.State
 	}{Package: pkg, Rules: rules, States: states}
 	for _, rule := range rules {
-		data.HasInt = data.HasInt || rule.FieldType == "int64"
 		data.HasTokens = data.HasTokens || !rule.Skip
 	}
 	tmpl, err := template.New("tokens").Funcs(template.FuncMap{
@@ -49,9 +47,6 @@ package {{.Package}}
 
 import (
 	"fmt"
-	{{- if .HasInt}}
-	"strconv"
-	{{- end}}
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
@@ -105,8 +100,8 @@ type Lexeme struct {
 {{range .Rules}}{{if not .Skip}}
 // {{.Name}}Token is a token of kind TokenKind{{.Name}}.
 type {{.Name}}Token struct {
-	{{- if .FieldType}}
-	{{.Field}} {{.FieldType}}
+	{{- if .Field}}
+	{{.Field}} string
 	{{- end}}
 }
 
@@ -155,14 +150,8 @@ func Lex(src []byte) lean.Result[[]Lexeme, gosetta.Diagnostics] {
 		{{- range $index, $rule := .Rules}}
 		case {{ruleNumber $index}}:
 			{{- if not .Skip}}
-				{{- if eq .FieldType "string"}}
+				{{- if .Field}}
 			tokens = append(tokens, Lexeme{Token: {{$rule.Name}}Token{ {{.Field}}: string(src[start:end]) }, Span: span})
-				{{- else if eq .FieldType "int64"}}
-			value, err := strconv.ParseInt(string(src[start:end]), 10, 64)
-			if err != nil {
-				return lean.Err[[]Lexeme](lexFailure("lex.invalid_integer", fmt.Sprintf("{{.Name}}: %v", err), start, end))
-			}
-			tokens = append(tokens, Lexeme{Token: {{$rule.Name}}Token{ {{.Field}}: value }, Span: span})
 				{{- else}}
 			tokens = append(tokens, Lexeme{Token: {{$rule.Name}}Token{}, Span: span})
 				{{- end}}

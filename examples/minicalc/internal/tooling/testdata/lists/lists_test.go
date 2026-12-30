@@ -10,6 +10,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/bindings"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/compiler"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/numbered"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/projection"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/resolved"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/syntax"
@@ -213,6 +214,11 @@ func TestPasses(t *testing.T) {
 		{"attribute error in list", "fn f() { print 1 ,| x; }", `error: unresolved name "x"@20-21`},
 		{"attribute error in option", "fn f() { let a = a; }", `error: unresolved name "a"@17-18`},
 		{"scope of an optional part", "fn f() { if 1 {} else { let a; }; print a; }", `error: unresolved name "a"@40-41`},
+		{"number bases", "fn f() { print 0b101 ,| 0x2f ,| 010 ,| 0; }", "(Output [(Constant 5) (Constant 47) (Constant 10) (Constant 0)])"},
+		{"number above 64 bits", "fn f() { print 1 ,| 18446744073709551616; }", "error: 18446744073709551616 does not fit in 64 bits@20-40"},
+		{"hexadecimal above 64 bits", "fn f() { print 0x10000000000000000; }", "error: 0x10000000000000000 does not fit in 64 bits@15-34"},
+		{"binary above 64 bits", "fn f() { print 0b1" + strings.Repeat("0", 64) + "; }", "does not fit in 64 bits@15-82"},
+		{"prefix without digits", "fn f() { print 0x; }", "error: unexpected Ident"},
 		{"first failure", "fn f() { print 1 ,| 101 ,| 102; }", "error: large number@20-23"},
 		{"first failure in option", "fn f() { let a = 101; print 102; }", "error: large number@17-20"},
 		{"lowering error in list", "fn f() { print 1 ,| 13; }", "error: unlucky number@20-22"},
@@ -225,6 +231,16 @@ func TestPasses(t *testing.T) {
 				t.Fatalf("got %s, want %s", got, test.want)
 			}
 		})
+	}
+}
+
+func TestLargestNumbers(t *testing.T) {
+	for _, text := range []string{"18446744073709551615", "0xffffffffffffffff", "0b" + strings.Repeat("1", 64)} {
+		program := mustParse(t, "fn f() { print "+text+"; }")
+		got := describe(numbered.Run(value(resolved.Run(program, value(bindings.Run(program))))))
+		if want := "(Number " + text + " 18446744073709551615)"; !strings.Contains(got, want) {
+			t.Errorf("got %s, want %s", got, want)
+		}
 	}
 }
 

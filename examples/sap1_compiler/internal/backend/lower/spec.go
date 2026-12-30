@@ -16,17 +16,5 @@ func Spec() *gosetta.LowerSpec {
 	return f.Pass(lowermodel.InitialContext,
 		program.Call(lowermodel.Assemble, program.Child[lean.List[machine.Fragment]](ssa.Program.UseBlocks)),
 		f.For[ssa.Block]().Compute(lowermodel.LowerBlock),
-		f.For[ssa.Parameter]().Call(lowermodel.Unreachable),
-		f.For[ssa.Edge]().Call(lowermodel.Unreachable),
-		f.For[ssa.Halt]().Call(lowermodel.Unreachable),
-		f.For[ssa.Jump]().Call(lowermodel.Unreachable),
-		f.For[ssa.Branch]().Call(lowermodel.Unreachable),
-		f.For[ssa.CompareBranch]().Call(lowermodel.Unreachable),
-		f.For[ssa.Literal]().Call(lowermodel.Unreachable),
-		f.For[ssa.StaticLiteral]().Call(lowermodel.Unreachable),
-		f.For[ssa.Copy]().Call(lowermodel.Unreachable),
-		f.For[ssa.Binary]().Call(lowermodel.Unreachable),
-		f.For[ssa.Not]().Call(lowermodel.Unreachable),
-		f.For[ssa.Output]().Call(lowermodel.Unreachable),
 	)
 }
