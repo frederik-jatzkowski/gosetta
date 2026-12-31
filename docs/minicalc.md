@@ -292,12 +292,7 @@ contributes the roots.
 ~~~go
 // project/spec.go
 func Spec() *gosetta.GraphProjectionSpec {
-    f := gosetta.Graphs().ProjectionFactory(optir.Spec(), defgraph.Spec())
-    return f.Pass(
-        f.VerticesFrom("Binding", projectmodel.Bindings),
-        f.EdgesFrom("Reads", projectmodel.InitializerReads),
-        f.RootsFrom("ResultUses", projectmodel.FinalUses),
-    )
+    return gosetta.Graphs().ProjectionFactory(optir.Spec(), defgraph.Spec()).Pass(projectmodel.Project)
 }
 ~~~
 

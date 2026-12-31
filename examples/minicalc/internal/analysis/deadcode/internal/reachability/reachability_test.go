@@ -16,9 +16,9 @@ import (
 func TestReachabilityIncludesCycleAndReportsDeadBinding(t *testing.T) {
 	a, b, dead := symbolsmodel.Key{ID: 10}, symbolsmodel.Key{ID: 2}, symbolsmodel.Key{ID: 10_000}
 	built := defgraph.NewGraph(defgraph.GraphInput{
-		Bindings:   []defgraph.Binding{{DefKey: a}, {DefKey: dead}, {DefKey: b}},
-		Reads:      []defgraph.ReadsEdge{{From: a, To: b}, {From: b, To: a}},
-		ResultUses: []symbolsmodel.Key{a},
+		Bindings:   lean.ListFromSlice([]defgraph.Binding{{DefKey: a}, {DefKey: dead}, {DefKey: b}}),
+		Reads:      lean.ListFromSlice([]defgraph.ReadsEdge{{From: a, To: b}, {From: b, To: a}}),
+		ResultUses: lean.ListFromSlice([]symbolsmodel.Key{a}),
 	})
 	if built.IsErr() {
 		t.Fatal(built.Error().UnwrapOr(build.Diagnostics{}))

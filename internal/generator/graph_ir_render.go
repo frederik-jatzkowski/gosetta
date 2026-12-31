@@ -2,48 +2,36 @@ package generator
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 )
-
-func graphLeanType(typ *Type) string {
-	if path := typ.PkgPath(); path != "" {
-		return leanGoName(path, typ.Name())
-	}
-	if typ.Kind() == reflect.String {
-		return "(List UInt8)"
-	}
-	return (&attrRender{}).leanType(typ.String())
-}
 
 func (s *GraphIRSpec) renderGraphGo(ctx stageContext) SourceFile {
 	r := attrRender{ctx: ctx, imports: map[string]string{
 		leanImport: "lean", diagnosticsImport: "gosetta", ctx.ImportPath + "/model": "model",
 	}}
-	var out, fields, checks, result strings.Builder
-	fmt.Fprintf(&out, "package %s\n\ntype Graph = model.Graph\n", ctx.Package)
-	keys := map[graphVertex]string{}
+	var out, checks, result strings.Builder
+	fmt.Fprintf(&out, "package %s\n\ntype Graph = model.Graph\ntype GraphInput = model.GraphInput\n", ctx.Package)
+	keys, vertices := map[graphVertex]string{}, map[graphVertex]string{}
 	for i, vertex := range s.vertices {
 		v := vertex.def
 		fmt.Fprintf(&out, "type %s = model.%s\ntype %sIndex = model.%sIndex\n", v.name, v.name, v.name, v.name)
 		collection := graphCollection(v.name)
-		fmt.Fprintf(&fields, "%s []%s\n", collection, v.name)
 		keySet := fmt.Sprintf("keys%d", i)
+		vertices[vertex] = fmt.Sprintf("vertices%d", i)
 		keys[vertex] = keySet
-		fmt.Fprintf(&checks, "%s := make(map[%s]%sIndex, len(input.%s))\n", keySet, r.typeName(v.key.typ), v.name, collection)
-		fmt.Fprintf(&checks, "for i, vertex := range input.%s {\nkey := vertex.%s\n", collection, v.key.name)
+		fmt.Fprintf(&checks, "%[1]s := items(input.%[2]s)\n%[3]s := make(map[%[4]s]%[5]sIndex, len(%[1]s))\n", vertices[vertex], collection, keySet, r.typeName(v.key.typ), v.name)
+		fmt.Fprintf(&checks, "for i, vertex := range %s {\nkey := vertex.%s\n", vertices[vertex], v.key.name)
 		fmt.Fprintf(&checks, "if _, exists := %s[key]; exists { return invalidGraph(%q, key) }\n", keySet, "duplicate "+v.name+" key %v")
 		fmt.Fprintf(&checks, "%s[key] = %sIndex(i)\n}\n", keySet, v.name)
-		fmt.Fprintf(&result, "%sData: lean.ArrayFromSlice(input.%s),\n", collection, collection)
+		fmt.Fprintf(&result, "%sData: lean.ArrayFromSlice(%s),\n", collection, vertices[vertex])
 	}
 	for i, edge := range s.edges {
 		item := edge.name + "Edge"
 		fmt.Fprintf(&out, "type %s = model.%s\n", item, item)
-		fmt.Fprintf(&fields, "%s []%s\n", edge.name, item)
 		rows := fmt.Sprintf("rows%d", i)
 		dest := edge.to.def.name + "Index"
-		fmt.Fprintf(&checks, "%s := make([][]%s, len(input.%s))\n", rows, dest, graphCollection(edge.from.def.name))
-		fmt.Fprintf(&checks, "for _, edge := range input.%s {\n", edge.name)
+		fmt.Fprintf(&checks, "%s := make([][]%s, len(%s))\n", rows, dest, vertices[edge.from])
+		fmt.Fprintf(&checks, "for _, edge := range items(input.%s) {\n", edge.name)
 		fmt.Fprintf(&checks, "from, found := %s[edge.From]\nif !found { return invalidGraph(%q, edge.From) }\n",
 			keys[edge.from], edge.name+" source key %v is undeclared")
 		fmt.Fprintf(&checks, "to, found := %s[edge.To]\nif !found { return invalidGraph(%q, edge.To) }\n",
@@ -52,24 +40,28 @@ func (s *GraphIRSpec) renderGraphGo(ctx stageContext) SourceFile {
 		fmt.Fprintf(&result, "%sData: neighborArrays(%s),\n", edge.name, rows)
 	}
 	for i, root := range s.roots {
-		fmt.Fprintf(&fields, "%s []%s\n", root.name, r.typeName(root.vertex.def.key.typ))
 		list := fmt.Sprintf("roots%d", i)
-		fmt.Fprintf(&checks, "%s := make([]%sIndex, 0, len(input.%s))\n", list, root.vertex.def.name, root.name)
-		fmt.Fprintf(&checks, "for _, key := range input.%s {\nindex, found := %s[key]\n", root.name, keys[root.vertex])
+		fmt.Fprintf(&checks, "var %s []%sIndex\n", list, root.vertex.def.name)
+		fmt.Fprintf(&checks, "for _, key := range items(input.%s) {\nindex, found := %s[key]\n", root.name, keys[root.vertex])
 		fmt.Fprintf(&checks, "if !found { return invalidGraph(%q, key) }\n%s = append(%s, index)\n}\n",
 			root.name+" root key %v is undeclared", list, list)
 		fmt.Fprintf(&result, "%sData: lean.ArrayFromSlice(%s),\n", root.name, list)
 	}
-	fmt.Fprintf(&out, "\n// GraphInput contains keyed vertices, edges, and root sets.\ntype GraphInput struct {\n%s}\n", fields.String())
-	fmt.Fprintf(&out, "\n// NewGraph resolves keyed links and builds the adjacency arrays.\nfunc NewGraph(input GraphInput) lean.Result[Graph, gosetta.Diagnostics] {\n%sreturn lean.Ok[Graph, gosetta.Diagnostics](Graph{\n%s})\n}\n", checks.String(), result.String())
+	fmt.Fprintf(&out, "\n// NewGraph resolves keyed links and builds the adjacency arrays.\n//\n//golean:opaque\n%sfunc NewGraph(input GraphInput) lean.Result[Graph, gosetta.Diagnostics] {\n%sreturn lean.Ok[Graph, gosetta.Diagnostics](Graph{\n%s})\n}\n", s.graphLaw(), checks.String(), result.String())
 	if len(s.vertices) > 0 {
 		r.imports["fmt"] = "fmt"
-		fmt.Fprintln(&out, `func invalidGraph(message string, key any) lean.Result[Graph, gosetta.Diagnostics] {
+		fmt.Fprintln(&out, `
+func invalidGraph(message string, key any) lean.Result[Graph, gosetta.Diagnostics] {
 	return lean.Err[Graph](lean.Cons(gosetta.NewDiagnostic("graph", "graph.invalid_link", fmt.Sprintf(message,key), lean.None[gosetta.SourceSpan]()),gosetta.Diagnostics{}))
+}
+
+func items[T any](list lean.List[T]) []T {
+	return lean.FoldList(list, nil, func(item T, items []T) []T { return append(items, item) })
 }`)
 	}
 	if len(s.edges) > 0 {
-		fmt.Fprintln(&out, `func neighborArrays[I any](rows [][]I) lean.Array[lean.Array[I]] {
+		fmt.Fprintln(&out, `
+func neighborArrays[I any](rows [][]I) lean.Array[lean.Array[I]] {
 	neighbors := make([]lean.Array[I], len(rows))
 	for i, row := range rows {
 		neighbors[i] = lean.ArrayFromSlice(row)
@@ -82,58 +74,36 @@ func (s *GraphIRSpec) renderGraphGo(ctx stageContext) SourceFile {
 	return file
 }
 
-func (s *GraphIRSpec) renderGraphLean(model *leanPassModel) (SourceFile, error) {
-	var out, predicates strings.Builder
-	graphModel := model.ctx.ImportPath + "/model"
-	for _, vertex := range s.vertices {
-		for _, field := range vertex.def.allFields() {
-			if path := field.typ.PkgPath(); path != "" && model.dependencyModule(path) == "" {
-				return SourceFile{}, fmt.Errorf("no Lean module location for graph field type %s; register its package as a direct stage dependency", field.typ)
-			}
-		}
-	}
-	fmt.Fprintln(&out, "-- Code generated by gosetta. DO NOT EDIT.")
-	fmt.Fprintln(&out, "import", model.moduleName(graphModel, model.ctx.Package+"model"))
-	fmt.Fprintf(&out, "\nnamespace %s\n\nabbrev Graph := %s\n\nnamespace Graph\n", model.namespace(), leanGoName(graphModel, "Graph"))
-	field := func(name string) string { return leanIdent("field:" + name) }
-	var conditions []string
+// graphLaw returns the directives with the assumed law of NewGraph. It relates
+// the graph to its input by the keys of the vertices.
+func (s *GraphIRSpec) graphLaw() string {
+	field := func(value, name string) string { return value + "." + leanIdent("field:"+name) }
+	vertices := func(v *graphVertexDef) string { return field("input", graphCollection(v.name)) }
+	var laws []string
 	for _, vertex := range s.vertices {
 		v := vertex.def
-		data := "g." + field(graphCollection(v.name)+"Data")
-		key := field(v.key.name)
-		fmt.Fprintf(&predicates, "\ndef %s (g : Graph) (key : %s) : Prop :=\n  ∃ vertex ∈ %s.toList, vertex.%s = key\n",
-			leanIdent("Has"+graphCollection(v.name)), graphLeanType(v.key.typ), data, key)
-		conditions = append(conditions, fmt.Sprintf("(%s.toList.map (fun v => v.%s)).Nodup", data, key))
+		laws = append(laws,
+			fmt.Sprintf("%s = %s.toArray", field("graph", graphCollection(v.name)+"Data"), vertices(v)),
+			fmt.Sprintf("(%s.map (%s)).Nodup", vertices(v), field("·", v.key.name)))
 	}
 	for _, edge := range s.edges {
 		from, to := edge.from.def, edge.to.def
-		data := "g." + field(edge.name+"Data")
-		source := "g." + field(graphCollection(from.name)+"Data")
-		target := "g." + field(graphCollection(to.name)+"Data")
-		fmt.Fprintf(&predicates, "\ndef %s (g : Graph) (source : %s) (target : %s) : Prop :=\n",
-			leanIdent("Has"+edge.name), graphLeanType(from.key.typ), graphLeanType(to.key.typ))
-		index := leanGoName(graphModel, to.name+"Index")
-		fmt.Fprintf(&predicates, "  ∃ (i : Nat) (j : %s) (src : %s) (dst : %s) (row : Array %s),\n    %s[i]? = some src ∧ %s[j.toNat]? = some dst ∧\n    %s[i]? = some row ∧ j ∈ row.toList ∧ src.%s = source ∧ dst.%s = target\n",
-			index, leanGoName(graphModel, from.name), leanGoName(graphModel, to.name), index,
-			source, target, data, field(from.key.name), field(to.key.name))
-		conditions = append(conditions, data+".size = "+source+".size",
-			fmt.Sprintf("(∀ row ∈ %s.toList, ∀ j ∈ row.toList, j.toNat < %s.size)", data, target))
+		rows := field("graph", edge.name+"Data")
+		laws = append(laws,
+			fmt.Sprintf("%s.size = %s.length", rows, vertices(from)),
+			fmt.Sprintf("(∀ row ∈ %s, ∀ index ∈ row, index.toNat < %s.length)", rows, vertices(to)),
+			fmt.Sprintf("(∀ source target, (∃ edge ∈ %s, %s = source ∧ %s = target) ↔ ∃ (i : Nat), ∃ row, %s[i]? = some row ∧ ∃ index ∈ row, (%s[i]?).map (%s) = some source ∧ (%s[index.toNat]?).map (%s) = some target)",
+				field("input", edge.name), field("edge", "From"), field("edge", "To"), rows,
+				vertices(from), field("·", from.key.name), vertices(to), field("·", to.key.name)))
 	}
 	for _, root := range s.roots {
 		v := root.vertex.def
-		data := "g." + field(root.name+"Data")
-		vertices := "g." + field(graphCollection(v.name)+"Data")
-		fmt.Fprintf(&predicates, "\ndef %s (g : Graph) (key : %s) : Prop :=\n  ∃ (i : %s), i ∈ %s.toList ∧ ∃ (v : %s), %s[i.toNat]? = some v ∧ v.%s = key\n",
-			leanIdent("Has"+root.name), graphLeanType(v.key.typ), leanGoName(graphModel, v.name+"Index"),
-			data, leanGoName(graphModel, v.name), vertices, field(v.key.name))
-		conditions = append(conditions, fmt.Sprintf("(∀ i ∈ %s.toList, i.toNat < %s.size)", data, vertices))
+		laws = append(laws, fmt.Sprintf("%s.toList.map (fun index => (%s[index.toNat]?).map (%s)) = %s.map some",
+			field("graph", root.name+"Data"), vertices(v), field("·", v.key.name), field("input", root.name)))
 	}
-	out.WriteString(predicates.String())
-	if len(conditions) == 0 {
-		fmt.Fprintln(&out, "\ndef WellFormed (_g : Graph) : Prop := True")
-	} else {
-		fmt.Fprintf(&out, "\ndef WellFormed (g : Graph) : Prop :=\n  %s\n", strings.Join(conditions, " ∧\n  "))
+	if len(laws) == 0 {
+		return ""
 	}
-	fmt.Fprintf(&out, "\nend Graph\nend %s\n", model.namespace())
-	return SourceFile{Filename: "spec_gen.lean", Source: out.String()}, nil
+	return "//golean:assume resolvesKeys : ∀ input graph, NewGraph input = .ok graph →\n//golean:assume+   " +
+		strings.Join(laws, " ∧\n//golean:assume+   ") + "\n"
 }

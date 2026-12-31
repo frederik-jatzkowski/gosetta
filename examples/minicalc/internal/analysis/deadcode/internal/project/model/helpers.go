@@ -7,22 +7,41 @@ import (
 	symbolsmodel "github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/symbols/model"
 )
 
+// Project collects the bindings, the bindings that their initializers read, and
+// the bindings that the final expression uses.
+//
 //golean:export
-func Bindings(binding optir.Let) lean.List[defgraphmodel.Binding] {
-	return lean.Cons(defgraphmodel.Binding{DefKey: binding.DefKey}, lean.List[defgraphmodel.Binding]{})
+func Project(program optir.Program) defgraphmodel.GraphInput {
+	reversed := lean.FoldList(program.Statements, lean.List[optir.Stmt]{}, prependStatement)
+	return lean.FoldList(reversed, defgraphmodel.GraphInput{
+		Bindings:   lean.List[defgraphmodel.Binding]{},
+		Reads:      lean.List[defgraphmodel.ReadsEdge]{},
+		ResultUses: references(program.Final, lean.List[symbolsmodel.Key]{}),
+	}, addStatement)
 }
 
-//golean:export
-func InitializerReads(binding optir.Let) lean.List[defgraphmodel.ReadsEdge] {
-	refs := references(binding.Init, lean.List[symbolsmodel.Key]{})
-	reversed := lean.FoldList(refs, lean.List[symbolsmodel.Key]{}, prependReference)
-	state := lean.FoldList(reversed, readState{From: binding.DefKey, Edges: lean.List[defgraphmodel.ReadsEdge]{}}, prependRead)
-	return state.Edges
+func prependStatement(stmt optir.Stmt, rest lean.List[optir.Stmt]) lean.List[optir.Stmt] {
+	return lean.Cons(stmt, rest)
 }
 
-//golean:export
-func FinalUses(program optir.Program) lean.List[symbolsmodel.Key] {
-	return references(program.Final, lean.List[symbolsmodel.Key]{})
+func addStatement(stmt optir.Stmt, rest defgraphmodel.GraphInput) defgraphmodel.GraphInput {
+	switch node := stmt.Case().(type) {
+	case optir.Noop:
+		return rest
+	case optir.Let:
+		return defgraphmodel.GraphInput{
+			Bindings:   lean.Cons(defgraphmodel.Binding{DefKey: node.DefKey}, rest.Bindings),
+			Reads:      addReads(node, rest.Reads),
+			ResultUses: rest.ResultUses,
+		}
+	}
+	return rest
+}
+
+func addReads(binding optir.Let, rest lean.List[defgraphmodel.ReadsEdge]) lean.List[defgraphmodel.ReadsEdge] {
+	reads := references(binding.Init, lean.List[symbolsmodel.Key]{})
+	reversed := lean.FoldList(reads, lean.List[symbolsmodel.Key]{}, prependReference)
+	return lean.FoldList(reversed, readState{From: binding.DefKey, Edges: rest}, prependRead).Edges
 }
 
 type readState struct {

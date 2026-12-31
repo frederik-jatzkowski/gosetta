@@ -41,33 +41,23 @@ func (graphIRFactory) Spec(vertices graphVertices, edges graphEdges, roots graph
 	panic(notRun)
 }
 
-// GraphProjectionSpec describes a tree walk that collects graph entries.
+// GraphProjectionSpec describes a pass from a tree to a graph.
 type GraphProjectionSpec struct{}
 
 func (*GraphProjectionSpec) pipelineStep()    {}
 func (*GraphProjectionSpec) compilerBinding() {}
 
 type graphProjectionFactory struct{}
-type projectionRule struct{}
 
 // ProjectionFactory creates a projection factory for a tree and graph stage.
 func (GraphFactories) ProjectionFactory(upstream treeSpec, graph *GraphIRSpec) graphProjectionFactory {
 	panic(notRun)
 }
 
-func (graphProjectionFactory) VerticesFrom[N, V any](family string, collect func(N) lean.List[V]) projectionRule {
+// Pass takes a function from the program to the GraphInput of the graph.
+func (graphProjectionFactory) Pass[P, I any](project func(P) I) *GraphProjectionSpec {
 	panic(notRun)
 }
-
-func (graphProjectionFactory) EdgesFrom[N, E any](family string, collect func(N) lean.List[E]) projectionRule {
-	panic(notRun)
-}
-
-func (graphProjectionFactory) RootsFrom[N, K any](family string, collect func(N) lean.List[K]) projectionRule {
-	panic(notRun)
-}
-
-func (graphProjectionFactory) Pass(rules ...projectionRule) *GraphProjectionSpec { panic(notRun) }
 
 // GraphAnalysisSpec describes a graph algorithm that produces a fact index.
 type GraphAnalysisSpec struct{}

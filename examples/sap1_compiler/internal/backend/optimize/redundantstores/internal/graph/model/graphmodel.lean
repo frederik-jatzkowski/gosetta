@@ -82,6 +82,12 @@ abbrev «PointIndex» : Type := _root_.UInt64
 
 abbrev «CellIndex» : Type := _root_.UInt64
 
+structure «GraphInput» where
+  «field:Points» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point»)
+  «field:Cells» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell»)
+  «field:Successor» : (_root_.List _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«SuccessorEdge»)
+  «field:Entry» : (_root_.List _root_.UInt64)
+
 structure «Graph» where
   «field:PointsData» : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Point»)
   «field:CellsData» : (_root_.Array _root_.GoLean.«github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model».«Cell»)

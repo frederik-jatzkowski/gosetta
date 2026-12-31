@@ -10,10 +10,5 @@ import (
 )
 
 func Spec() *gosetta.GraphProjectionSpec {
-	f := gosetta.Graphs().ProjectionFactory(ssa.Spec(), graph.Spec())
-	return f.Pass(
-		f.VerticesFrom("Block", projectmodel.Blocks),
-		f.EdgesFrom("Successor", projectmodel.Successors),
-		f.RootsFrom("Entry", projectmodel.Entry),
-	)
+	return gosetta.Graphs().ProjectionFactory(ssa.Spec(), graph.Spec()).Pass(projectmodel.Project)
 }

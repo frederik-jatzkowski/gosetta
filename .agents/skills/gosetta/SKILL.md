@@ -54,7 +54,7 @@ go tool gosetta generate ./...
 
 `gosetta generate` finds every `Spec()` in files tagged `gosetta`, orders the specs by their imports, and includes specs of the same module they depend on. It also implements the enums declared with `//golean:generate:enum`. It writes only when every stage succeeds, and deletes generated files that no longer belong to a spec. Use `--check` to fail on missing, outdated, or leftover files. Name packages under `testdata` explicitly, since `./...` skips them. Edit the tagged specs and helpers, then regenerate. Never edit generated files.
 
-Gosetta reads specs and never runs them. A spec and the functions it calls to build one may contain only `:=`, Gosetta calls, calls of other such functions, constants, references to types and helpers, and a `return`. Write out repeated rules instead of using loops, conditions, or closures. Helper functions can contain any Go code. The helpers of transforms and graph projections must be in the `model` package of their pass.
+Gosetta reads specs and never runs them. A spec and the functions it calls to build one may contain only `:=`, Gosetta calls, calls of other such functions, constants, references to types and helpers, and a `return`. Write out repeated rules instead of using loops, conditions, or closures. Helper functions can contain any Go code.
 
 Run ordinary and `gosetta`-tagged Go tests after generation. Exercise the generated compiler end to end, including enabled and skipped optimizations when relevant.
 

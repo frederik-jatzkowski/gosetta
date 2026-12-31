@@ -30,8 +30,6 @@ A compiler needs no Lean at all. Add verification later, and only where you want
 
 `gosetta generate` never requires a helper to be modeled. If one isn't, `go-lean transpile` reports it by name. You can also transpile single packages.
 
-At every level, the helpers of graph projections must be in the `model` package of their pass.
-
 In this repository, run `task gosetta:generate` to generate the example compilers and their fixtures. `task test` runs the Go tests and `task verify` the Lean build. Both generate first.
 
 ## What a spec may contain
@@ -116,7 +114,7 @@ code imports these runtime types from the compiler's own module. Spec factories
 and generation code use the `gosetta` tag.
 
 `go-lean transpile` translates the generated Go of definition, attribute,
-validation, transform and lowering passes, so proofs about them are about the code that
+validation, transform and lowering passes and graph projections, so proofs about them are about the code that
 runs. For a pass in the package `internal/lowered`, it writes `lowered.lean` with
 the namespace `GoLean.«<import path>»`, which contains `Run` and the
 functions for each sort, such as `lowerExpr`. Every other Go file in such a
@@ -126,13 +124,12 @@ only opaque functions use.
 These functions recurse over the tree. In proofs, unfold one step with
 `rw [lowerExpr.eq_def]`. `cbv` evaluates a pass on a concrete tree.
 
-Gosetta itself writes some Lean files:
+Gosetta itself writes a Lean model for each pipeline, with the same call order as
+the Go code. Nothing checks that the two agree.
 
-- Graph projections and pipelines get a Lean model with the same
-  call order as the Go code. Nothing checks that the two agree.
-
-Generated parsers and graph analyses are opaque functions. Lean knows their
-types and one assumed law each: `diagnosticStage` for the errors of a parser and
+Generated parsers, graph constructors and graph analyses are opaque functions.
+Lean knows their types and one assumed law each: `diagnosticStage` for the errors
+of a parser, [`resolvesKeys`](graphs.md#use-the-graph-in-lean) for `NewGraph`, and
 `indexesEntries` for the index of an analysis. The law is in the namespace
 `GoLean.«<import path>».Assumptions`.
 

@@ -1,6 +1,6 @@
 # Roadmap: no Lean models in Gosetta
 
-**Status:** steps 1 and 2 are implemented. Each further step needs its own approved plan.
+**Status:** steps 1 to 3 are implemented. Each further step needs its own approved plan.
 
 ## Goal
 
@@ -35,7 +35,7 @@ Lean files from Gosetta, about 3,800 lines:
 | --- | --- | --- | --- | --- |
 | 1 | Opaque functions replace abstract ones | Both | Removes `.Abstract()` | Contracts and the parameters for them |
 | 2 | Translate transforms | Gosetta | None | Transform models, `pkg/transform` |
-| 3 | Translate graph projections and analyses | Gosetta | None | Graph models |
+| 3 | A graph projection is one helper | Both | `Pass` takes one helper instead of collectors | Graph models |
 | 4 | Translate pipelines | Gosetta | None | Pipeline models, all Lean and Lake code in Gosetta |
 | 5 | Validations that read indexes | Gosetta | Adds an optional input to checks | Handwritten glue in SAP-1 |
 
@@ -68,15 +68,18 @@ translated code.
   `Value` and `Changed`, which replaces `transform.Step[T]`. go-lean needs no
   generic structs for this, because pipelines never pass a `Step` on.
 
-### 3. Translate graph projections and analyses
+### 3. A graph projection is one helper
 
-- Collect vertices and edges in an immutable state.
-- Build adjacency and indexes with `lean.OrderedMap` and `lean.Array`, as
-  attribute passes already do for their index.
+**Implemented.**
+
+- The author writes one function from the tree to the `GraphInput` of the graph and
+  decides whether Lean sees its body. Gosetta no longer generates a tree walk.
+- `NewGraph` keeps its maps and slices. It is opaque, with the assumed law
+  `resolvesKeys`.
 - The algorithm of an analysis stays a helper, usually an opaque one.
 
-Collecting vertices was tested, building edges was not. Ordered maps are
-probably slower than Go maps, so measure SAP-1 before and after.
+Translating `NewGraph` was tested too. It made graph construction 3 to 8 times
+slower and restricted the key types, also for compilers that don't use Lean.
 
 ### 4. Translate pipelines
 
@@ -112,4 +115,5 @@ breaking changes.
   returns, and gives the same result for the same input. The same was true
   of contracts.
 - **Proofs.** Proofs about parsers, pipelines and constant folding need porting.
-- **Speed.** Graph construction may become slower.
+- **Speed.** Inserting into a `lean.OrderedMap` copies the whole map, which slows
+  down large attribute indexes and symbol tables. go-lean needs a faster one.

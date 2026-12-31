@@ -8,6 +8,43 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/model"
 )
 
+// Project numbers the program points of a valid program and links them. Each
+// block starts with an entry point, followed by one point per instruction.
+//
+//golean:export
+func Project(program machine.Program) graphmodel.GraphInput {
+	noPoints := lean.List[graphmodel.Point]{}
+	noCells := lean.List[graphmodel.Cell]{}
+	noEdges := lean.List[graphmodel.SuccessorEdge]{}
+	noRoots := lean.List[uint64]{}
+	index := ramliveness.IndexProgram(program)
+	blocks, data := index.Layout.Blocks, index.Layout.Data
+	if !index.Valid {
+		return graphmodel.GraphInput{Points: noPoints, Cells: noCells, Successor: noEdges, Entry: noRoots}
+	}
+	pointState := lean.FoldN(blocks.Size(), blockPoints{
+		Blocks: blocks, Points: points{Data: data, Reversed: noPoints, Next: 0},
+	}, addBlock)
+	cellState := lean.FoldN(data.Size(), cells{Next: 0, Data: data, Reversed: noCells}, addCell)
+	ids := lean.FoldN(blocks.Size(), entries{Blocks: blocks, IDs: lean.Array[uint64]{}, Next: 0}, addEntry)
+	edgeState := lean.FoldN(blocks.Size(), blockEdges{
+		Index: index, Edges: edges{EntryIDs: ids.IDs, Reversed: noEdges, From: 0},
+	}, addBlockEdges)
+	return graphmodel.GraphInput{
+		Points:    lean.FoldList(pointState.Points.Reversed, noPoints, prependPoint),
+		Cells:     lean.FoldList(cellState.Reversed, noCells, prependCell),
+		Successor: lean.FoldList(edgeState.Edges.Reversed, noEdges, prependEdge),
+		Entry:     entry(blocks),
+	}
+}
+
+func entry(blocks lean.Array[machine.Block]) lean.List[uint64] {
+	if blocks.Size() == 0 {
+		return lean.List[uint64]{}
+	}
+	return lean.Cons(uint64(0), lean.List[uint64]{})
+}
+
 type points struct {
 	Data     lean.Array[machine.Data]
 	Reversed lean.List[graphmodel.Point]
@@ -53,19 +90,6 @@ func prependPoint(point graphmodel.Point, tail lean.List[graphmodel.Point]) lean
 	return lean.Cons(point, tail)
 }
 
-//golean:export
-func Points(program machine.Program) lean.List[graphmodel.Point] {
-	index := ramliveness.IndexProgram(program)
-	empty := lean.List[graphmodel.Point]{}
-	if !index.Valid {
-		return empty
-	}
-	result := lean.FoldN(index.Layout.Blocks.Size(), blockPoints{
-		Blocks: index.Layout.Blocks, Points: points{Data: index.Layout.Data, Reversed: empty, Next: 0},
-	}, addBlock)
-	return lean.FoldList(result.Points.Reversed, empty, prependPoint)
-}
-
 type cells struct {
 	Next     uint64
 	Data     lean.Array[machine.Data]
@@ -80,17 +104,6 @@ func addCell(i uint, state cells) cells {
 
 func prependCell(cell graphmodel.Cell, tail lean.List[graphmodel.Cell]) lean.List[graphmodel.Cell] {
 	return lean.Cons(cell, tail)
-}
-
-//golean:export
-func Cells(program machine.Program) lean.List[graphmodel.Cell] {
-	index := ramliveness.IndexProgram(program)
-	empty := lean.List[graphmodel.Cell]{}
-	if !index.Valid {
-		return empty
-	}
-	result := lean.FoldN(index.Layout.Data.Size(), cells{Next: 0, Data: index.Layout.Data, Reversed: empty}, addCell)
-	return lean.FoldList(result.Reversed, empty, prependCell)
 }
 
 func countInstruction(_ machine.Instruction, count uint64) uint64 {
@@ -140,30 +153,4 @@ func addBlockEdges(i uint, state blockEdges) blockEdges {
 
 func prependEdge(edge graphmodel.SuccessorEdge, tail lean.List[graphmodel.SuccessorEdge]) lean.List[graphmodel.SuccessorEdge] {
 	return lean.Cons(edge, tail)
-}
-
-//golean:export
-func Successors(program machine.Program) lean.List[graphmodel.SuccessorEdge] {
-	index := ramliveness.IndexProgram(program)
-	empty := lean.List[graphmodel.SuccessorEdge]{}
-	if !index.Valid {
-		return empty
-	}
-	ids := lean.FoldN(index.Layout.Blocks.Size(), entries{
-		Blocks: index.Layout.Blocks, IDs: lean.Array[uint64]{}, Next: 0,
-	}, addEntry)
-	result := lean.FoldN(index.Layout.Blocks.Size(), blockEdges{
-		Index: index, Edges: edges{EntryIDs: ids.IDs, Reversed: empty, From: 0},
-	}, addBlockEdges)
-	return lean.FoldList(result.Edges.Reversed, empty, prependEdge)
-}
-
-//golean:export
-func Entry(program machine.Program) lean.List[uint64] {
-	index := ramliveness.IndexProgram(program)
-	empty := lean.List[uint64]{}
-	if !index.Valid || index.Layout.Blocks.Size() == 0 {
-		return empty
-	}
-	return lean.Cons(uint64(0), empty)
 }

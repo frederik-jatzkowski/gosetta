@@ -197,20 +197,8 @@ func isGraphEnum(typ *Type) bool {
 }
 
 func (s *GraphIRSpec) render(ctx stageContext) ([]SourceFile, error) {
-	return s.generate(ctx, nil)
-}
-
-func (s *GraphIRSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
-	if model == nil {
-		model = &leanPassModel{ctx: ctx, module: ctx.Compiler.Module}
-	}
-	leanFile, err := s.renderGraphLean(model)
-	if err != nil {
-		return nil, err
-	}
-	files := []SourceFile{s.renderGraphGo(ctx), leanFile}
-	return append(files, s.renderGraphEmissions(ctx)), nil
+	return []SourceFile{s.renderGraphGo(ctx), s.renderGraphEmissions(ctx)}, nil
 }

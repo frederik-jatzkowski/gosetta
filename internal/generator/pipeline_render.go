@@ -221,7 +221,7 @@ func renderGoPipeline(ctx stageContext, settings *Type, resolver *pipelineResolv
 // other steps are modeled by go-lean from their Go code.
 func hasLeanModel(step pipelineStep) bool {
 	switch step.(type) {
-	case *GraphProjectionSpec, pipelineDescription:
+	case pipelineDescription:
 		return true
 	default:
 		return false
@@ -357,9 +357,6 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 		callee := leanGoName(call.owner.ImportPath, call.entry)
 		if hasLeanModel(call.step) {
 			callee = "Gosetta." + leanIdent(call.owner.ImportPath) + ".Run"
-		}
-		if _, ok := call.step.(*GraphProjectionSpec); ok {
-			callee = "Gosetta." + leanIdent(call.owner.ImportPath) + ".project"
 		}
 		if call.tracked {
 			callee += "Tracked"

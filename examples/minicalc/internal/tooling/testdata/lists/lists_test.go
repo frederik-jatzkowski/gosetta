@@ -15,6 +15,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/resolved"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/syntax"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/syntax/parser"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/usegraph"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/uses"
 )
 
@@ -263,6 +264,13 @@ func TestProjections(t *testing.T) {
 	graph := uses.Run(value(resolved.Run(program, value(bindings.Run(program)))))
 	if !graph.IsOk() {
 		t.Fatal(messages(graph))
+	}
+	built := value(graph)
+	if built.Bindings().Size() != 3 || built.Uses().Size() != 4 {
+		t.Fatalf("got %d bindings and %d uses, want 3 and 4", built.Bindings().Size(), built.Uses().Size())
+	}
+	if row := built.ReadsFrom(1); !reflect.DeepEqual(row, lean.Some(lean.ArrayFromSlice([]usegraph.BindingIndex{0, 0}))) {
+		t.Fatalf("got reads %v, want 0 and 0", row)
 	}
 }
 

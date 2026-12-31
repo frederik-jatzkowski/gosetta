@@ -6,28 +6,45 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
 )
 
+// Project collects the control flow between blocks. The first block is the entry.
+//
 //golean:export
-func Blocks(block ssa.Block) lean.List[graphmodel.Block] {
-	return lean.Cons(graphmodel.Block{ID: block.ID}, lean.List[graphmodel.Block]{})
+func Project(program ssa.Program) graphmodel.GraphInput {
+	reversed := lean.FoldList(program.Blocks, lean.List[ssa.Block]{}, prependBlock)
+	return lean.FoldList(reversed, graphmodel.GraphInput{
+		Blocks:    lean.List[graphmodel.Block]{},
+		Successor: lean.List[graphmodel.SuccessorEdge]{},
+		Entry:     lean.Cons(uint64(0), lean.List[uint64]{}),
+	}, addBlock)
 }
 
-//golean:export
-func Successors(block ssa.Block) lean.List[graphmodel.SuccessorEdge] {
-	empty := lean.List[graphmodel.SuccessorEdge]{}
+func prependBlock(block ssa.Block, rest lean.List[ssa.Block]) lean.List[ssa.Block] {
+	return lean.Cons(block, rest)
+}
+
+func addBlock(block ssa.Block, rest graphmodel.GraphInput) graphmodel.GraphInput {
+	return graphmodel.GraphInput{
+		Blocks:    lean.Cons(graphmodel.Block{ID: block.ID}, rest.Blocks),
+		Successor: addSuccessors(block, rest.Successor),
+		Entry:     rest.Entry,
+	}
+}
+
+func addSuccessors(block ssa.Block, rest lean.List[graphmodel.SuccessorEdge]) lean.List[graphmodel.SuccessorEdge] {
 	switch end := block.End.Case().(type) {
 	case ssa.Halt:
-		return empty
+		return rest
 	case ssa.Jump:
-		return lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.Edge.Target}, empty)
+		return lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.Edge.Target}, rest)
 	case ssa.Branch:
-		no := lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.No.Target}, empty)
-		return lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.Yes.Target}, no)
+		return addBranch(block.ID, end.Yes, end.No, rest)
 	case ssa.CompareBranch:
-		no := lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.No.Target}, empty)
-		return lean.Cons(graphmodel.SuccessorEdge{From: block.ID, To: end.Yes.Target}, no)
+		return addBranch(block.ID, end.Yes, end.No, rest)
 	}
-	return empty
+	return rest
 }
 
-//golean:export
-func Entry(_ ssa.Program) lean.List[uint64] { return lean.Cons(uint64(0), lean.List[uint64]{}) }
+func addBranch(from uint64, yes, no ssa.Edge, rest lean.List[graphmodel.SuccessorEdge]) lean.List[graphmodel.SuccessorEdge] {
+	edges := lean.Cons(graphmodel.SuccessorEdge{From: from, To: no.Target}, rest)
+	return lean.Cons(graphmodel.SuccessorEdge{From: from, To: yes.Target}, edges)
+}

@@ -2,7 +2,6 @@ package generator
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 )
 
@@ -75,6 +74,15 @@ func (s *GraphIRSpec) renderGraphEmissions(ctx stageContext) SourceFile {
 	for _, vertex := range s.vertices {
 		fmt.Fprintf(&out, "type %sIndex uint\n", vertex.def.name)
 	}
+	fmt.Fprintln(&out, "// GraphInput contains keyed vertices, edges, and root sets.\ntype GraphInput struct {")
+	for _, family := range families {
+		item := family.record
+		if item == "" {
+			item = r.typeName(family.key)
+		}
+		fmt.Fprintf(&out, "%s lean.List[%s]\n", family.collection, item)
+	}
+	fmt.Fprintln(&out, "}")
 	fmt.Fprintln(&out, "type Graph struct {")
 	for _, family := range families {
 		fmt.Fprintf(&out, "%sData %s\n", family.collection, family.arrayType())
@@ -111,13 +119,14 @@ func (f projectionFamily) arrayType() string {
 	}
 }
 
-// GraphProjectionSpec describes a tree walk that collects graph entries.
+// GraphProjectionSpec describes a pass from a tree to a graph.
 type GraphProjectionSpec struct {
 	specSource
-	upstream   treeSpec
-	graph      *GraphIRSpec
-	graphStage string
-	rules      []projectionRule
+	upstream       treeSpec
+	graph          *GraphIRSpec
+	graphStage     string
+	program, input *Type
+	project        any
 }
 
 type graphProjectionFactory struct {
@@ -126,47 +135,16 @@ type graphProjectionFactory struct {
 	graphStage string
 }
 
-type projectionRule struct {
-	kind      projectionKind
-	family    string
-	node      *Type
-	item      *Type
-	collector any
-}
-
 // ProjectionFactory creates a projection factory for a tree and graph stage.
 func (GraphFactories) ProjectionFactory(upstream treeSpec, graph *GraphIRSpec) graphProjectionFactory {
 	return graphProjectionFactory{upstream, graph, graph.producerKey()}
 }
 
-func (graphProjectionFactory) VerticesFrom(node, item *Type, family string, collect *Func) projectionRule {
-	return projectionRule{projectionVertices, family, node, item, collect}
-}
-
-func (graphProjectionFactory) EdgesFrom(node, item *Type, family string, collect *Func) projectionRule {
-	return projectionRule{projectionEdges, family, node, item, collect}
-}
-
-func (graphProjectionFactory) RootsFrom(node, item *Type, family string, collect *Func) projectionRule {
-	return projectionRule{projectionRoots, family, node, item, collect}
-}
-
-func (f graphProjectionFactory) Pass(rules ...projectionRule) *GraphProjectionSpec {
-	return &GraphProjectionSpec{specSource: sourceOf(f.upstream), upstream: f.upstream, graph: f.graph, graphStage: f.graphStage, rules: rules}
-}
-
-type projectionCollector struct {
-	family projectionFamily
-	item   *Type
-	goName string
-	lean   string
+func (f graphProjectionFactory) Pass(program, input *Type, project *Func) *GraphProjectionSpec {
+	return &GraphProjectionSpec{specSource: sourceOf(f.upstream), upstream: f.upstream, graph: f.graph, graphStage: f.graphStage, program: program, input: input, project: project}
 }
 
 func (s *GraphProjectionSpec) render(ctx stageContext) ([]SourceFile, error) {
-	return s.generate(ctx, nil)
-}
-
-func (s *GraphProjectionSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if s.graph == nil {
 		return nil, fmt.Errorf("graph projection requires a target graph schema")
 	}
@@ -177,71 +155,29 @@ func (s *GraphProjectionSpec) generate(ctx stageContext, model *leanPassModel) (
 	if !ok {
 		return nil, fmt.Errorf("graph projection requires direct graph dependency %q", s.graphStage)
 	}
-
-	nodes := make([]*Type, len(s.rules))
-	for i, rule := range s.rules {
-		nodes[i] = rule.node
-	}
-	r, err := prepareTreePass(ctx, s.upstream, nodes)
+	r, err := prepareTreePassFor(ctx, s.upstream, []*Type{s.program}, true)
 	if err != nil {
 		return nil, err
 	}
-	if model == nil {
-		model = &leanPassModel{ctx: ctx, module: ctx.Compiler.Module}
+	if s.program.Name() != r.root {
+		return nil, fmt.Errorf("projection helper takes %s, expected the root %s", s.program, r.root)
 	}
-
-	families := s.graph.projectionFamilies()
-	byName := make(map[string]projectionFamily, len(families))
-	for _, family := range families {
-		byName[family.name] = family
+	model := graph.ImportPath + "/model"
+	if s.input.Name() != "GraphInput" || s.input.PkgPath() != model {
+		return nil, fmt.Errorf("projection helper returns %s, expected %s.GraphInput", s.input, model)
 	}
-	rules := map[string][]projectionCollector{}
-	var modules []string
-	for _, rule := range s.rules {
-		family, ok := byName[rule.family]
-		if !ok || family.kind != rule.kind {
-			return nil, fmt.Errorf("unknown graph family %q for this collector", rule.family)
-		}
-		if err := family.checkItem(rule.item, graph.ImportPath+"/model"); err != nil {
-			return nil, err
-		}
-		goName, _, err := r.helper(rule.collector)
-		if err != nil {
-			return nil, err
-		}
-		leanName, module, err := model.helper(rule.collector)
-		if err != nil {
-			return nil, err
-		}
-		modules = append(modules, module)
-		name := rule.node.Name()
-		rules[name] = append(rules[name], projectionCollector{family, rule.item, goName, leanName})
-	}
-
-	leanFile, err := renderProjectionLean(r, model, graph, families, rules, modules)
+	helper, _, err := r.helper(s.project)
 	if err != nil {
 		return nil, err
 	}
-	return append(renderProjectionGo(r, graph, rules), leanFile), nil
+	r.imports[diagnosticsImport] = "gosetta"
+	return r.file(fmt.Sprintf(`package %s
+
+// Run projects a tree into a validated graph.
+//
+//golean:export
+func Run(program ast.%s) lean.Result[%sGraph, gosetta.Diagnostics] {
+	return %sNewGraph(%s(program))
 }
-
-func (f projectionFamily) checkItem(item *Type, graphModel string) error {
-	if f.record == "" {
-		if item != f.key {
-			return fmt.Errorf("collector for %s returns %s, expected %s", f.name, item, f.key)
-		}
-		return nil
-	}
-	if item.Name() != f.record || item.PkgPath() != graphModel || item.Kind() != reflect.Struct {
-		return fmt.Errorf("collector for %s returns %s, expected %s.%s", f.name, item, graphModel, f.record)
-	}
-	if item.NumField() == len(f.fields) {
-		for i, field := range f.fields {
-			if actual := item.Field(i); actual.Name != field.name || actual.Type != field.typ {
-				return fmt.Errorf("modeled record %s has stale fields; regenerate the graph schema", item)
-			}
-		}
-		return nil
-	}
-	return fmt.Errorf("modeled record %s has stale fields; regenerate the graph schema", item)
+`, ctx.Package, r.root, r.qualifier(model), r.qualifier(graph.ImportPath), helper)), nil
 }

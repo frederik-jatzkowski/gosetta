@@ -119,6 +119,12 @@ __pycache__/
 /examples/sap1_compiler/internal/middle/optimize/staticoperands/internal/promote/promote.lean
 /examples/sap1_compiler/internal/middle/optimize/unreachableblocks/internal/prune/prune.lean
 /examples/stack_machine_compiler/internal/optimize/internal/constfold/constfold.lean
+/examples/minicalc/internal/analysis/deadcode/internal/defgraph/defgraph.lean
+/examples/minicalc/internal/analysis/deadcode/internal/project/project.lean
+/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/graph/graph.lean
+/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/project/project.lean
+/examples/sap1_compiler/internal/middle/analysis/graph/graph.lean
+/examples/sap1_compiler/internal/middle/analysis/project/project.lean
 
 # This handwritten overlay target is used by the lowering fixture.
 !/examples/minicalc/internal/tooling/testdata/desugar/mapping/pass_gen.go

@@ -12,7 +12,7 @@ Keep the program as the primary pipeline value. Use a graph schema for just the 
 
 For example, to remove unreachable blocks:
 
-1. Define block vertices keyed by block ID, successor edges, and an entry root. Use projection rules to gather them from the SSA tree.
+1. Define block vertices keyed by block ID, successor edges, and an entry root. Write one projection helper that gathers them from the SSA tree.
 2. Register a named analysis that takes the generated graph and returns keyed fact entries. Define what an absent fact means. A rewrite can keep a block when the lookup gives no usable result.
 3. Wrap projection and analysis in `Pipelines().AnalysisFactory(build.Types()).Analysis(project.Spec(), reachability.Spec())`. Put that group before the prune pass. Use `FromIndex(reachability.Spec(), prune)` so pruning can read both the current SSA program and the index.
 

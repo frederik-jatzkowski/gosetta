@@ -26,7 +26,8 @@ func Spec() *gosetta.GraphIRSpec {
 ~~~
 
 The second argument to `Vertex` is the required key field. Additional arguments
-declare payload fields. Keys are unique within each vertex family. `Edge`
+declare payload fields. A key is a boolean, integer, or string, a named type
+based on one, or a struct of such fields. Keys are unique within each vertex family. `Edge`
 takes the source family followed by the target family. `RootSet` names the
 family whose keys it accepts.
 
@@ -39,17 +40,17 @@ participate in the same edge families.
 ## Construct a graph
 
 The generated Go package exposes a record per vertex family, an edge record
-per edge family, and a `GraphInput` with slices for vertices, edges, and root
-sets. Edge endpoints and roots use their declared families' key types.
+per edge family, and a `GraphInput` with lists of vertices, edges, and root
+keys. Edge endpoints and roots use their declared families' key types.
 
 ~~~go
 result := symbolsmodel.Key{ID: 0}
 dependency := symbolsmodel.Key{ID: 1}
 
 built := defgraph.NewGraph(defgraph.GraphInput{
-    Bindings:   []defgraph.Binding{{DefKey: result}, {DefKey: dependency}},
-    Reads:      []defgraph.ReadsEdge{{From: result, To: dependency}},
-    ResultUses: []symbolsmodel.Key{result},
+    Bindings:   lean.ListFromSlice([]defgraph.Binding{{DefKey: result}, {DefKey: dependency}}),
+    Reads:      lean.ListFromSlice([]defgraph.ReadsEdge{{From: result, To: dependency}}),
+    ResultUses: lean.ListFromSlice([]symbolsmodel.Key{result}),
 })
 if built.IsErr() {
     return built
@@ -68,21 +69,27 @@ binding. It returns an empty row for a binding with no outgoing edges and
 repetition of its edges. `Bindings()` returns the vertex array, and
 `ResultUses()` returns the indices in the named root set.
 
-## Generate Go and Lean
+A [graph projection](graph-projection.md) builds the input from a tree and calls
+`NewGraph` for you. The graph can go directly to a
+[graph analysis](graph-analysis.md).
 
-Run `go tool gosetta generate ./...`. It generates the graph schema before its projection and analysis consumers.
+## Generate the graph
 
-In this repository, regenerate and check the MiniCalc graph with:
+Run `go tool gosetta generate ./...`. It writes `graph_gen.go` and the graph types
+in `model/types_gen.go`, before the projections and analyses that use them.
 
-~~~console
-task gosetta:generate
-go tool go-lean transpile ./examples/minicalc/internal/analysis/deadcode/internal/defgraph/model
-lake build
-~~~
+## Use the graph in Lean
 
-The stage emits `graph_gen.go`, modeled graph types in `model/types_gen.go`,
-and `spec_gen.lean`. The Lean specification defines keyed relationships such
-as `Graph.HasReads` over the translated adjacency arrays. Its
-`Graph.WellFormed` predicate checks unique keys, one row per source vertex,
-and in-bounds destinations and roots. The same graph value can go directly
-to a [graph analysis](graph-analysis.md).
+go-lean translates the graph types. `NewGraph` uses maps and slices, so it is
+[opaque](validation.md#use-go-that-go-lean-cannot-model). Lean knows its type and
+one assumed law, `resolvesKeys`. If `NewGraph` returns a graph, then:
+
+- the vertices are those of the input, in the same order, with unique keys
+- each source vertex has one row per edge family, and all indexes are in bounds
+- two vertices are connected exactly if the input has an edge between their keys
+- the root indexes stand for the root keys of the input, in the same order
+
+The law doesn't cover the order of edges in a row or how often an edge repeats.
+A theorem that depends on the law names it as a condition. MiniCalc's
+`reachability/contract.lean` uses it to prove `newGraph_wellFormed`. Gosetta tests
+the law on random graphs, but does not prove it.
