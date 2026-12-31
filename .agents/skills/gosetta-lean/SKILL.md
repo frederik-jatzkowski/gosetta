@@ -18,8 +18,6 @@ go get -tool github.com/frederik-jatzkowski/go-lean/cmd/go-lean
 go tool go-lean setup
 ```
 
-Gosetta registers its own Lean roots in the managed Lake library with the most specific source directory. Use distinct local `srcDir` values for managed libraries.
-
 After each change, regenerate, translate, and build:
 
 ```sh
@@ -34,19 +32,20 @@ You can also transpile single packages.
 
 - Put `//golean:export` on every helper that a spec uses, on the diagnostic constructor, and on the settings functions of optional and fixed-point pipelines. `go-lean transpile` reports missing exports by name.
 - Keep helpers within go-lean's subset, or mark them with `//golean:opaque` instead of `//golean:export`.
-- Every other Go file in the package of a definition, attribute, validation, transform, or lowering pass or a graph projection must be modelable too, except tests, files tagged `gosetta`, and what only opaque functions use.
+- Every other Go file in the package of a definition, attribute, validation, transform, or lowering pass, a graph projection, or a pipeline must be modelable too, except tests, files tagged `gosetta`, and what only opaque functions use.
 
 ## Know what Lean sees
 
 | Stage | In Lean |
 | --- | --- |
-| Definition, attribute, validation, transform, lowering, graph projection | go-lean translates the generated Go into `<package>.lean`, in the namespace `GoLean.«<import path>»`. |
-| Pipeline | Gosetta generates a separate model in the namespace `Gosetta.«<import path>»`. Nothing checks that it agrees with the Go code. |
+| Definition, attribute, validation, transform, lowering, graph projection, pipeline | go-lean translates the generated Go into `<package>.lean`, in the namespace `GoLean.«<import path>»`. |
 | Parser, graph constructor, graph analysis | An opaque function with one assumed law, `diagnosticStage`, `resolvesKeys` or `indexesEntries`, in `GoLean.«<import path>».Assumptions`. |
 
 ## Prove properties
 
 Proofs about a translated pass refer to `Run` and to the functions for each sort, such as `lowerExpr`. These recurse over the tree. Unfold one step with `rw [lowerExpr.eq_def]`, or evaluate a pass on a concrete tree with `cbv`.
+
+A pipeline contains `Run`, and `RunTracked` if it is not an analysis pipeline. `RunTracked` returns a `Step` with the fields `Value` and `Changed`. For nested pipelines, prove the result of each stage first, then unfold the pipelines with `simp [Run, RunTracked, stageResult, Except.toOption]`.
 
 A successful Lean build does not show that a pass is correct. Check that a law connects the pass to the semantics of the language or machine before you claim that the pass preserves them.
 

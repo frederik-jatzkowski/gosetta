@@ -8,15 +8,6 @@ func failureDiagnostics(stage string, code string, message string) gosetta.Diagn
 }
 `
 
-func leanDiagnosticsType() string { return leanGoName(diagnosticsImport, "Diagnostics") }
-
-// leanDiagnosticsAt names the constructor of one diagnostic with a span.
-func leanDiagnosticsAt() string     { return leanGoName(diagnosticsImport, "DiagnosticAt") }
-func leanSourceSpan() string        { return leanGoName(diagnosticsImport, "SourceSpan") }
-func leanDiagnosticsSingle() string { return leanGoName(diagnosticsImport, "SingleDiagnostic") }
-
-const leanDiagnosticsModule = "pkg.gosetta.gosetta"
-
 func (p *SyntaxSpec) treeSchema(r *attrRender) (string, []attrSort, error) {
 	grammar, err := p.compileGrammar()
 	if err != nil {

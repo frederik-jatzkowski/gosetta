@@ -66,7 +66,7 @@ func (p *testPackages) typ(path, name string) *Type {
 
 func (p *testPackages) fn(path, name string) *Func {
 	p.t.Helper()
-	return &Func{Package: path, PackageName: p.packages[path].Name(), Name: name, Type: p.typ(path, name), Exported: true}
+	return &Func{Package: path, PackageName: p.packages[path].Name(), Name: name, Type: p.typ(path, name)}
 }
 
 // method returns a method expression.
@@ -83,7 +83,7 @@ func (p *testPackages) method(path, receiver, name string) *Func {
 		params = append(params, param)
 	}
 	expression := types.NewSignatureType(nil, nil, nil, types.NewTuple(params...), signature.Results(), signature.Variadic())
-	return &Func{Package: path, PackageName: p.packages[path].Name(), Name: name, Receiver: p.typ(path, receiver), Type: p.universe.Of(expression), Exported: true}
+	return &Func{Package: path, PackageName: p.packages[path].Name(), Name: name, Receiver: p.typ(path, receiver), Type: p.universe.Of(expression)}
 }
 
 func (p *testPackages) text(value string) Constant {

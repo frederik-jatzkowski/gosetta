@@ -17,7 +17,7 @@ type optionalPipeline struct {
 }
 
 type settingsCallable struct {
-	pkg, packageName, function, receiver string
+	pkg, function, receiver string
 }
 
 type treePipelineDriver struct {
@@ -49,9 +49,6 @@ func resolveSettingsCallable(value any, settings *Type, result, role string) (se
 	if !token.IsExported(fn.Name) {
 		return settingsCallable{}, fmt.Errorf("%s %s must be exported", role, fn.qualifiedName())
 	}
-	if !fn.Exported {
-		return settingsCallable{}, fmt.Errorf("%s %s must be directly declared with //golean:export", role, fn.qualifiedName())
-	}
 	callable := settingsCallable{pkg: fn.Package, function: fn.Name}
 	if fn.Receiver != nil {
 		callable.receiver = fn.Receiver.Name()
@@ -67,17 +64,9 @@ func (p settingsCallable) goName(r *attrRender) string {
 	return prefix + p.function
 }
 
-func (p settingsCallable) leanName() string {
-	name := p.function
-	if p.receiver != "" {
-		name = p.receiver + "$" + name
-	}
-	return leanGoName(p.pkg, name)
-}
-
 type pipelineTree struct {
-	pkg, root, moduleStem string
-	sorts                 []attrSort
+	pkg, root string
+	sorts     []attrSort
 }
 
 func describePipelineTree(spec treeSpec) (pipelineTree, error) {
@@ -90,14 +79,14 @@ func describePipelineTree(spec treeSpec) (pipelineTree, error) {
 	}
 	if tree, ok := attrTreeInput(spec); ok {
 		location, err := tree.stageLocation()
-		return pipelineTree{pkg: location.ImportPath + "/model", root: root, moduleStem: location.Package + "model", sorts: sorts}, err
+		return pipelineTree{pkg: location.ImportPath + "/model", root: root, sorts: sorts}, err
 	}
 	owner, err := treeDependency(spec)
 	if err != nil {
 		return pipelineTree{}, err
 	}
 	location, err := owner.sourceLocation()
-	return pipelineTree{pkg: location.ImportPath, root: root, moduleStem: location.Package, sorts: sorts}, err
+	return pipelineTree{pkg: location.ImportPath, root: root, sorts: sorts}, err
 }
 
 func (t pipelineTree) matches(typ types.Type) bool {

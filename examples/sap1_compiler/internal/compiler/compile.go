@@ -6,18 +6,19 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/machine"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle"
-	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
-	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
 )
 
-func Compile(settings build.Settings, source []byte) lean.Result[machine.Program, build.Diagnostics] {
-	checked := Run(settings, lean.ByteArrayFromBytes(source))
-	if !checked.IsOk() {
-		return lean.Err[machine.Program](checked.Error().UnwrapOr(build.Diagnostics{}))
+// Compile translates source code to a machine program.
+//
+//golean:export
+func Compile(settings build.Settings, source lean.ByteArray) lean.Result[machine.Program, build.Diagnostics] {
+	checked := Run(settings, source)
+	if checked.IsErr() {
+		return lean.Err[machine.Program](checked.Error().Get())
 	}
-	program := middle.Compile(settings, checked.Value().UnwrapOr(typedir.Program{}))
-	if !program.IsOk() {
-		return lean.Err[machine.Program](program.Error().UnwrapOr(build.Diagnostics{}))
+	program := middle.Compile(settings, checked.Value().Get())
+	if program.IsErr() {
+		return lean.Err[machine.Program](program.Error().Get())
 	}
-	return backend.Run(settings, program.Value().UnwrapOr(ssa.Program{}))
+	return backend.Run(settings, program.Value().Get())
 }

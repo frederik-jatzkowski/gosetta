@@ -10,8 +10,6 @@ func TestSettingsCallables(t *testing.T) {
 	p := newTestPackages(t)
 	p.add("generator.test/other", "package other; import \"generator.test/build\"; func unexported(build.Settings) bool; func Variadic(...build.Settings) bool")
 	settings := p.typ(testSettings, "Settings")
-	unmodeled := p.fn(testSettings, "Predicate")
-	unmodeled.Exported = false
 	for _, test := range []struct {
 		name     string
 		callable any
@@ -25,7 +23,6 @@ func TestSettingsCallables(t *testing.T) {
 		{"nil function", (*Func)(nil), "bool", "must be an exported function or settings method expression"},
 		{"wrong result", p.method(testSettings, "Settings", "Enabled"), "uint", "of type func(build.Settings) uint"},
 		{"variadic", p.fn("generator.test/other", "Variadic"), "bool", "must be an exported function"},
-		{"unmodeled", unmodeled, "bool", "must be directly declared with //golean:export"},
 		{"unexported", p.fn("generator.test/other", "unexported"), "bool", "unexported must be exported"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

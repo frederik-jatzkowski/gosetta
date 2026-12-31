@@ -277,7 +277,6 @@ type Func struct {
 	Receiver    *Type
 	Name        string
 	Type        *Type
-	Exported    bool // has a //golean:export directive
 }
 
 // qualifiedName joins the import path, receiver and name.

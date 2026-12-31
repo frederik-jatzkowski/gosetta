@@ -77,20 +77,11 @@ func validateCompiler(c Compiler) error {
 
 // Driver templates share the diagnostics identifiers here. Specialization
 // gives each generated package its compiler's concrete runtime API.
-func specializeDiagnostics(files []SourceFile, compiler Compiler, layout *lakeLayout) []SourceFile {
+func specializeDiagnostics(files []SourceFile, compiler Compiler) []SourceFile {
 	if compiler.Diagnostic == nil {
 		return files
 	}
 	pkg := compiler.Diagnostic.PkgPath()
-	diagnostic := leanGoName(pkg, compiler.Diagnostic.Name())
-	constructor := leanGoName(pkg, compiler.ConstructorName)
-	lean := strings.NewReplacer(
-		leanDiagnosticsType(), "(List "+diagnostic+")",
-		leanDiagnosticsSingle(), "(fun stage code message => ["+constructor+" stage code message none])",
-		leanDiagnosticsAt(), "(fun stage code message span => ["+constructor+" stage code message span])",
-		leanSourceSpan(), leanGoName(pkg, compiler.Span.Name()),
-		leanDiagnosticsModule, leanCompilerModule(compiler.Module, pkg, compiler.Diagnostic.packageName(), layout),
-	)
 	importPath := fmt.Sprintf("%q", diagnosticsImport)
 	compilerImport := fmt.Sprintf("build %q", pkg)
 	goCode := strings.NewReplacer(
@@ -103,15 +94,7 @@ func specializeDiagnostics(files []SourceFile, compiler Compiler, layout *lakeLa
 		"gosetta.Settings", "build."+compiler.Settings.Name(),
 	)
 	for i := range files {
-		source := lean.Replace(files[i].Source)
-		if strings.HasSuffix(files[i].Filename, ".go") {
-			source = goCode.Replace(source)
-		}
-		files[i].Source = source
+		files[i].Source = goCode.Replace(files[i].Source)
 	}
 	return files
-}
-
-func leanCompilerModule(module, pkg, name string, layout *lakeLayout) string {
-	return (leanPassModel{module: module, layout: layout}).moduleName(pkg, name)
 }

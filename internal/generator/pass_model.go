@@ -6,14 +6,13 @@ import (
 	"strings"
 )
 
-type leanPassModel struct {
-	module        string
+// passModel locates the model packages that a pass and its inputs use.
+type passModel struct {
 	ctx           stageContext
 	modeledStages map[string]bool
-	layout        *lakeLayout
 }
 
-func (m leanPassModel) owner(stage string) string {
+func (m passModel) owner(stage string) string {
 	dep, _ := dependencyLocation(m.ctx, stage)
 	for name, location := range m.ctx.Dependencies {
 		if location == dep && m.modeledStages[name] {
@@ -29,31 +28,15 @@ func leanGoName(path, name string) string {
 	return "_root_.GoLean." + leanIdent(path) + "." + leanIdent(name)
 }
 
-func (m leanPassModel) importPath() string { return m.ctx.ImportPath + "/model" }
+func (m passModel) importPath() string { return m.ctx.ImportPath + "/model" }
 
-func (m leanPassModel) namespace() string {
-	return "Gosetta." + leanIdent(m.ctx.ImportPath)
-}
-
-func (m leanPassModel) moduleName(path, stem string) string {
-	dir := strings.TrimPrefix(path, m.module+"/")
-	if path == m.module {
-		dir = "."
-	}
-	parts := m.layout.moduleParts(dir, stem)
-	for i := range parts {
-		parts[i] = leanIdent(parts[i])
-	}
-	return strings.Join(parts, ".")
-}
-
-// helper returns the Lean name of a helper function and the module of its package.
-func (m leanPassModel) helper(value any) (name, module string, err error) {
+// helper returns the Lean name of a helper function.
+func (m passModel) helper(value any) (string, error) {
 	fn, err := leanCallable(value)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	return leanGoName(fn.Package, fn.Name), m.moduleName(fn.Package, fn.PackageName), nil
+	return leanGoName(fn.Package, fn.Name), nil
 }
 
 func leanCallable(value any) (*Func, error) {
@@ -65,13 +48,6 @@ func leanCallable(value any) (*Func, error) {
 		return nil, fmt.Errorf("helper %s must be a package function", fn.qualifiedName())
 	}
 	return fn, nil
-}
-
-func leanArgs(args []string) string {
-	if len(args) == 0 {
-		return ""
-	}
-	return " " + strings.Join(args, " ")
 }
 
 func leanBytes(value string) string {

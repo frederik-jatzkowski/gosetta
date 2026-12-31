@@ -98,7 +98,7 @@ func (p *DefSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return p.generate(ctx, nil)
 }
 
-func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
+func (p *DefSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, error) {
 	if p.err != nil {
 		return nil, p.err
 	}

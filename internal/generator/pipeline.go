@@ -1,9 +1,5 @@
 package generator
 
-import (
-	"fmt"
-)
-
 type pipelineStep interface{ pipelineStep() }
 
 type pipelineFactory struct{ compiler compilerBinding }
@@ -39,11 +35,7 @@ func (p *OptionalPipelineSpec) pipelineDetails() (*Type, []pipelineStep) {
 }
 
 func (p *OptionalPipelineSpec) render(ctx stageContext) ([]SourceFile, error) {
-	return nil, fmt.Errorf("optional pipeline %s requires a Go and Lean module", ctx.ImportPath)
-}
-
-func (p *OptionalPipelineSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
-	return buildPipeline(p, model)
+	return buildPipeline(p, ctx)
 }
 
 // PipelineFactory constructs pipelines sharing the compiler's settings type.
@@ -106,17 +98,9 @@ func (p *AnalysisPipelineSpec) pipelineDetails() (*Type, []pipelineStep) {
 }
 
 func (p *PipelineSpec) render(ctx stageContext) ([]SourceFile, error) {
-	return nil, fmt.Errorf("pipeline %s requires a Go and Lean module", ctx.ImportPath)
-}
-
-func (p *PipelineSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
-	return buildPipeline(p, model)
+	return buildPipeline(p, ctx)
 }
 
 func (p *AnalysisPipelineSpec) render(ctx stageContext) ([]SourceFile, error) {
-	return nil, fmt.Errorf("analysis pipeline %s requires a Go and Lean module", ctx.ImportPath)
-}
-
-func (p *AnalysisPipelineSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
-	return buildPipeline(p, model)
+	return buildPipeline(p, ctx)
 }

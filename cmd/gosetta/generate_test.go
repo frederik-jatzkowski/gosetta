@@ -103,6 +103,11 @@ type fixture struct {
 }
 
 func newFixture(t *testing.T) fixture {
+	// The fixture uses the go-lean of this checkout, which a workspace may replace.
+	golean, err := exec.CommandContext(t.Context(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/frederik-jatzkowski/go-lean").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("GOWORK", "off")
 	repo, err := filepath.Abs("../..")
 	if err != nil {
@@ -117,7 +122,8 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	f.write("go.mod", strings.Replace(string(mod), "module github.com/frederik-jatzkowski/gosetta", "module example.test/compiler", 1)+
-		fmt.Sprintf("\nrequire github.com/frederik-jatzkowski/gosetta v0.0.0\nreplace github.com/frederik-jatzkowski/gosetta => %q\n", filepath.ToSlash(repo)))
+		fmt.Sprintf("\nrequire github.com/frederik-jatzkowski/gosetta v0.0.0\nreplace github.com/frederik-jatzkowski/gosetta => %q\nreplace github.com/frederik-jatzkowski/go-lean => %q\n",
+			filepath.ToSlash(repo), filepath.ToSlash(strings.TrimSpace(string(golean)))))
 	sum, err := os.ReadFile(filepath.Join(repo, "go.sum"))
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +234,7 @@ func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
 	return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(check.Spec())
 }
 `)
-	generated := []string{"check/pass_gen.go", "compile/pass_gen.go", "compile/pass_gen.lean", "mode/lean.gen.go", "tree/ir_gen.go"}
+	generated := []string{"check/pass_gen.go", "compile/pass_gen.go", "mode/lean.gen.go", "tree/ir_gen.go"}
 	prefixed := func(action string) []string {
 		var lines []string
 		for _, name := range generated {
@@ -236,13 +242,10 @@ func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
 		}
 		return lines
 	}
-	f.expect(true, append(prefixed("Missing"), "Outdated lakefile.toml")...)
-	f.expect(false, append(prefixed("Created"), "Updated lakefile.toml")...)
+	f.expect(true, prefixed("Missing")...)
+	f.expect(false, prefixed("Created")...)
 	f.expect(true)
 	f.expect(false)
-	if !strings.Contains(f.files()["lakefile.toml"], "'compile.pass_gen'") {
-		t.Error("the model of the pipeline is not a Lake root")
-	}
 
 	f.replace("tree/ir_gen.go", "Value uint", "Value int")
 	f.expect(true, "Outdated tree/ir_gen.go")
@@ -252,12 +255,12 @@ func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
 	f.remove("check/spec.go")
 	f.remove("compile/spec.go")
 	f.write("mode/mode.go", "package mode\n")
-	f.expect(true, "Left over check/pass_gen.go", "Left over compile/pass_gen.go", "Left over compile/pass_gen.lean", "Left over mode/lean.gen.go", "Outdated lakefile.toml")
-	f.expect(false, "Deleted check/pass_gen.go", "Deleted compile/pass_gen.go", "Deleted compile/pass_gen.lean", "Deleted mode/lean.gen.go", "Updated lakefile.toml")
+	f.expect(true, "Left over check/pass_gen.go", "Left over compile/pass_gen.go", "Left over mode/lean.gen.go")
+	f.expect(false, "Deleted check/pass_gen.go", "Deleted compile/pass_gen.go", "Deleted mode/lean.gen.go")
 	f.expect(true)
 	files := f.files()
-	if files["check/model/check.go"] != project["check/model/check.go"] || strings.Contains(files["lakefile.toml"], "pass_gen") {
-		t.Error("cleanup removed too much or too little")
+	if files["check/model/check.go"] != project["check/model/check.go"] || files["lakefile.toml"] != lakefile {
+		t.Error("gosetta changed a file that it does not own")
 	}
 }
 

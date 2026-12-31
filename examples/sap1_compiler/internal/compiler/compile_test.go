@@ -63,7 +63,7 @@ func TestLineComments(t *testing.T) {
 func TestDiagnosticByteOffsetAfterComment(t *testing.T) {
 	const source = "//π\r\nfunc main(){ @ }"
 	offset := uint(strings.IndexByte(source, '@'))
-	result := Compile(build.Settings{}, []byte(source))
+	result := Compile(build.Settings{}, lean.ByteArrayFromBytes([]byte(source)))
 	if result.IsOk() {
 		t.Fatal("invalid source compiled successfully")
 	}
@@ -145,7 +145,7 @@ func TestRejectInvalidSource(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.body, func(t *testing.T) {
-			result := Compile(build.Settings{}, []byte("func main() { "+tc.body+" }"))
+			result := Compile(build.Settings{}, lean.ByteArrayFromBytes([]byte("func main() { "+tc.body+" }")))
 			if result.IsOk() {
 				t.Fatal("invalid source compiled successfully")
 			}
@@ -167,7 +167,7 @@ func compileListing(t *testing.T, source string) string {
 
 func compileListingWithSettings(t *testing.T, settings build.Settings, source []byte) string {
 	t.Helper()
-	result := Compile(settings, source)
+	result := Compile(settings, lean.ByteArrayFromBytes(source))
 	if !result.IsOk() {
 		t.Fatal(messages(result.Error().UnwrapOr(build.Diagnostics{})))
 	}

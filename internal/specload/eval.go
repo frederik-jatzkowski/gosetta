@@ -243,11 +243,6 @@ func (e *evaluator) reference(fn *types.Func, receiver, signature types.Type) *g
 	if receiver != nil {
 		ref.Receiver = e.types.Of(receiver)
 	}
-	if decl := e.declaration(fn); decl != nil && decl.Doc != nil {
-		for _, comment := range decl.Doc.List {
-			ref.Exported = ref.Exported || comment.Text == "//golean:export"
-		}
-	}
 	return ref
 }
 

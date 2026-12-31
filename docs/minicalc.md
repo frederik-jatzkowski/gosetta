@@ -402,10 +402,7 @@ Run these commands from the module root:
 
 ~~~console
 task gosetta:generate
-go tool go-lean transpile ./examples/minicalc/internal/optir
-go tool go-lean transpile ./examples/minicalc/internal/structured/model
-go tool go-lean transpile ./examples/minicalc/internal/analysis/deadcode/...
-go tool go-lean transpile ./examples/minicalc/internal/lowered/model
+go tool go-lean transpile ./examples/minicalc/...
 go test ./examples/minicalc/...
 lake build
 ~~~

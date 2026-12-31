@@ -515,14 +515,14 @@ func TestSuccessAndEmptyFailure(t *testing.T) {
  if !failed.IsSome() || !reflect.DeepEqual(failed.UnwrapOr(build.Diagnostics{}), build.Diagnostics{}) { t.Fatal(failed) }
 }
 `,
-		"Proof.lean": `import pipeline.pass_gen
-import collectpipeline.pass_gen
+		"Proof.lean": `import pipeline.pipeline
+import collectpipeline.collectpipeline
 import listcheck
-import nestedopaque.pass_gen
+import nestedopaque.nestedopaque
 import spanlower.spanlower
 
 open GoLean.«example.test/compiler/ast»
-open Gosetta.«example.test/compiler/pipeline»
+open GoLean.«example.test/compiler/pipeline»
 
 def leafLink (value : List UInt8) : Link := .More (.mk (.Leaf (.mk value [] none)) none)
 
@@ -536,7 +536,7 @@ def expectedDiagnostic (code : UInt8) (detail : UInt64) : GoLean.«example.test/
     some ⟨[102, 105, 120, 116, 117, 114, 101], detail, detail + 1⟩, detail⟩
 
 theorem allFindings :
-    Gosetta.«example.test/compiler/collectpipeline».Run .mk (Tree.Branch (.mk (leafLink [49]) (leafLink [50]) none))
+    GoLean.«example.test/compiler/collectpipeline».Run .mk (Tree.Branch (.mk (leafLink [49]) (leafLink [50]) none))
       = .error [expectedDiagnostic 97 1, expectedDiagnostic 98 2, expectedDiagnostic 99 3,
           expectedDiagnostic 100 4, expectedDiagnostic 101 5] := by
   cbv
@@ -565,20 +565,20 @@ local notation "Check" => GoLean.«example.test/compiler/opaquecheck/model».Che
 local notation "Lower" => GoLean.«example.test/compiler/opaquelower/model».Lower
 
 theorem opaqueComposition (checked : Check ⟨[⟨1⟩]⟩ = .ok true) (lowered : ∀ context, Lower context ⟨[⟨1⟩]⟩ = .ok ⟨[]⟩) :
-    Gosetta.«example.test/compiler/nestedopaque».Run .mk ⟨[⟨1⟩]⟩ = .ok ⟨[]⟩ := by
-  cbv
-  rw [checked]
-  cbv
-  rw [lowered]
-  rfl
+    GoLean.«example.test/compiler/nestedopaque».Run .mk ⟨[⟨1⟩]⟩ = .ok ⟨[]⟩ := by
+  have check : GoLean.«example.test/compiler/opaquecheck».Run ⟨[⟨1⟩]⟩ = .ok ⟨[⟨1⟩]⟩ := by cbv; rw [checked]; rfl
+  have lower : GoLean.«example.test/compiler/opaquelower».Run ⟨[⟨1⟩]⟩ = .ok ⟨[]⟩ := by cbv; rw [lowered]; rfl
+  simp [GoLean.«example.test/compiler/nestedopaque».Run, GoLean.«example.test/compiler/nestedopaque».RunTracked, GoLean.«example.test/compiler/opaquepipeline».RunTracked, check, lower, Except.toOption]
 
 theorem opaqueFailure (checked : Check ⟨[⟨1⟩]⟩ = .error []) :
-    Gosetta.«example.test/compiler/nestedopaque».Run .mk ⟨[⟨1⟩]⟩ = .error [] := by
-  cbv
-  rw [checked]
-  cbv
-  rw [checked]
-  rfl
+    GoLean.«example.test/compiler/nestedopaque».Run .mk ⟨[⟨1⟩]⟩ = .error [] := by
+  have check : GoLean.«example.test/compiler/opaquecheck».Run ⟨[⟨1⟩]⟩ = .error [] := by
+    cbv
+    rw [checked]
+    cbv
+    rw [checked]
+    rfl
+  simp [GoLean.«example.test/compiler/nestedopaque».Run, GoLean.«example.test/compiler/nestedopaque».RunTracked, GoLean.«example.test/compiler/opaquepipeline».RunTracked, check, Except.toOption]
 `,
 		"defs/defs_test.go": `package defs
 

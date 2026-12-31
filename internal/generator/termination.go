@@ -32,15 +32,17 @@ func measureRecursion(source string) string {
 	}
 	calls, steps := map[string][]string{}, map[string]bool{}
 	for _, name := range names {
-		called := map[*ast.Ident]bool{}
+		called, foreign := map[*ast.Ident]bool{}, map[*ast.Ident]bool{}
 		ast.Inspect(functions[name].Body, func(node ast.Node) bool {
 			switch node := node.(type) {
+			case *ast.SelectorExpr:
+				foreign[node.Sel] = true
 			case *ast.CallExpr:
 				if callee, ok := node.Fun.(*ast.Ident); ok {
 					called[callee] = true
 				}
 			case *ast.Ident:
-				if functions[node.Name] != nil {
+				if functions[node.Name] != nil && !foreign[node] {
 					calls[name] = append(calls[name], node.Name)
 					steps[node.Name] = steps[node.Name] || !called[node]
 				}

@@ -48,7 +48,7 @@ func (s *GraphAnalysisSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return s.generate(ctx, nil)
 }
 
-func (s *GraphAnalysisSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
+func (s *GraphAnalysisSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, error) {
 	if s.graph == nil {
 		return nil, fmt.Errorf("graph analysis requires a graph schema")
 	}
@@ -72,7 +72,7 @@ func (s *GraphAnalysisSpec) generate(ctx stageContext, model *leanPassModel) ([]
 		return nil, fmt.Errorf("analysis entry must be declared in %s", modelPath)
 	}
 	if model == nil {
-		model = &leanPassModel{ctx: ctx, module: ctx.Compiler.Module}
+		model = &passModel{ctx: ctx}
 	}
 	r := attrRender{ctx: ctx, imports: map[string]string{
 		leanImport: "lean", diagnosticsImport: "gosetta", modelPath: "model", "slices": "slices", "cmp": "cmp", "fmt": "fmt",
@@ -81,7 +81,7 @@ func (s *GraphAnalysisSpec) generate(ctx stageContext, model *leanPassModel) ([]
 	if err != nil {
 		return nil, err
 	}
-	leanName, _, err := model.helper(s.compute)
+	leanName, err := model.helper(s.compute)
 	if err != nil {
 		return nil, err
 	}

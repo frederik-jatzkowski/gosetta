@@ -9,7 +9,7 @@ func (p *ValidationSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return p.generate(ctx, nil)
 }
 
-func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
+func (p *ValidationSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, error) {
 	nodes := []*Type{}
 	for _, check := range p.checks {
 		nodes = append(nodes, check.node)

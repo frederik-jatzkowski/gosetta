@@ -137,7 +137,7 @@ func (p *LowerSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return p.generate(ctx, nil)
 }
 
-func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
+func (p *LowerSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, error) {
 	if p.ir == nil {
 		return nil, fmt.Errorf("lowering requires an IR schema")
 	}

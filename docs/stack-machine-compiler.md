@@ -291,6 +291,6 @@ lake build
 ```
 
 The generated lexer and parser run as ordinary Go. The Lean build covers
-the AST, type annotation, folding, lowering, stack IR, and VM, including
-semantic preservation of folding. Go tests cover both traversal orders, and
+the AST, all passes and pipelines, the stack IR, and the VM. It proves semantic
+preservation of folding, and that parse and type errors stop the compiler. Go tests cover both traversal orders, and
 compilation and execution together.

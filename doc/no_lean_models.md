@@ -1,6 +1,6 @@
 # Roadmap: no Lean models in Gosetta
 
-**Status:** steps 1 to 3 are implemented. Each further step needs its own approved plan.
+**Status:** steps 1 to 4 are implemented. Each further step needs its own approved plan.
 
 ## Goal
 
@@ -83,16 +83,14 @@ slower and restricted the key types, also for compilers that don't use Lean.
 
 ### 4. Translate pipelines
 
-- Give each intermediate value its own variable.
-- Express a fixed point with `lean.FoldNUntil`, which was tested.
+**Implemented.**
 
-The settings functions of optional and fixed-point pipelines are the only
-helpers for which `gosetta generate` still requires `//golean:export`. This check
-moves to go-lean.
-
-Pipelines come last because they call every other kind of stage. Then
-`gosetta generate` writes no Lean files, and the code for Lake roots,
-Lean names and `lakefile.toml` can be deleted.
+- The generated Go has one variable per result and expresses a fixed point with
+  `lean.FoldNUntil`. go-lean got `Option.Get()` for this.
+- `gosetta generate` writes no Lean files and never reads `lakefile.toml`.
+- go-lean, not Gosetta, reports settings functions without a directive. They can
+  also be opaque.
+- `analysis.Validate` in SAP-1 is opaque until step 5.
 
 ### 5. Validations that read indexes
 

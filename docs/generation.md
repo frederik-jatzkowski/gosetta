@@ -79,7 +79,7 @@ return f.Pipeline(reachabilitypipeline.Spec(), deadlet.Spec())
 
 The enclosing driver calls the generated analysis driver with the current program and any earlier results the analysis requires. Here the analysis passes the projected graph to reachability, and the enclosing pipeline gives the original program and reachability index to the transform. Use direct producer specs where a dependency cannot be derived from the pass's upstream spec.
 
-An optional pipeline returns its declared input tree type. Its mandatory predicate is a named `//golean:export` function of type `func(Settings) bool` or a value-receiver method expression with that type.
+An optional pipeline returns its declared input tree type. Its mandatory predicate is a named, exported function of type `func(Settings) bool` or a value-receiver method expression with that type.
 
 ```go
 f := gosetta.Pipelines().OptionalFactory(build.Types())
@@ -113,9 +113,8 @@ A span carries a path and half-open byte offsets. Generated compiler
 code imports these runtime types from the compiler's own module. Spec factories
 and generation code use the `gosetta` tag.
 
-`go-lean transpile` translates the generated Go of definition, attribute,
-validation, transform and lowering passes and graph projections, so proofs about them are about the code that
-runs. For a pass in the package `internal/lowered`, it writes `lowered.lean` with
+Gosetta generates only Go. `go-lean transpile` translates all passes and
+pipelines, so proofs about them are about the code that runs. For a pass in the package `internal/lowered`, it writes `lowered.lean` with
 the namespace `GoLean.«<import path>»`, which contains `Run` and the
 functions for each sort, such as `lowerExpr`. Every other Go file in such a
 package must also be one that go-lean can model, except tests, specs and what
@@ -124,8 +123,12 @@ only opaque functions use.
 These functions recurse over the tree. In proofs, unfold one step with
 `rw [lowerExpr.eq_def]`. `cbv` evaluates a pass on a concrete tree.
 
-Gosetta itself writes a Lean model for each pipeline, with the same call order as
-the Go code. Nothing checks that the two agree.
+A pipeline contains `Run`, and `RunTracked` if it isn't an analysis pipeline.
+`RunTracked` returns a `Step` with the final `Value` and whether a transform
+`Changed` it. To prove something about nested pipelines, first prove the result
+of each stage, then unfold the pipelines and simplify with these results. For
+example, [this proof](https://github.com/frederik-jatzkowski/gosetta/blob/main/examples/stack_machine_compiler/internal/compiler/compiler_proofs.lean)
+shows that parse and type errors stop the stack-machine compiler.
 
 Generated parsers, graph constructors and graph analyses are opaque functions.
 Lean knows their types and one assumed law each: `diagnosticStage` for the errors
@@ -133,6 +136,5 @@ of a parser, [`resolvesKeys`](graphs.md#use-the-graph-in-lean) for `NewGraph`, a
 `indexesEntries` for the index of an analysis. The law is in the namespace
 `GoLean.«<import path>».Assumptions`.
 
-Mark the local diagnostic constructor with `//golean:export`.
-
-Gosetta places its generated Lean pass roots in the managed Lake library with the most specific matching local `srcDir`. Define distinct source directories and use a managed roots block for each library. Gosetta preserves handwritten roots and go-lean managed roots.
+Mark the local diagnostic constructor and the settings functions of optional and
+fixed-point pipelines with `//golean:export`, or `//golean:opaque`.

@@ -29,11 +29,28 @@ func TestFixedPointSettingsLimit(t *testing.T) {
 	}
 	ctx := stageContext{StageLocation: stageLocation{Package: "fixture"}}
 	ctx.Compiler.Diagnostic = packages.typ(testSettings, "Diagnostic")
-	source := renderGoPipeline(ctx, settings, resolver, output)[0].Source
+	source := renderPipeline(ctx, settings, resolver, output)[0].Source
 	if strings.Count(source, "Limit(settings)") != 1 ||
-		!strings.Contains(source, "for remaining :=") ||
-		!strings.Contains(source, "if !round.Changed { break }") {
+		!strings.Contains(source, "lean.FoldNUntil(") ||
+		!strings.Contains(source, "Stop: !round.Changed") {
 		t.Fatalf("expected one limit evaluation and early exit in the round loop:\n%s", source)
+	}
+}
+
+// Go rejects unused variables, but the stage can still fail.
+func TestUnusedResultKeepsFailure(t *testing.T) {
+	packages := newTestPackages(t)
+	input := pipelineValue{typ: types.Typ[types.Int], goRef: "input"}
+	stage := specLocation{StageLocation: stageLocation{ImportPath: "fixture.test/check"}}
+	resolver := &pipelineResolver{input: input, calls: []pipelineCall{{
+		owner: stage, entry: "Run", fallible: true, inputs: []pipelineValue{input}, primary: pipelineValue{goRef: "value0"},
+	}}}
+	ctx := stageContext{StageLocation: stageLocation{Package: "fixture"}}
+	ctx.Compiler.Diagnostic = packages.typ(testSettings, "Diagnostic")
+	source := renderPipeline(ctx, packages.typ(testSettings, "Settings"), resolver, input)[0].Source
+	if strings.Contains(source, "value0") || !strings.Contains(source, "if result0.IsErr()") ||
+		!strings.Contains(source, "Step{Value: input, Changed: false}") {
+		t.Fatalf("unexpected driver:\n%s", source)
 	}
 }
 

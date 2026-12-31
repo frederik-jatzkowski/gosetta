@@ -66,9 +66,9 @@ func TestAnalysisDriverBindsNestedInputsAndPublishesResults(t *testing.T) {
 	}
 	ctx := stageContext{StageLocation: stageLocation{Package: "parent"}}
 	ctx.Compiler.Diagnostic = diagnostic
-	generated := renderGoPipeline(ctx, settings, resolver, output)[0].Source
+	generated := renderPipeline(ctx, settings, resolver, output)[0].Source
 	if !strings.Contains(generated, ".Run(settings, input, value0.Value0)") ||
-		!strings.Contains(generated, "if failure := result1.Error(); failure.IsSome() { return lean.Err[") ||
+		!strings.Contains(generated, "if result1.IsErr() { return lean.Err[Step](result1.Error().Get()) }") ||
 		!strings.Contains(generated, ".Run(input, value1.Value0)") {
 		t.Fatalf("unexpected enclosing driver:\n%s", generated)
 	}
@@ -77,9 +77,9 @@ func TestAnalysisDriverBindsNestedInputsAndPublishesResults(t *testing.T) {
 		callback:  settingsCallable{pkg: settings.PkgPath(), function: "Limit"},
 		iterative: true,
 	}
-	generated = renderGoPipeline(ctx, settings, resolver, output)[0].Source
+	generated = renderPipeline(ctx, settings, resolver, output)[0].Source
 	_, round, found := strings.Cut(generated, "func runRound(")
-	if !found || !strings.Contains(generated, "result := runRound(settings, current.Value)") ||
+	if !found || !strings.Contains(generated, "result := runRound(state.Settings, state.Step.Value)") ||
 		!strings.Contains(round, ".Run(settings, input)") ||
 		!strings.Contains(round, ".Run(settings, input, value0.Value0)") ||
 		!strings.Contains(round, ".Run(input, value1.Value0)") {

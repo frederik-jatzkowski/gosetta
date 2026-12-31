@@ -176,7 +176,7 @@ func (p *attrTree) generateTree() (specLocation, []SourceFile, error) {
 	}
 	file := r.file(declarations.String())[0]
 	file.Filename = "model/types_gen.go"
-	return location, specializeDiagnostics([]SourceFile{file}, compiler, nil), nil
+	return location, specializeDiagnostics([]SourceFile{file}, compiler), nil
 }
 
 // prepare locates the AST of a pass over this tree. Selected node types name its

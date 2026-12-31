@@ -29,7 +29,7 @@ type attrSort struct {
 
 type attrRender struct {
 	ctx     stageContext
-	model   *leanPassModel
+	model   *passModel
 	imports map[string]string
 	inputs  map[string]string
 	ast     string
@@ -278,7 +278,7 @@ func (p *AttrSpec) render(ctx stageContext) ([]SourceFile, error) {
 	return p.generate(ctx, nil)
 }
 
-func (p *AttrSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
+func (p *AttrSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, error) {
 	if p.typ == nil || !token.IsExported(p.attribute) || !token.IsIdentifier(p.attribute) {
 		return nil, fmt.Errorf("attribute requires an exported field name and type")
 	}

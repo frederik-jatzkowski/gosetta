@@ -5,11 +5,6 @@ import "strings"
 // optionalWalker names the generated function that visits an optional child.
 func optionalWalker(sort string) string { return "optional" + sort }
 
-// leanOptionalWalker names its counterpart in a Lean model.
-func leanOptionalWalker(prefix, sort string) string {
-	return leanIdent(prefix + ":optional:" + sort)
-}
-
 // childSorts returns the sorts of the selected fields in order of appearance.
 func childSorts(sorts []attrSort, selected func(attrField) bool) []string {
 	var names []string

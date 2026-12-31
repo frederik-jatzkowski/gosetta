@@ -17,7 +17,7 @@ type ownedSpec interface {
 
 func (s specSource) sourceLocation() (specLocation, error) { return s.location() }
 
-// Render renders a spec into another package than its own, without a Lean model.
+// Render renders a spec into another package than its own, without a model package.
 func (g *Generator) Render(spec any, location StageLocation) ([]SourceFile, error) {
 	owned, err := ownerOf(spec)
 	if err != nil {
@@ -46,11 +46,11 @@ func (g *Generator) Render(spec any, location StageLocation) ([]SourceFile, erro
 		}
 	}
 	files, err := owned.render(ctx)
-	return specializeDiagnostics(files, compiler, nil), err
+	return specializeDiagnostics(files, compiler), err
 }
 
 // dependencyLocations returns the packages of the specs that a spec refers to,
-// and which of them have a Lean model.
+// and which of them have a model package.
 func dependencyLocations(spec ownedSpec) (locations map[string]stageLocation, modeled map[string]bool, err error) {
 	deps, err := dependenciesFor(spec)
 	if err != nil {
@@ -222,7 +222,7 @@ type Output struct {
 	Files    []SourceFile
 }
 
-// Generate renders the Go and Lean files of a spec.
+// Generate renders the files of a spec.
 func (g *Generator) Generate(spec any) (Output, error) {
 	if tree, ok := spec.(*AttrTreeSpec); ok {
 		location, files, err := tree.generateTree()
@@ -297,17 +297,12 @@ func (g *Generator) generate(spec ownedSpec, location specLocation) ([]SourceFil
 			}
 		}
 	}
-	model := leanPassModel{module: location.Module, ctx: ctx, modeledStages: modeled}
+	model := passModel{ctx: ctx, modeledStages: modeled}
 	build := func() ([]SourceFile, error) { return spec.render(ctx) }
 	if builder, ok := spec.(interface {
-		generate(stageContext, *leanPassModel) ([]SourceFile, error)
+		generate(stageContext, *passModel) ([]SourceFile, error)
 	}); ok {
 		if syntax, ok := spec.(syntaxBuilder); !ok || syntax.parser {
-			layout, err := readLakeLayout(location.Root)
-			if err != nil {
-				return nil, err
-			}
-			model.layout = layout
 			build = func() ([]SourceFile, error) { return builder.generate(ctx, &model) }
 		}
 	}
@@ -329,28 +324,10 @@ func (g *Generator) generate(spec ownedSpec, location specLocation) ([]SourceFil
 	if err != nil {
 		return nil, err
 	}
-	files = specializeDiagnostics(files, compiler, model.layout)
-	if model.layout != nil && model.layout.err != nil {
-		return nil, model.layout.err
-	}
-	for _, file := range files {
-		if strings.HasSuffix(file.Filename, ".lean") {
-			if _, _, err := model.layout.locate(filepath.FromSlash(location.relative())); err != nil {
-				return nil, err
-			}
-		}
-	}
+	files = specializeDiagnostics(files, compiler)
 	if isAttribute {
 		// The tree package already generated these declarations for the helpers.
 		files = slices.DeleteFunc(files, func(file SourceFile) bool { return file.Filename == "model/types_gen.go" })
 	}
 	return files, nil
-}
-
-// relative returns the directory of the package in its module.
-func (l Location) relative() string {
-	if l.ImportPath == l.Module {
-		return "."
-	}
-	return strings.TrimPrefix(l.ImportPath, l.Module+"/")
 }

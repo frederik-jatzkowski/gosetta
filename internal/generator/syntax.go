@@ -354,7 +354,7 @@ func (b syntaxBuilder) render(ctx stageContext) ([]SourceFile, error) {
 	return b.generate(ctx, nil)
 }
 
-func (b syntaxBuilder) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
+func (b syntaxBuilder) generate(ctx stageContext, model *passModel) ([]SourceFile, error) {
 	grammar, err := b.spec.compileGrammar()
 	if err != nil {
 		return nil, err

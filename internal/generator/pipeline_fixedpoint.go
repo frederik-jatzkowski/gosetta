@@ -37,11 +37,7 @@ func (p *FixedPointPipelineSpec) pipelineDetails() (*Type, []pipelineStep) {
 }
 
 func (p *FixedPointPipelineSpec) render(ctx stageContext) ([]SourceFile, error) {
-	return nil, fmt.Errorf("fixed-point pipeline %s requires a Go and Lean module", ctx.ImportPath)
-}
-
-func (p *FixedPointPipelineSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
-	return buildPipeline(p, model)
+	return buildPipeline(p, ctx)
 }
 
 type fixedPointPipelineDescription interface {

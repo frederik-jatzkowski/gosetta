@@ -33,6 +33,8 @@ type validator struct {
 }
 
 // Validate checks edge and definition invariants before instruction selection.
+//
+//golean:opaque
 func Validate(settings build.Settings, program ssa.Program) lean.Result[ssa.Program, build.Diagnostics] {
 	result := Run(settings, program)
 	if failure := result.Error(); failure.IsSome() {

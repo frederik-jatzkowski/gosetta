@@ -5,14 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
 
-	"github.com/frederik-jatzkowski/gosetta/internal/generator"
 	"github.com/frederik-jatzkowski/gosetta/internal/infrastructure/gowriter"
 )
 
@@ -127,8 +125,6 @@ func (l *loader) preload(paths []string) error {
 // changes compares the generated files with those on disk.
 func (l *loader) changes() ([]Change, error) {
 	var changes []Change
-	var models []string
-	deleted := map[string]bool{}
 	for _, path := range slices.Sorted(maps.Keys(l.packages)) {
 		p := l.packages[path]
 		relative, err := filepath.Rel(l.root, p.dir)
@@ -138,38 +134,16 @@ func (l *loader) changes() ([]Change, error) {
 		names := maps.Clone(p.owned)
 		for name, file := range p.generated {
 			names[name] = file.source
-			if isPassModel(name) {
-				models = append(models, filepath.Join(relative, name))
-			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(names)) {
 			change := Change{Path: filepath.Join(relative, name), Old: p.owned[name]}
 			if file := p.generated[name]; file != nil {
 				change.New = file.source
-			} else {
-				deleted[change.Path] = true
 			}
 			if change.New == nil || change.Old == nil || !bytes.Equal(change.Old, change.New) {
 				changes = append(changes, change)
 			}
 		}
-	}
-	slices.Sort(models)
-	before, after, err := generator.PassRoots(l.root, models, func(file string) (bool, error) {
-		if deleted[file] {
-			return false, nil
-		}
-		_, err := os.Stat(filepath.Join(l.root, file))
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return err == nil, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if !bytes.Equal(before, after) {
-		changes = append(changes, Change{Path: "lakefile.toml", Old: before, New: after})
 	}
 	return changes, nil
 }

@@ -2,7 +2,7 @@ version: "3"
 
 tasks:
   gosetta:generate:
-    desc: Generate the Gosetta compilers and their Lean models
+    desc: Generate the example compilers and translate them to Lean
     vars:
       # ./... skips testdata.
       TESTDATA: >-

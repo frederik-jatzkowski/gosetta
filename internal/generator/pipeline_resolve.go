@@ -13,7 +13,6 @@ const diagnosticsImport = "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 type pipelineValue struct {
 	typ      types.Type
 	goRef    string
-	lean     string
 	producer string
 }
 
@@ -99,7 +98,7 @@ func (r *pipelineResolver) resolve(steps []pipelineStep, current pipelineValue, 
 			return pipelineValue{}, nil, fmt.Errorf("%s has no primary input", owner.ImportPath)
 		}
 		if current.typ == nil {
-			r.input = pipelineValue{typ: params.At(first).Type(), goRef: "input", lean: "input"}
+			r.input = pipelineValue{typ: params.At(first).Type(), goRef: "input"}
 			current = r.input
 		}
 		if want := params.At(first).Type(); !sameType(current.typ, want) {
@@ -161,7 +160,7 @@ func (r *pipelineResolver) externalInput(producer string, typ types.Type) pipeli
 		}
 	}
 	name := fmt.Sprintf("input%d", len(r.external))
-	input := pipelineValue{typ: typ, goRef: name, lean: name, producer: producer}
+	input := pipelineValue{typ: typ, goRef: name, producer: producer}
 	r.external = append(r.external, input)
 	return input
 }
@@ -270,7 +269,7 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 			if err != nil {
 				return call, nil, err
 			}
-			call.published = append(call.published, pipelineValue{typ: field.Type(), goRef: id + "." + name, lean: fmt.Sprintf("%s.value%d", id, i), producer: key})
+			call.published = append(call.published, pipelineValue{typ: field.Type(), goRef: id + "." + name, producer: key})
 		}
 		return call, signature, nil
 	}
@@ -282,7 +281,7 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 		call.tracked = true
 	}
 	producer := step.(ownedSpec).producerKey()
-	call.primary = pipelineValue{typ: call.output, goRef: id, lean: id, producer: producer}
+	call.primary = pipelineValue{typ: call.output, goRef: id, producer: producer}
 	if attr, ok := step.(attributePass); ok {
 		index, err := attrIndexOf(attr.attributePass())
 		if err != nil {
@@ -293,8 +292,8 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 			if !ok || fields.NumFields() != 2 || fields.Field(0).Name() != "Program" || fields.Field(1).Name() != "Index" {
 				return call, nil, fmt.Errorf("stale indexed attribute result; expected Program and Index")
 			}
-			call.primary = pipelineValue{typ: fields.Field(0).Type(), goRef: id + ".Program", lean: id + ".«field:Program»", producer: producer}
-			call.side = pipelineValue{typ: fields.Field(1).Type(), goRef: id + ".Index", lean: id + ".«field:Index»", producer: producer}
+			call.primary = pipelineValue{typ: fields.Field(0).Type(), goRef: id + ".Program", producer: producer}
+			call.side = pipelineValue{typ: fields.Field(1).Type(), goRef: id + ".Index", producer: producer}
 		}
 	}
 	return call, signature, nil
