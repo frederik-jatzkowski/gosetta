@@ -11,8 +11,8 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/assembly"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/machine"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
-	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssacheck"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
 )
 
@@ -39,7 +39,7 @@ func TestParallelBackedgeTransfers(t *testing.T) {
 	done := ssa.MakeBlock(16, ssaList[ssa.Parameter](), ssaList(ssa.MakeOutput(left), ssa.MakeOutput(right)), ssa.MakeHalt())
 	program := ssa.MakeProgram(ssaList(entry, body, done))
 	settings := build.Settings{}
-	checked := analysis.Validate(settings, program)
+	checked := ssacheck.Run(settings, program)
 	if err := checked.Error(); err.IsSome() {
 		t.Fatal(messages(err.UnwrapOr(build.Diagnostics{})))
 	}
@@ -77,7 +77,7 @@ func TestInvalidSSA(t *testing.T) {
 		{"wrong edge arity", ssa.MakeBlock(24, ssaList(ssa.MakeParameter(ssa.Register{Site: 3})), ssaList[ssa.Instruction](), ssa.MakeHalt()), "argument count"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result := analysis.Validate(build.Settings{}, ssa.MakeProgram(ssaList(entry, yes, no, tc.join)))
+			result := ssacheck.Run(build.Settings{}, ssa.MakeProgram(ssaList(entry, yes, no, tc.join)))
 			if result.IsOk() || !strings.Contains(messages(result.Error().UnwrapOr(build.Diagnostics{})), tc.message) {
 				t.Fatalf("expected SSA error containing %q, got %q", tc.message, messages(result.Error().UnwrapOr(build.Diagnostics{})))
 			}

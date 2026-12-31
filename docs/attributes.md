@@ -26,7 +26,6 @@ supplies a rule for every declared variant:
 func Spec() *gosetta.AttrSpec {
     f := gosetta.Attributes().PassFactory(declaredtree.Spec(), resolved.Spec())
     return f.Pass(
-        f.Indices(),
         f.Rules(
             f.For[resolvedmodel.LetStmt]().
                 Compute(declaredmodel.InferDeclaredType).
@@ -67,11 +66,12 @@ The generated pass reports these errors itself, with the span of the node:
 | `attribute.duplicate_key` | `duplicate attribute key` | `IndexBy` selects the same key twice. |
 
 `IndexBy` stores a successful result under a key read from the input node.
-A downstream pass declares that dependency with `f.IndexFrom(producer)`
-in its `f.Indices(...)` block and passes the handle after the helper in
-`Compute(helper, index)`. The helper receives the concrete index after
-the node. With multiple indices, their order on the rule is the parameter
-order.
+A rule of a later pass names the producer after the helper, for example
+`Compute(inferredmodel.InferVarExpr, declared.Spec())`. The helper takes the
+node and then the index. With several producers, it takes the indexes in the
+order in which the rule names them. Checks of a
+[validation](validation.md#read-an-index) and rewrites of a
+[transform](transform.md#read-an-index) read indexes in the same way.
 
 A `Compute` helper that uses Go outside go-lean's subset can be opaque. See
 [the example for numbers](validation.md#use-go-that-go-lean-cannot-model).

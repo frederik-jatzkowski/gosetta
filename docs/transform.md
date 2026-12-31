@@ -72,14 +72,17 @@ Helpers may live in any package. For Lean, mark them with `//golean:export`, or
 as [opaque](validation.md#use-go-that-go-lean-cannot-model) if they use Go
 that go-lean cannot model.
 
-## Read a fact index
+## Read an index
 
-Pass the producer spec directly to
-`f.FromIndex(producer.Spec(), rewrite)` to bind it to a sort-level helper. The helper
-takes the typed index followed by the subtree and returns an optional
-replacement.
-Generated `Run` takes each referenced index after the tree, in order of its
-first use by a rule.
+Name the producers of the indexes after the helper:
+
+~~~go
+f.Rewrite(deadletmodel.ReplaceDeadLet, reachability.Spec())
+~~~
+
+The helper takes the subtree and then the indexes in the same order. The
+generated `Run` takes each index once, after the tree, in the order in which the
+rules first use them.
 
 MiniCalc uses this form to replace dead bindings with no-op statements.
 See the [graph analysis guide](graph-analysis.md) for the spec and the

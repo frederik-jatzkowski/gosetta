@@ -50,6 +50,14 @@ func (s Settings) ShouldEliminateUnreachableBlocks() bool {
 	return s.OptimizationLevel >= 1 && !s.DisableUnreachableBlockElimination
 }
 
+// ShouldCheckSSA reports whether every block is reachable after optimization.
+// Branch folding can leave unreachable blocks until a cleanup pass runs.
+//
+//golean:export
+func (s Settings) ShouldCheckSSA() bool {
+	return !s.ShouldFoldConstantBranches() || s.ShouldEliminateUnreachableBlocks()
+}
+
 //golean:export
 func (s Settings) MaxOptimizationIterations() uint {
 	if s.OptimizationLevel == 0 {

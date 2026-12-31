@@ -24,10 +24,8 @@ const (
 
 type transformDriver struct{ traversal transformTraversal }
 type transformRule struct {
-	sort   *Type
-	helper any
-	index  indexInput
-	input  *Type
+	helper  *Func
+	indexes []indexProducer
 }
 type transformRules struct{ entries []transformRule }
 
@@ -46,14 +44,11 @@ func (transformFactory) Driver(traversal transformTraversal) transformDriver {
 	return transformDriver{traversal: traversal}
 }
 
-// Rewrite registers a sort-level helper. Some replaces the subtree and counts
-// as a rewrite. None declines the rewrite.
-func (transformFactory) Rewrite(sort *Type, helper *Func) transformRule {
-	return transformRule{sort: sort, helper: helper}
-}
-
-func (transformFactory) FromIndex(sort, index *Type, producer indexProducer, rewrite *Func) transformRule {
-	return transformRule{sort: sort, helper: rewrite, index: indexFrom(producer), input: index}
+// Rewrite registers a sort-level helper, which takes the node and then the
+// index of each producer. Some replaces the subtree and counts as a rewrite.
+// None declines the rewrite.
+func (transformFactory) Rewrite(helper *Func, indexes ...indexProducer) transformRule {
+	return transformRule{helper: helper, indexes: indexes}
 }
 
 func (transformFactory) Rules(rules ...transformRule) transformRules {
@@ -70,81 +65,34 @@ func (p *TransformSpec) render(ctx stageContext) ([]SourceFile, error) {
 	}
 	sorts := make([]*Type, 0, len(p.rules.entries))
 	for _, rule := range p.rules.entries {
-		sorts = append(sorts, rule.sort)
+		fn, err := attrFunction(rule.helper)
+		if err != nil {
+			return nil, err
+		}
+		if typ := fn.Type; typ.NumIn() == 0 || typ.NumOut() != 1 || !slices.Equal(typ.Out(0).arguments("Option"), []*Type{typ.In(0)}) {
+			return nil, fmt.Errorf("transform helper %s must take a node and return a lean.Option of the same type", fn.qualifiedName())
+		}
+		sorts = append(sorts, fn.Type.In(0))
 	}
 	r, err := prepareTreePassFor(ctx, p.upstream, sorts, true)
 	if err != nil {
 		return nil, err
 	}
-	goRules := map[string]string{}
-	arguments := transformArguments{}
-	for _, rule := range p.rules.entries {
-		name := rule.sort.Name()
-		if _, exists := goRules[name]; exists {
+	rules := map[string]helperCall{}
+	arguments := indexArguments{}
+	for i, rule := range p.rules.entries {
+		name := sorts[i].Name()
+		if _, exists := rules[name]; exists {
 			return nil, fmt.Errorf("duplicate transform rule for %s", name)
 		}
-		goRules[name], _, err = r.helper(rule.helper)
-		if err != nil {
+		if rules[name], err = arguments.call(r, rule.helper, rule.indexes); err != nil {
 			return nil, err
 		}
-		if rule.input != nil {
-			input, err := arguments.bind(r, rule)
-			if err != nil {
-				return nil, err
-			}
-			goRules[name] += "(" + input + ", "
-		} else {
-			goRules[name] += "("
-		}
 	}
-	return p.renderGo(r, goRules, arguments), nil
+	return p.renderGo(r, rules, arguments), nil
 }
 
-type transformArguments struct {
-	names  []string
-	types  []*Type
-	stages []string
-}
-
-func (a *transformArguments) bind(r *attrRender, rule transformRule) (string, error) {
-	if rule.index.spec == nil {
-		return "", fmt.Errorf("invalid transform index dependency %q", rule.index.stage)
-	}
-	info, _, name, err := rule.index.spec.indexInfo()
-	if err != nil {
-		return "", err
-	}
-	path, err := r.indexOwner(rule.index.stage, rule.index.spec)
-	if err != nil {
-		return "", err
-	}
-	if info.key == nil || rule.input.Name() != name || rule.input.PkgPath() != path {
-		return "", fmt.Errorf("transform index %q has incompatible type %s", rule.index.stage, rule.input)
-	}
-	for i, stage := range a.stages {
-		if stage == rule.index.stage {
-			if a.types[i] != rule.input {
-				return "", fmt.Errorf("conflicting transform index types for %q", stage)
-			}
-			return a.names[i], nil
-		}
-	}
-	arg := fmt.Sprintf("index%d", len(a.names))
-	a.names = append(a.names, arg)
-	a.types = append(a.types, rule.input)
-	a.stages = append(a.stages, rule.index.stage)
-	return arg, nil
-}
-
-func (a transformArguments) goArgs(r *attrRender) (params, args string) {
-	for i, name := range a.names {
-		params += ", " + name + " " + r.typeName(a.types[i])
-		args += ", " + name
-	}
-	return params, args
-}
-
-func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, arguments transformArguments) []SourceFile {
+func (p *TransformSpec) renderGo(r *attrRender, rules map[string]helperCall, arguments indexArguments) []SourceFile {
 	var out strings.Builder
 	fmt.Fprintf(&out, "package %s\n", r.ctx.Package)
 	params, args := arguments.goArgs(r)
@@ -155,7 +103,7 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, argumen
 		return "step" + sort
 	}
 	for _, sort := range r.sorts {
-		if rules[sort.name] != "" && sort.hasSpan() {
+		if rules[sort.name].name != "" && sort.hasSpan() {
 			renderInheritSpan(&out, r, sort)
 		}
 		step := stepType(sort.name)
@@ -163,18 +111,18 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, argumen
 		rule := rules[sort.name]
 		done := func(value, changed string) string {
 			result := fmt.Sprintf("%s{Value: %s, Changed: %s}", step, value, changed)
-			if rule != "" && p.driver.traversal == transformBottomUp {
+			if rule.name != "" && p.driver.traversal == transformBottomUp {
 				return "rewrite" + sort.name + "(" + result + args + ")"
 			}
 			return result
 		}
-		if rule != "" && p.driver.traversal == transformBottomUp {
+		if rule.name != "" && p.driver.traversal == transformBottomUp {
 			fmt.Fprintf(&out, "\nfunc rewrite%s(rebuilt %s%s) %s {\n", sort.name, step, params, step)
 			renderTransformMatch(&out, sort, rule, "rebuilt.Value", step)
 			out.WriteString("return rebuilt\n}\n")
 		}
 		fmt.Fprintf(&out, "\nfunc walk%s(input ast.%s%s) %s {\n", sort.name, sort.name, params, step)
-		if rule != "" && p.driver.traversal == transformTopDown {
+		if rule.name != "" && p.driver.traversal == transformTopDown {
 			renderTransformMatch(&out, sort, rule, "input", step)
 		}
 		usesNode := slices.ContainsFunc(sort.variants, func(v attrVariant) bool {
@@ -201,14 +149,7 @@ func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, argumen
 	}
 	// The names of the helpers start with their kind, so that they differ for any
 	// two sorts. The state of a list step also carries the indexes for the walker.
-	var stateFields, stateArgs, stateValues, initial string
-	for i, name := range arguments.names {
-		field := strings.ToUpper(name[:1]) + name[1:]
-		stateFields += field + " " + r.typeName(arguments.types[i]) + "\n"
-		stateArgs += ", state." + field
-		stateValues += ", " + field + ": state." + field
-		initial += ", " + field + ": " + name
-	}
+	stateFields, stateValues, initial, stateArgs := arguments.stateFields(r)
 	for _, sort := range listSorts(r.sorts) {
 		fmt.Fprintf(&out, `
 type items%[1]s struct {
@@ -257,12 +198,12 @@ func renderStep(out *strings.Builder, name, tree string) {
 	fmt.Fprintf(out, "type %s struct {\nValue %s\nChanged bool\n}\n", name, tree)
 }
 
-func renderTransformMatch(out *strings.Builder, sort attrSort, rule, input, step string) {
+func renderTransformMatch(out *strings.Builder, sort attrSort, rule helperCall, input, step string) {
 	value := "replacement.UnwrapOr(" + input + ")"
 	if sort.hasSpan() {
 		value = "inheritSpan" + sort.name + "(" + value + ", " + input + ")"
 	}
-	fmt.Fprintf(out, "replacement := %s%s)\nif replacement.IsSome() { return %s{Value: %s, Changed: true} }\n", rule, input, step, value)
+	fmt.Fprintf(out, "replacement := %s\nif replacement.IsSome() { return %s{Value: %s, Changed: true} }\n", rule.render(input), step, value)
 }
 
 func (s attrSort) hasSpan() bool {

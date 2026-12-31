@@ -76,10 +76,9 @@ Source bytes
 The example's `spec.go` files connect these stages. Gosetta generates
 the IR types, traversals, drivers, and pipeline composition from those
 specs. Compiler-specific decisions live in Go model functions that the
-generated drivers call. An ordinary Go entry point invokes the
-generated frontend and semantic pipeline, the middle end with SSA
-validation, and the generated backend. The assembly writer formats the
-result for the CLI.
+generated drivers call. One generated pipeline runs all stages from the
+source bytes to machine IR. The assembly writer formats the result for
+the CLI.
 
 The two main optimization boundaries are SSA and machine IR. SSA
 retains definitions, uses, and control-flow edges, which makes it a
@@ -103,7 +102,7 @@ dependency explicit.
 ```go
 bindings := symbols.Spec()
 f := gosetta.Attributes().PassFactory(resolvedtree.Spec(), syntax.Spec())
-return f.Pass(f.Indices(), f.Rules(
+return f.Pass(f.Rules(
 	f.For[syntax.LetStmt]().FromDeclaration(bindings),
 	f.For[syntax.AssignStmt]().FromReference(bindings, syntax.AssignStmt.UseName),
 	f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
@@ -140,11 +139,17 @@ while the generated driver owns the stage interface.
 After optimization, a generated
 [graph projection](graph-projection.md) collects blocks and successor
 edges. A [graph analysis](graph-analysis.md) supplies dominance facts
-to the SSA validator. The validator checks definition order,
-dominance, types, and edge arguments in ordinary Go. The wrapper
-skips validation for the specific settings combination where constant
-branch folding is enabled and unreachable-block cleanup is disabled,
-because folding can leave blocks unreachable until cleanup runs.
+to a [validation](validation.md#read-an-index), which checks definition
+order, dominance, types, and edge arguments:
+
+```go
+return f.Pass(f.Check(validatemodel.CheckProgram, dominance.Spec()))
+```
+
+An optional pipeline runs the projection, the analysis, and the check. It
+skips them if constant branch folding is enabled and unreachable-block
+cleanup is disabled, because folding can leave blocks unreachable until
+cleanup runs.
 
 ## Simplify SSA with optional passes
 
@@ -265,8 +270,8 @@ pipeline.
   lets it return an optional replacement. Constant-expression
   folding owns one block. Slot allocation owns a program because
   liveness and data declarations span blocks.
-- **`GraphAnalysis.Pass` and `FromIndex`** connect a custom solver to
-  a generated fact index and a rewrite. In redundant-store
+- **`GraphAnalysis.Pass` and index arguments** connect a custom solver to
+  a generated fact index and a rewrite or check. In redundant-store
   elimination, the projection creates instruction points and
   successor edges. The analysis propagates known accumulator and RAM
   bytes, keeping a fact at a join only when reachable inputs agree.
@@ -279,7 +284,7 @@ pipeline.
 
 The custom optimization and lowering functions are pure Go models
 transpiled by go-lean. Settings predicates are modeled too. The CLI,
-assembly writer, test simulator, and handwritten SSA validator use
+assembly writer, test simulator, and opaque SSA check use
 ordinary Go. A successful Lean build checks the generated models and
 drivers together. The simulator tests check output on concrete
 programs. A proof of semantic preservation for each pass is outside

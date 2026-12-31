@@ -16,7 +16,7 @@ Use an attribute tree to add the same binding-key field to declaration and use v
 
 ```go
 f := gosetta.Attributes().PassFactory(resolvedtree.Spec(), syntax.Spec())
-return f.Pass(f.Indices(), f.Rules(
+return f.Pass(f.Rules(
     f.For[syntax.LetStmt]().FromDeclaration(symbols.Spec()),
     f.For[syntax.AssignStmt]().FromReference(symbols.Spec(), syntax.AssignStmt.UseName),
     f.For[syntax.VarExpr]().FromReference(symbols.Spec(), syntax.VarExpr.UseName),
@@ -27,8 +27,8 @@ In the example above, `resolvedtree.Spec()` targets those three variants and add
 
 ## Attach facts and diagnose at the right boundary
 
-Use an attribute pass when later stages need a fact on a node. `Compute` receives the rebuilt output variant with its children already annotated, which fits bottom-up tasks such as expression type inference or subtree width. When another pass needs to look up a fact by binding identity, publish it with `IndexBy` and declare the dependency with `IndexFrom`. Use the selector on the input variant for the key.
+Use an attribute pass when later stages need a fact on a node. `Compute` receives the rebuilt output variant with its children already annotated, which fits bottom-up tasks such as expression type inference or subtree width. When another pass needs to look up a fact by binding identity, publish it with `IndexBy`, using the selector on the input variant for the key. Name the producer after the helper that reads it, for example `Compute(InferVarExpr, declared.Spec())`. The helper takes the node and then the index.
 
-Use validation for checks that preserve the input tree. For example, infer initializer types first, then compare them with declared types in a validation pass. Use a collecting pass if users should see independent failures in one run. Validation visits children first, and a failure in an earlier pipeline stage can prevent any later validation checks. Test diagnostic order when it's part of the compiler's interface.
+Use validation for checks that preserve the input tree. A check can read indexes too, as in `f.Check(checkUnused, uses.Spec())`. For example, infer initializer types first, then compare them with declared types in a validation pass. Use a collecting pass if users should see independent failures in one run. Validation visits children first, and a failure in an earlier pipeline stage can prevent any later validation checks. Test diagnostic order when it's part of the compiler's interface.
 
 Keep unresolved names and invalid types out of the IR that assumes they were checked. If type checking and construction fit in one mapping, use fallible lowering callbacks to report diagnostics while constructing the typed IR.

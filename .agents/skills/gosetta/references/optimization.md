@@ -14,7 +14,7 @@ For example, to remove unreachable blocks:
 
 1. Define block vertices keyed by block ID, successor edges, and an entry root. Write one projection helper that gathers them from the SSA tree.
 2. Register a named analysis that takes the generated graph and returns keyed fact entries. Define what an absent fact means. A rewrite can keep a block when the lookup gives no usable result.
-3. Wrap projection and analysis in `Pipelines().AnalysisFactory(build.Types()).Analysis(project.Spec(), reachability.Spec())`. Put that group before the prune pass. Use `FromIndex(reachability.Spec(), prune)` so pruning can read both the current SSA program and the index.
+3. Wrap projection and analysis in `Pipelines().AnalysisFactory(build.Types()).Analysis(project.Spec(), reachability.Spec())`. Put that group before the prune pass. Use `f.Rewrite(prune, reachability.Spec())` so pruning can read both the current SSA program and the index.
 
 Keep a fact producer close to its consumer in the pipeline. After a rewrite changes the graph or the meaning of its keys, recompute the affected facts before another pass relies on them. At control-flow joins, propagate a known constant only when all reachable predecessors agree. For liveness, account for uses from every possible successor.
 

@@ -33,7 +33,7 @@ func Tree() *gosetta.IRSpec {
 // want "expected a named helper function"
 func NilHelper() *gosetta.ValidationSpec {
 	f := gosetta.Passes().ValidationFactory(Tree())
-	return f.Pass(f.Check[Node, bool, Diagnostic](nil))
+	return f.Pass(f.Check(nil))
 }
 
 // want "a function literal is not supported"

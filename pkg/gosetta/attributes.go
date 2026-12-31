@@ -36,8 +36,6 @@ type attrVariantFactory[A, S any] struct{}
 type attributeRule interface{ attributeRule() }
 type attributeValue[S any] struct{}
 type indexedAttribute[S any] struct{}
-type indexRef struct{}
-type attrIndices struct{}
 type attrRuleBlock struct{}
 
 func (attributeValue[S]) attributeRule()   {}
@@ -48,19 +46,19 @@ func (AttributeFactories) PassFactory[A any](output *AttrTreeSpec[A], upstream t
 	panic(notRun)
 }
 
-func (attrFactory[A]) IndexFrom(producer indexProducer) indexRef { panic(notRun) }
-
-func (attrFactory[A]) Indices(inputs ...indexRef) attrIndices { panic(notRun) }
-
 func (attrFactory[A]) Rules(rules ...attributeRule) attrRuleBlock { panic(notRun) }
 
-func (attrFactory[A]) Pass(inputs attrIndices, rules attrRuleBlock) *AttrSpec { panic(notRun) }
+func (attrFactory[A]) Pass(rules attrRuleBlock) *AttrSpec { panic(notRun) }
 
 func (attrFactory[A]) For[S any]() attrVariantFactory[A, S] { panic(notRun) }
 
 func (attrVariantFactory[A, S]) Use(value A) attributeValue[S] { panic(notRun) }
 
-func (attrVariantFactory[A, S]) Compute(fn any, inputs ...indexRef) attributeValue[S] { panic(notRun) }
+// Compute takes a function from the node and the index of each producer to a
+// lean.Result with the attribute.
+func (attrVariantFactory[A, S]) Compute(helper any, indexes ...indexProducer) attributeValue[S] {
+	panic(notRun)
+}
 
 func (attrVariantFactory[A, S]) FromDeclaration(table *DefSpec) attributeValue[S] { panic(notRun) }
 

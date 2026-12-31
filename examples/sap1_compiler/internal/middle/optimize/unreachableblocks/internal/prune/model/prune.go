@@ -24,7 +24,7 @@ func prepend(block ssa.Block, blocks lean.List[ssa.Block]) lean.List[ssa.Block] 
 }
 
 //golean:export
-func PruneProgram(index reachabilitymodel.Index, program ssa.Program) lean.Option[ssa.Program] {
+func PruneProgram(program ssa.Program, index reachabilitymodel.Index) lean.Option[ssa.Program] {
 	empty := lean.List[ssa.Block]{}
 	result := lean.FoldList(program.Blocks, retained{Reachability: index, Reversed: empty, Changed: false}, retain)
 	if !result.Changed {

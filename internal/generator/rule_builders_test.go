@@ -24,6 +24,8 @@ type ThirdToken struct{}
 func FirstCheck(Node) lean.Result[bool, lean.List[string]]
 func SecondCheck(Node) lean.Result[bool, lean.List[string]]
 func Initialize(Node) struct{}
+func Rename(Node, SecondIndex, FirstIndex) lean.Option[Node]
+func Shorten(Node, SecondIndex) lean.Option[Node]
 func Compute(Node, SecondIndex, FirstIndex) lean.Result[Text, lean.List[string]]
 type Diagnostics = lean.List[string]
 `)
@@ -80,7 +82,7 @@ func TestAttributeIndexBelongsToItsRule(t *testing.T) {
 	f := Attributes().PassFactory(p.typ(ruleFixtures, "Text"), nil, nil)
 	plain := f.For(p.typ(ruleFixtures, "Node")).Use(p.text("plain"))
 	indexed := plain.IndexBy(nil, p.method(ruleFixtures, "Node", "UseName"))
-	pass := f.Pass(f.Indices(), f.Rules(plain, indexed))
+	pass := f.Pass(f.Rules(plain, indexed))
 	if len(pass.rules) != 2 || pass.rules[0].indexed || !pass.rules[1].indexed {
 		t.Fatal(pass.rules)
 	}
@@ -88,11 +90,71 @@ func TestAttributeIndexBelongsToItsRule(t *testing.T) {
 
 func TestValidationKeepsCheckOrder(t *testing.T) {
 	p := newRuleFixtures(t)
-	node, first, second := p.typ(ruleFixtures, "Node"), p.fn(ruleFixtures, "FirstCheck"), p.fn(ruleFixtures, "SecondCheck")
+	first, second := p.fn(ruleFixtures, "FirstCheck"), p.fn(ruleFixtures, "SecondCheck")
 	f := Passes().ValidationFactory(nil)
-	pass := f.Pass(f.Check(node, nil, nil, first), f.Check(node, nil, nil, second))
-	if len(pass.checks) != 2 || pass.checks[0].helper != any(first) || pass.checks[1].helper != any(second) {
+	pass := f.Pass(f.Check(first), f.Check(second))
+	if len(pass.checks) != 2 || pass.checks[0].helper != first || pass.checks[1].helper != second {
 		t.Fatal(pass.checks)
+	}
+}
+
+func TestHelperSignatures(t *testing.T) {
+	p := newRuleFixtures(t)
+	text := p.typ(ruleFixtures, "Text")
+	first := attrIndexFixture{"first", "FirstIndex", text}
+	second := attrIndexFixture{"second", "SecondIndex", text}
+	ctx := stageContext{
+		StageLocation: stageLocation{ImportPath: ruleFixtures},
+		Dependencies:  map[string]stageLocation{"first": {ImportPath: ruleFixtures}, "second": {ImportPath: ruleFixtures}},
+	}
+	ctx.Compiler.Diagnostics = p.typ(ruleFixtures, "Diagnostics")
+	validation, transform := Passes().ValidationFactory(nil), Passes().TransformFactory(nil)
+	for _, test := range []struct {
+		render func(stageContext) ([]SourceFile, error)
+		want   string
+	}{
+		{validation.Pass(validation.Check(p.fn(ruleFixtures, "Rename"))).render, "validation helper " + ruleFixtures + ".Rename must take a node and return a lean.Result"},
+		{validation.Pass(validation.Check(p.fn(ruleFixtures, "Initialize"))).render, "Initialize must take a node and return a lean.Result"},
+		{transform.Pass(transform.Driver(transform.TopDown()), transform.Rules(transform.Rewrite(p.fn(ruleFixtures, "FirstCheck")))).render, "FirstCheck must take a node and return a lean.Option of the same type"},
+		{transform.Pass(transform.Driver(transform.TopDown()), transform.Rules(transform.Rewrite(nil))).render, "expected a named helper function"},
+	} {
+		if _, err := test.render(ctx); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("got %v, want %s", err, test.want)
+		}
+	}
+	renderer := &attrRender{ctx: ctx, imports: map[string]string{}, inputs: map[string]string{}}
+	for _, test := range []struct {
+		helper  string
+		indexes []indexProducer
+		want    string
+	}{
+		{"Rename", nil, "must take a node and 0 indexes"},
+		{"Rename", []indexProducer{second}, "must take a node and 1 indexes"},
+		{"Rename", []indexProducer{first, second}, "index argument 1 must be " + ruleFixtures + ".FirstIndex"},
+		{"Rename", []indexProducer{second, attrIndexFixture{stage: "first", name: "FirstIndex"}}, "first does not publish an index"},
+		{"Rename", []indexProducer{second, nil}, "missing index producer"},
+	} {
+		if _, err := new(indexArguments).call(renderer, p.fn(ruleFixtures, test.helper), test.indexes); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("got %v, want %s", err, test.want)
+		}
+	}
+	// Both helpers read the second index, which the pass takes only once.
+	arguments := indexArguments{}
+	for _, test := range []struct {
+		helper  string
+		indexes []indexProducer
+		want    string
+	}{
+		{"Shorten", []indexProducer{second}, "Shorten(node, index0)"},
+		{"Rename", []indexProducer{second, first}, "Rename(node, index0, index1)"},
+	} {
+		call, err := arguments.call(renderer, p.fn(ruleFixtures, test.helper), test.indexes)
+		if err != nil || !strings.HasSuffix(call.render("node"), test.want) {
+			t.Errorf("got %s, %v, want %s", call.render("node"), err, test.want)
+		}
+	}
+	if !slices.Equal(arguments.stages, []string{"second", "first"}) {
+		t.Errorf("got %v", arguments.stages)
 	}
 }
 
@@ -132,13 +194,10 @@ func TestAttributeComputeIndexArguments(t *testing.T) {
 	p := newRuleFixtures(t)
 	text, node, compute := p.typ(ruleFixtures, "Text"), p.typ(ruleFixtures, "Node"), p.fn(ruleFixtures, "Compute")
 	f := Attributes().PassFactory(text, nil, nil)
-	first := f.IndexFrom(attrIndexFixture{"first", "FirstIndex", text})
-	second := f.IndexFrom(attrIndexFixture{"second", "SecondIndex", text})
+	first := attrIndexFixture{"first", "FirstIndex", text}
+	second := attrIndexFixture{"second", "SecondIndex", text}
 	variant := f.For(node)
-	pass := f.Pass(f.Indices(first, second), f.Rules(variant.Compute(compute, second, first)))
-	if err := pass.validateIndices(); err != nil {
-		t.Fatal(err)
-	}
+	pass := f.Pass(f.Rules(variant.Compute(compute, second, first)))
 	ctx := stageContext{
 		StageLocation: stageLocation{ImportPath: ruleFixtures},
 		Dependencies: map[string]stageLocation{
@@ -148,25 +207,20 @@ func TestAttributeComputeIndexArguments(t *testing.T) {
 	}
 	ctx.Compiler.Diagnostics = p.typ(ruleFixtures, "Diagnostics")
 	renderer := &attrRender{ctx: ctx, imports: map[string]string{}, inputs: map[string]string{}}
-	for _, ref := range pass.indices {
-		if _, _, _, err := renderer.attributeIndexInput(ref); err != nil {
-			t.Fatal(err)
-		}
-	}
 	target := attrVariant{name: "Node"}
 	expr, _, _, err := renderer.ruleExpression(pass, target, pass.rules[0], nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(expr, ",entered.Input1,entered.Input0)") {
+	if !strings.HasSuffix(expr, ",entered.Input0,entered.Input1)") {
 		t.Fatalf("unexpected index argument order in %s", expr)
 	}
 	reversed := variant.Compute(compute, first, second).attribute()
 	if _, _, _, err := renderer.ruleExpression(pass, target, &reversed, nil); err == nil || !strings.Contains(err.Error(), "index argument 1") {
 		t.Fatalf("expected incompatible index argument, got %v", err)
 	}
-	pass.indices = f.Indices(first)
-	if err := pass.validateIndices(); err == nil || !strings.Contains(err.Error(), "undeclared index") {
-		t.Fatalf("expected undeclared index, got %v", err)
+	unindexed := variant.Compute(compute, attrIndexFixture{stage: "first", name: "FirstIndex"}, first).attribute()
+	if _, _, _, err := renderer.ruleExpression(pass, target, &unindexed, nil); err == nil || !strings.Contains(err.Error(), "does not publish an index") {
+		t.Fatalf("expected a missing index, got %v", err)
 	}
 }

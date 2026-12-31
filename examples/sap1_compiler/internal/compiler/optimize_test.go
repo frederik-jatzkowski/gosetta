@@ -7,11 +7,11 @@ import (
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
-	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize/constantbranchfolding"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize/copypropagation"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssacheck"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
 )
 
@@ -76,7 +76,7 @@ func TestConstantBranchFolding(t *testing.T) {
 					t.Fatalf("unexpected edge arguments %v", arguments)
 				}
 			}
-			if checked := analysis.Validate(settings, step.Value); !checked.IsOk() {
+			if checked := ssacheck.Run(settings, step.Value); !checked.IsOk() {
 				t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
 			}
 			repeated := optimize.RunTracked(settings, step.Value)
@@ -162,7 +162,7 @@ func TestUnreachableBlocks(t *testing.T) {
 				t.Fatalf("block order = %v, want %v", ids, tc.want)
 			}
 			if tc.settings.ShouldEliminateUnreachableBlocks() {
-				if checked := analysis.Validate(tc.settings, step.Value); !checked.IsOk() {
+				if checked := ssacheck.Run(tc.settings, step.Value); !checked.IsOk() {
 					t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
 				}
 			}
@@ -191,7 +191,7 @@ func TestCopyPropagationAcrossBlocks(t *testing.T) {
 				ssa.MakeEdge(16, ssaList(ssa.MakeParameter(value))))),
 	))
 	settings := build.Settings{OptimizationLevel: 1}
-	if checked := analysis.Validate(settings, program); !checked.IsOk() {
+	if checked := ssacheck.Run(settings, program); !checked.IsOk() {
 		t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
 	}
 	result := copypropagation.RunTracked(settings, program)
@@ -199,7 +199,7 @@ func TestCopyPropagationAcrossBlocks(t *testing.T) {
 	if !result.IsOk() || !step.Changed {
 		t.Fatal("expected copy propagation to change the program")
 	}
-	if checked := analysis.Validate(settings, step.Value); !checked.IsOk() {
+	if checked := ssacheck.Run(settings, step.Value); !checked.IsOk() {
 		t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
 	}
 	blocks := lean.FoldList(step.Value.Blocks, nil, func(block ssa.Block, blocks []ssa.Block) []ssa.Block {

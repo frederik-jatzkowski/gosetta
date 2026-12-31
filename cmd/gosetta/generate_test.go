@@ -395,7 +395,7 @@ import (
 
 func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), source.Spec())
-	return f.Pass(f.Indices(), f.Rules(f.For[source.Program]().Compute(helpers.Number)))
+	return f.Pass(f.Rules(f.For[source.Program]().Compute(helpers.Number)))
 }
 `,
 	"lowered/spec.go": `//go:build gosetta

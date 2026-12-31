@@ -77,9 +77,13 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 	if r.model == nil {
 		r.imports = modelRender.imports
 	}
-	for _, ref := range p.indices {
-		if _, _, _, err := r.attributeIndexInput(ref); err != nil {
-			return nil, err
+	for _, rule := range p.rules {
+		for _, index := range rule.indexes {
+			pkg, typ, err := r.indexType(index)
+			if err != nil {
+				return nil, err
+			}
+			r.bindDependency(pkg, typ)
 		}
 	}
 	r.imports[diagnosticsImport] = "gosetta"
@@ -327,15 +331,15 @@ func (r *attrRender) ruleExpression(p *AttrSpec, v attrVariant, rule *attrRule, 
 		if r.model != nil {
 			pkg = r.model.importPath()
 		}
-		if fn.IsVariadic() || fn.NumIn() != 1+len(rule.indices) || fn.NumOut() != 1 ||
+		if fn.IsVariadic() || fn.NumIn() != 1+len(rule.indexes) || fn.NumOut() != 1 ||
 			fn.In(0).PkgPath() != pkg || fn.In(0).Name() != v.name || fn.In(0).Kind() != reflect.Struct ||
 			!r.result(fn.Out(0), p.typ) {
-			return "", false, false, fmt.Errorf("helper %s must take output variant %s followed by its selected indices and return the compiler result", name, v.name)
+			return "", false, false, fmt.Errorf("helper %s must take output variant %s followed by its indexes and return the compiler result", name, v.name)
 		}
 		prepared := strings.Join(append(append([]string(nil), fields...), p.attribute+":"+r.zero(p.typ)), ",")
 		args := []string{v.name + "{" + prepared + "}"}
-		for i, ref := range rule.indices {
-			input, pkg, typ, err := r.attributeIndexInput(ref)
+		for i, index := range rule.indexes {
+			pkg, typ, err := r.indexType(index)
 			if err != nil {
 				return "", false, false, err
 			}
@@ -343,7 +347,7 @@ func (r *attrRender) ruleExpression(p *AttrSpec, v attrVariant, rule *attrRule, 
 			if param.PkgPath() != pkg || param.Name() != typ {
 				return "", false, false, fmt.Errorf("helper %s index argument %d must be %s.%s", name, i+1, pkg, typ)
 			}
-			args = append(args, "entered."+input)
+			args = append(args, "entered."+r.bindDependency(pkg, typ))
 		}
 		expr = name + "(" + strings.Join(args, ",") + ")"
 		fallible = true

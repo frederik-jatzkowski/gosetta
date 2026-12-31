@@ -11,5 +11,5 @@ import (
 
 func Spec() *gosetta.TransformSpec {
 	f := gosetta.Passes().TransformFactory(ssa.Spec())
-	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.FromIndex(reachability.Spec(), prunemodel.PruneProgram)))
+	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(prunemodel.PruneProgram, reachability.Spec())))
 }

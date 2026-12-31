@@ -11,7 +11,7 @@ import (
 // last digit of a number.
 //
 //golean:opaque
-func Expr(index lengthsmodel.AttributeIndex, expr lengthsmodel.Expr) lean.Option[lengthsmodel.Expr] {
+func Expr(expr lengthsmodel.Expr, index lengthsmodel.AttributeIndex) lean.Option[lengthsmodel.Expr] {
 	text := ""
 	switch node := expr.Case().(type) {
 	case lengthsmodel.Variable:

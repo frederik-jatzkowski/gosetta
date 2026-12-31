@@ -1,6 +1,6 @@
 # Roadmap: no Lean models in Gosetta
 
-**Status:** steps 1 to 4 are implemented. Each further step needs its own approved plan.
+**Status:** all steps are implemented.
 
 ## Goal
 
@@ -37,7 +37,7 @@ Lean files from Gosetta, about 3,800 lines:
 | 2 | Translate transforms | Gosetta | None | Transform models, `pkg/transform` |
 | 3 | A graph projection is one helper | Both | `Pass` takes one helper instead of collectors | Graph models |
 | 4 | Translate pipelines | Gosetta | None | Pipeline models, all Lean and Lake code in Gosetta |
-| 5 | Validations that read indexes | Gosetta | Adds an optional input to checks | Handwritten glue in SAP-1 |
+| 5 | Validations that read indexes | Both | Checks, rewrites and attribute rules take producers after the helper | `FromIndex`, `IndexFrom`, `Indices`, handwritten glue in SAP-1 and go-lean |
 
 ### 1. Opaque functions replace abstract ones
 
@@ -90,22 +90,29 @@ slower and restricted the key types, also for compilers that don't use Lean.
 - `gosetta generate` writes no Lean files and never reads `lakefile.toml`.
 - go-lean, not Gosetta, reports settings functions without a directive. They can
   also be opaque.
-- `analysis.Validate` in SAP-1 is opaque until step 5.
 
 ### 5. Validations that read indexes
 
-SAP-1 runs its SSA check in a handwritten function, because a check receives
-only a node and not the result of an analysis. If checks can take indexes, as
-attribute helpers can, the check becomes a stage, and an optional pipeline can
-skip it. Then `middle.Compile` and `compiler.Compile` need no logic of their
-own. go-lean also joins two pipelines by hand, which this step should examine.
+**Implemented.**
 
-This step doesn't depend on the others and can move forward.
+- Attribute rules, checks and rewrites follow one rule: the helper takes the node
+  and then its indexes, and the spec names the producers in the same order.
+
+  ```go
+  f.Check(checkmodel.CheckProgram, dominance.Spec(), types.Spec())
+  f.Rewrite(deadletmodel.ReplaceDeadLet, reachability.Spec())
+  f.For[resolved.VarExpr]().Compute(inferredmodel.InferVarExpr, declared.Spec())
+  ```
+
+- The SSA check of SAP-1 is a validation in an optional pipeline. The
+  handwritten functions `analysis.Validate`, `middle.Compile` and
+  `compiler.Compile` are gone.
+- One generated pipeline runs go-lean's frontend and translation, which
+  handwritten code joined before.
 
 ## Effect on HVIL
 
-The HVIL rebuild starts when all steps are done, so it isn't affected by
-breaking changes.
+The HVIL rebuild waited for all steps, so it isn't affected by breaking changes.
 
 ## Risks
 

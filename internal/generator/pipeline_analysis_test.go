@@ -53,7 +53,7 @@ func TestAnalysisDriverBindsNestedInputsAndPublishesResults(t *testing.T) {
 	pkg(producer.producerKey(), driver("producer", "type Results struct{ Value0 string; Value1 int }\n"+
 		"const AnalysisValue0Producer = \""+def.producerKey()+"\"\nconst AnalysisValue1Producer = \""+def.producerKey()+"\"", "int"))
 
-	sink := &AttrSpec{specSource: stage("sink"), indices: attrIndices{{producer: consumer}}}
+	sink := &AttrSpec{specSource: stage("sink"), rules: []*attrRule{{indexes: []indexProducer{consumer}}}}
 	pkg(sink.producerKey(), "package sink; func Run(int, bool) int")
 	resolver = newResolver(false)
 	output, _, err = resolver.resolve([]pipelineStep{producer, child, sink}, pipelineValue{}, nil)

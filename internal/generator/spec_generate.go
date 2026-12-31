@@ -142,12 +142,8 @@ func dependenciesFor(spec ownedSpec) ([]specDependency, error) {
 	case attributePass:
 		pass := spec.attributePass()
 		upstream = pass.upstream
-		for _, ref := range pass.indices {
-			if producer, ok := ref.producer.(ownedSpec); ok {
-				dependencies = append(dependencies, specDependency{spec: producer})
-			}
-		}
 		for _, rule := range pass.rules {
+			dependencies = append(dependencies, indexDependencies(rule.indexes)...)
 			if rule.table.spec != nil {
 				dependencies = append(dependencies, specDependency{rule.table.stage, rule.table.spec})
 			}
@@ -156,6 +152,9 @@ func dependenciesFor(spec ownedSpec) ([]specDependency, error) {
 		upstream = spec.upstream
 	case *ValidationSpec:
 		upstream = spec.upstream
+		for _, check := range spec.checks {
+			dependencies = append(dependencies, indexDependencies(check.indexes)...)
+		}
 	case *LowerSpec:
 		upstream = spec.upstream
 		dependencies = append(dependencies, specDependency{spec: spec.ir})
@@ -165,9 +164,7 @@ func dependenciesFor(spec ownedSpec) ([]specDependency, error) {
 	case *TransformSpec:
 		upstream = spec.upstream
 		for _, rule := range spec.rules.entries {
-			if index, ok := rule.index.spec.(ownedSpec); ok {
-				dependencies = append(dependencies, specDependency{rule.index.stage, index})
-			}
+			dependencies = append(dependencies, indexDependencies(rule.indexes)...)
 		}
 	case *GraphProjectionSpec:
 		upstream = spec.upstream

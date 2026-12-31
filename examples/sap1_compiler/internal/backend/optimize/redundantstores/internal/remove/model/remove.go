@@ -67,7 +67,7 @@ func prependFragment(fragment machine.Fragment, fragments lean.List[machine.Frag
 }
 
 //golean:export
-func RemoveRedundantStores(index knownrammodel.Index, program machine.Program) lean.Option[machine.Program] {
+func RemoveRedundantStores(program machine.Program, index knownrammodel.Index) lean.Option[machine.Program] {
 	empty := lean.List[machine.Fragment]{}
 	result := lean.FoldList(program.Fragments, fragmentRewrite{Index: index, Next: 0, Reversed: empty, Changed: false}, rewriteFragment)
 	if !result.Changed {

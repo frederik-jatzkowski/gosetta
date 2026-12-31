@@ -40,7 +40,7 @@ Generate reusable subpipelines at the boundaries clients need. A language tool c
 | Resolve and check names or types | Collect declarations and scopes with a definition pass. Attach binding keys, hints, or structural positions with attribute passes. Publish an index only when consumers need keyed lookup. For fresh registers, labels, or offsets, thread a state with a stateful attribute pass, such as unique node IDs. Use validation for checks that preserve the input tree. |
 | Change representation | Define and generate the target IR schema first. Use `Child`, `Splice`, and `Build` for structural mappings, whole-program `Compute` for SSA construction, or per-block `Compute` plus a root `Call` to assemble machine fragments. |
 | Rewrite the same representation | Pick top-down or bottom-up traversal and the smallest variant with enough information. Return `lean.None` when unchanged. Use an optional pipeline for a settings gate and a bounded fixed point when rewrites unlock one another. |
-| Compute control-flow or cross-node facts | Project the IR into a separate graph, run a graph analysis, and pass the published index to the consumer, for example with `FromIndex`. Group side producers in an analysis pipeline so the enclosing pipeline retains its current program. |
+| Compute control-flow or cross-node facts | Project the IR into a separate graph, run a graph analysis, and name the analysis after the helper that reads its index, for example `f.Check(helper, dominance.Spec())` or `f.Rewrite(helper, reachability.Spec())`. Group side producers in an analysis pipeline so the enclosing pipeline retains its current program. |
 
 ## Generate and test
 

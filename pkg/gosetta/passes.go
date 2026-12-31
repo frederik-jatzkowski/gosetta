@@ -2,10 +2,6 @@
 
 package gosetta
 
-import (
-	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
-)
-
 // ValidationSpec describes checks that run on an existing AST.
 type ValidationSpec struct{}
 
@@ -23,9 +19,9 @@ func (validationFactory) Pass(checks ...validationCheck) *ValidationSpec { panic
 // CollectingPass runs every check and returns failures in traversal order.
 func (validationFactory) CollectingPass(checks ...validationCheck) *ValidationSpec { panic(notRun) }
 
-func (validationFactory) Check[S, V, D any](helper func(S) lean.Result[V, lean.List[D]]) validationCheck {
-	panic(notRun)
-}
+// Check takes a function from a node and the index of each producer to a
+// lean.Result. The payload of a success is ignored.
+func (validationFactory) Check(helper any, indexes ...indexProducer) validationCheck { panic(notRun) }
 
 // DefSpec describes a pass that collects definitions and their scopes.
 type DefSpec struct{}
@@ -86,13 +82,10 @@ func (transformFactory) BottomUp() transformTraversal { panic(notRun) }
 
 func (transformFactory) Driver(traversal transformTraversal) transformDriver { panic(notRun) }
 
-// Rewrite registers a sort-level helper. Some replaces the subtree and counts
-// as a rewrite. None declines the rewrite.
-func (transformFactory) Rewrite[S any](helper func(S) lean.Option[S]) transformRule { panic(notRun) }
-
-func (transformFactory) FromIndex[S, I any](producer indexProducer, rewrite func(I, S) lean.Option[S]) transformRule {
-	panic(notRun)
-}
+// Rewrite takes a function from a node and the index of each producer to a
+// lean.Option of the same node type. Some replaces the subtree and counts as a
+// rewrite. None declines the rewrite.
+func (transformFactory) Rewrite(helper any, indexes ...indexProducer) transformRule { panic(notRun) }
 
 func (transformFactory) Rules(rules ...transformRule) transformRules { panic(notRun) }
 

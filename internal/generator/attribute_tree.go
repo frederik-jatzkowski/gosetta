@@ -205,35 +205,6 @@ func sameAttrUpstream(input, upstream treeSpec) bool {
 	return err == nil && first.producerKey() == second.producerKey()
 }
 
-func (p *AttrSpec) validateIndices() error {
-	declared := map[string]bool{}
-	for _, ref := range p.indices {
-		if ref.producer == nil {
-			return fmt.Errorf("missing index producer")
-		}
-		idx, _, _, err := ref.producer.indexInfo()
-		if err != nil {
-			return err
-		}
-		key := ref.producer.producerKey()
-		if idx.key == nil {
-			return fmt.Errorf("%s does not publish an index", key)
-		}
-		if declared[key] {
-			return fmt.Errorf("duplicate index declaration for %s", key)
-		}
-		declared[key] = true
-	}
-	for _, rule := range p.rules {
-		for _, ref := range rule.indices {
-			if ref.producer == nil || !declared[ref.producer.producerKey()] {
-				return fmt.Errorf("helper for %s uses an undeclared index", rule.node)
-			}
-		}
-	}
-	return nil
-}
-
 // indexOwner resolves the defining package of the generated index. Graph
 // analysis exposes an alias in its public stage package.
 func (r *attrRender) indexOwner(stage string, producer indexProducer) (string, error) {
@@ -252,17 +223,4 @@ func (r *attrRender) indexOwner(stage string, producer indexProducer) (string, e
 		return r.model.owner(stage), nil
 	}
 	return dep.ImportPath, nil
-}
-
-func (r *attrRender) attributeIndexInput(ref indexRef) (input, pkg, typ string, err error) {
-	stage := ref.producer.producerKey()
-	_, _, typ, err = ref.producer.indexInfo()
-	if err != nil {
-		return "", "", "", err
-	}
-	pkg, err = r.indexOwner(stage, ref.producer)
-	if err != nil {
-		return "", "", "", err
-	}
-	return r.bindDependency(pkg, typ), pkg, typ, nil
 }

@@ -12,7 +12,7 @@ import (
 
 func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(hintstree.Spec(), numbered.Spec())
-	return f.Pass(f.Indices(), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[numberedmodel.IntLit]().Compute(hintsmodel.OfIntLit),
 		f.For[numberedmodel.Add]().Compute(hintsmodel.OfAdd),
 		f.For[numberedmodel.Sub]().Compute(hintsmodel.OfSub),

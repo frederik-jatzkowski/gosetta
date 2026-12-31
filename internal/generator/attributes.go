@@ -13,7 +13,6 @@ type treeSpec interface {
 type AttrSpec struct {
 	specSource
 	tree      *attrTree
-	indices   attrIndices
 	upstream  treeSpec
 	attribute string
 	typ       *Type
@@ -28,24 +27,13 @@ type attrRule struct {
 	key     any
 	indexed bool
 	table   tableInput
-	indices []indexRef
+	indexes []indexProducer
 }
 
 // tableInput names a definition table dependency.
 type tableInput struct {
 	stage string
 	spec  *DefSpec
-}
-
-type indexProducer interface {
-	indexInfo() (attrIndex, *Type, string, error)
-	producerKey() string
-}
-
-// indexInput names a fact index dependency.
-type indexInput struct {
-	stage string
-	spec  indexProducer
 }
 
 type attrFactory struct {
@@ -57,19 +45,15 @@ type attrVariantFactory struct{ node *Type }
 type attributeRule interface{ attribute() attrRule }
 type attributeValue struct{ rule attrRule }
 type indexedAttribute struct{ rule attrRule }
-type indexRef struct{ producer indexProducer }
-type attrIndices []indexRef
 type attrRuleBlock []attributeRule
 
 // PassFactory creates rules for an attribute tree and its executable upstream.
 func (AttributeFactories) PassFactory(typ *Type, output *AttrTreeSpec, upstream treeSpec) attrFactory {
 	return attrFactory{typ, upstream, output}
 }
-func (attrFactory) IndexFrom(producer indexProducer) indexRef  { return indexRef{producer} }
-func (attrFactory) Indices(inputs ...indexRef) attrIndices     { return inputs }
 func (attrFactory) Rules(rules ...attributeRule) attrRuleBlock { return rules }
-func (f attrFactory) Pass(inputs attrIndices, rules attrRuleBlock) *AttrSpec {
-	spec := &AttrSpec{specSource: sourceOf(f.upstream), upstream: f.upstream, indices: inputs, typ: f.typ}
+func (f attrFactory) Pass(rules attrRuleBlock) *AttrSpec {
+	spec := &AttrSpec{specSource: sourceOf(f.upstream), upstream: f.upstream, typ: f.typ}
 	if f.output != nil {
 		spec.tree, spec.attribute = &f.output.attrTree, f.output.attribute
 	}
@@ -89,8 +73,11 @@ func (r attrVariantFactory) value(rule attrRule) attributeValue {
 func (r attrVariantFactory) Use(value Constant) attributeValue {
 	return r.value(attrRule{op: "value", input: value})
 }
-func (r attrVariantFactory) Compute(fn *Func, inputs ...indexRef) attributeValue {
-	return r.value(attrRule{op: "compute", input: fn, indices: inputs})
+
+// Compute takes a helper for the node, then the producers of the indexes that
+// the helper reads after the node.
+func (r attrVariantFactory) Compute(fn *Func, indexes ...indexProducer) attributeValue {
+	return r.value(attrRule{op: "compute", input: fn, indexes: indexes})
 }
 func (r attrVariantFactory) FromDeclaration(table *DefSpec) attributeValue {
 	return r.value(attrRule{op: "declaration", table: tableFrom(table)})
@@ -133,8 +120,8 @@ type ValidationSpec struct {
 }
 
 type validationCheck struct {
-	node   *Type
-	helper any
+	helper  *Func
+	indexes []indexProducer
 }
 type validationFactory struct{ upstream treeSpec }
 
@@ -151,8 +138,9 @@ func (f validationFactory) CollectingPass(checks ...validationCheck) *Validation
 	return &ValidationSpec{specSource: sourceOf(f.upstream), upstream: f.upstream, checks: checks, collecting: true}
 }
 
-func (validationFactory) Check(node, _, _ *Type, helper *Func) validationCheck {
-	return validationCheck{node, helper}
+// Check registers a helper, which takes the node and then the index of each producer.
+func (validationFactory) Check(helper *Func, indexes ...indexProducer) validationCheck {
+	return validationCheck{helper, indexes}
 }
 
 func tableFrom(spec *DefSpec) tableInput {
@@ -160,11 +148,4 @@ func tableFrom(spec *DefSpec) tableInput {
 		return tableInput{}
 	}
 	return tableInput{stage: spec.producerKey(), spec: spec}
-}
-
-func indexFrom(spec indexProducer) indexInput {
-	if spec == nil {
-		return indexInput{}
-	}
-	return indexInput{stage: spec.producerKey(), spec: spec}
 }

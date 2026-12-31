@@ -13,13 +13,11 @@ import (
 
 // Spec describes the inferred pass.
 func Spec() *gosetta.AttrSpec {
-
 	upstream := declared.Spec()
 	f := gosetta.Attributes().PassFactory(inferredtree.Spec(), upstream)
-	declaredTypes := f.IndexFrom(upstream)
-	return f.Pass(f.Indices(declaredTypes), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[declaredmodel.IntLit]().Use(types.Int),
-		f.For[declaredmodel.VarExpr]().Compute(inferredmodel.InferVarExpr, declaredTypes),
+		f.For[declaredmodel.VarExpr]().Compute(inferredmodel.InferVarExpr, upstream),
 		f.For[declaredmodel.GroupExpr]().Compute(inferredmodel.InferGroupExpr),
 		f.For[declaredmodel.AddExpr]().Compute(inferredmodel.InferAddExpr),
 		f.For[declaredmodel.MulExpr]().Compute(inferredmodel.InferMulExpr),

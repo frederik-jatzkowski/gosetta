@@ -11,5 +11,5 @@ import (
 
 func Spec() *gosetta.TransformSpec {
 	f := gosetta.Passes().TransformFactory(machine.Spec())
-	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.FromIndex(knownram.Spec(), removemodel.RemoveRedundantStores)))
+	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(removemodel.RemoveRedundantStores, knownram.Spec())))
 }

@@ -120,5 +120,5 @@ func MixedTargets() *gosetta.StatefulAttrSpec {
 func OrdinaryPassOnAllVariants() *gosetta.AttrSpec {
 	tree := gosetta.Attributes().TreeFactory[uint64]()
 	f := gosetta.Attributes().PassFactory(tree.From(numberedtree.Spec(), "Slot", tree.OnAll()), numbered.Spec())
-	return f.Pass(f.Indices(), f.Rules(f.For[numberedmodel.Number]().Use(1)))
+	return f.Pass(f.Rules(f.For[numberedmodel.Number]().Use(1)))
 }

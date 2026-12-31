@@ -21,11 +21,10 @@ type EntryBuild struct {
 	Reached lean.OrderedMap[uint, bool]
 	Without lean.Array[lean.OrderedMap[uint, bool]]
 	Entries lean.List[Entry]
-	NextKey uint64
 }
 
 func omitBlock(index uint, state EntryBuild) EntryBuild {
-	return EntryBuild{Graph: state.Graph, Reached: state.Reached, Without: state.Without.Push(reachabilitymodel.Reachable(state.Graph, index)), Entries: state.Entries, NextKey: state.NextKey}
+	return EntryBuild{Graph: state.Graph, Reached: state.Reached, Without: state.Without.Push(reachabilitymodel.Reachable(state.Graph, index)), Entries: state.Entries}
 }
 
 type DominatorBuild struct {
@@ -51,8 +50,8 @@ func computeEntry(index uint, state EntryBuild) EntryBuild {
 	reached := state.Reached.Find(index).UnwrapOr(false)
 	empty := lean.OrderedMap[uint64, bool]{}
 	fact := Fact{Reachable: reached, Dominators: dominators(index, state, reached, empty)}
-	entry := Entry{Key: state.NextKey, Fact: fact}
-	return EntryBuild{Graph: state.Graph, Reached: state.Reached, Without: state.Without, Entries: lean.Cons(entry, state.Entries), NextKey: state.NextKey + 1}
+	entry := Entry{Key: blockKey(state.Graph, index), Fact: fact}
+	return EntryBuild{Graph: state.Graph, Reached: state.Reached, Without: state.Without, Entries: lean.Cons(entry, state.Entries)}
 }
 
 func dominators(index uint, state EntryBuild, reached bool, empty lean.OrderedMap[uint64, bool]) lean.OrderedMap[uint64, bool] {
@@ -69,6 +68,6 @@ func dominators(index uint, state EntryBuild, reached bool, empty lean.OrderedMa
 func Compute(graph graphmodel.Graph) lean.List[Entry] {
 	count := graph.Blocks().Size()
 	initial := EntryBuild{Graph: graph, Reached: reachabilitymodel.Reachable(graph, count),
-		Without: lean.Array[lean.OrderedMap[uint, bool]]{}, Entries: lean.List[Entry]{}, NextKey: 0}
+		Without: lean.Array[lean.OrderedMap[uint, bool]]{}, Entries: lean.List[Entry]{}}
 	return lean.FoldN(count, lean.FoldN(count, initial, omitBlock), computeEntry).Entries
 }

@@ -46,7 +46,7 @@ func run(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
-	result := compiler.Compile(build.Settings{OptimizationLevel: *level}, lean.ByteArrayFromBytes(source))
+	result := compiler.Run(build.Settings{OptimizationLevel: *level}, lean.ByteArrayFromBytes(source))
 	if !result.IsOk() {
 		diagnostics := result.Error().UnwrapOr(build.Diagnostics{})
 		lean.FoldList(diagnostics, errOut, func(d build.Diagnostic, out io.Writer) io.Writer {

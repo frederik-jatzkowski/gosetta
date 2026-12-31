@@ -11,5 +11,5 @@ import (
 
 func Spec() *gosetta.TransformSpec {
 	f := gosetta.Passes().TransformFactory(lengths.Spec())
-	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.FromIndex(lengths.Spec(), replace.Expr)))
+	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(replace.Expr, lengths.Spec())))
 }

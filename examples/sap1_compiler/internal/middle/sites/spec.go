@@ -11,7 +11,7 @@ import (
 
 func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(sitestree.Spec(), typedir.Spec())
-	return f.Pass(f.Indices(), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[typedir.Program]().Compute(sitesmodel.WidthProgram),
 		f.For[typedir.Let]().Compute(sitesmodel.WidthLet),
 		f.For[typedir.Assign]().Compute(sitesmodel.WidthAssign),

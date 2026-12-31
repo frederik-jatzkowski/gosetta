@@ -1,3 +1,5 @@
+import examples.minicalc.internal.tooling.testdata.lists.indexed.compiler.compiler
+import examples.minicalc.internal.tooling.testdata.lists.indexed.all.all
 import examples.minicalc.internal.tooling.testdata.lists.opaque.compiler.compiler
 import examples.minicalc.internal.tooling.testdata.lists.stateful.compiler.compiler
 
@@ -55,5 +57,11 @@ theorem statefulComposition (issued replaced : GoLean.«github.com/frederik-jatz
     ∃ output, GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/maybe».RunTracked ⟨2⟩ input = .ok ⟨output, changed⟩ := by
   have enabled : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional/predicate».Enabled ⟨2⟩ = true := by cbv
   simp [GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/maybe».RunTracked, enabled, hissue, hreplace, Except.toOption]
+
+/-- A collecting validation passes both indexes through lists to its helpers. -/
+theorem checksReadIndexes (key) :
+    (GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/indexed/all».Run
+      (.ProgramNode (.mk [.FnDecl (.mk [102] [] none [.Let (.mk [97] none none key 1)] none)] none)) ⟨∅⟩ ⟨none⟩).toOption = none := by
+  cbv
 
 end OpaqueTests

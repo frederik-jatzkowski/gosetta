@@ -391,7 +391,6 @@ package collect
 
 import (
  "example.test/compiler/ast"
- "example.test/compiler/build"
  "example.test/compiler/collect/model"
  "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
@@ -400,7 +399,7 @@ func Spec() *gosetta.ValidationSpec {
  f := gosetta.Passes().ValidationFactory(ast.Spec())
  return f.CollectingPass(
   f.Check(collectmodel.Leaf),
-  f.Check[ast.Leaf, bool, build.Diagnostic](collectmodel.Second),
+  f.Check(collectmodel.Second),
   f.Check(collectmodel.Branch),
  )
 }

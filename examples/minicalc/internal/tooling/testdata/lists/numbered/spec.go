@@ -13,7 +13,7 @@ import (
 
 func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), resolved.Spec())
-	return f.Pass(f.Indices(), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[resolvedmodel.Number]().Compute(convert.Number),
 	))
 }

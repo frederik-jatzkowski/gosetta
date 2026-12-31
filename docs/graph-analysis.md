@@ -43,7 +43,7 @@ f := gosetta.Passes().TransformFactory(optir.Spec())
 
 return f.Pass(
     f.Driver(f.BottomUp()),
-    f.Rules(f.FromIndex(reachability.Spec(), deadletmodel.ReplaceDeadLet)),
+    f.Rules(f.Rewrite(deadletmodel.ReplaceDeadLet, reachability.Spec())),
 )
 ~~~
 

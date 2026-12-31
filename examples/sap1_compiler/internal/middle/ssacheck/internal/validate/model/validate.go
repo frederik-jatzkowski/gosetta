@@ -1,4 +1,4 @@
-package analysis
+package validatemodel
 
 import (
 	"fmt"
@@ -6,7 +6,6 @@ import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/dominance/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis/graph/model"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
 )
@@ -29,24 +28,17 @@ func identity(reg ssa.Register) valueID {
 type validator struct {
 	blocks      map[uint64][]ssa.Parameter
 	definitions map[valueID]location
-	facts       map[uint64]dominancemodel.Fact
+	facts       dominancemodel.Index
 }
 
-// Validate checks edge and definition invariants before instruction selection.
+// Valid is the payload of a successful check.
+type Valid struct{}
+
+// CheckProgram checks edge and definition invariants before instruction selection.
 //
 //golean:opaque
-func Validate(settings build.Settings, program ssa.Program) lean.Result[ssa.Program, build.Diagnostics] {
-	result := Run(settings, program)
-	if failure := result.Error(); failure.IsSome() {
-		return lean.Err[ssa.Program](failure.UnwrapOr(build.Diagnostics{}))
-	}
-	facts := result.Value().UnwrapOr(Results{})
-	v := validator{blocks: make(map[uint64][]ssa.Parameter), definitions: make(map[valueID]location), facts: make(map[uint64]dominancemodel.Fact)}
-	vertices := facts.Value0.Blocks()
-	for i := range vertices.Size() {
-		block := vertices.Get(i).UnwrapOr(graphmodel.Block{})
-		v.facts[block.ID] = facts.Value1.Lookup(uint64(i)).UnwrapOr(dominancemodel.Fact{})
-	}
+func CheckProgram(program ssa.Program, facts dominancemodel.Index) lean.Result[Valid, build.Diagnostics] {
+	v := validator{blocks: make(map[uint64][]ssa.Parameter), definitions: make(map[valueID]location), facts: facts}
 	blocks := asSlice(program.Blocks)
 	if len(blocks) == 0 || blocks[0].ID != 0 || !blocks[0].Parameters.IsEmpty() {
 		return invalid("entry must be the first block and have no parameters")
@@ -69,16 +61,16 @@ func Validate(settings build.Settings, program ssa.Program) lean.Result[ssa.Prog
 			return invalid(err.Error())
 		}
 	}
-	return lean.Ok[ssa.Program, build.Diagnostics](program)
+	return lean.Ok[Valid, build.Diagnostics](Valid{})
 }
 
 func asSlice[T any](list lean.List[T]) []T {
 	return lean.FoldList(list, nil, func(item T, values []T) []T { return append(values, item) })
 }
 
-func invalid(message string) lean.Result[ssa.Program, build.Diagnostics] {
+func invalid(message string) lean.Result[Valid, build.Diagnostics] {
 	diagnostic := build.NewDiagnostic("ssa", "ssa.invalid", message, lean.None[build.SourceSpan]())
-	return lean.Err[ssa.Program](lean.Cons(diagnostic, build.Diagnostics{}))
+	return lean.Err[Valid](lean.Cons(diagnostic, build.Diagnostics{}))
 }
 
 func blockDefinitions(block ssa.Block) []location {
@@ -122,7 +114,7 @@ func (v validator) checkUse(reg ssa.Register, block uint64, position int) error 
 		}
 		return nil
 	}
-	fact := v.facts[block]
+	fact := v.facts.Lookup(block).Get()
 	if !fact.Dominators.Find(def.Block).UnwrapOr(false) {
 		return fmt.Errorf("definition of %+v does not dominate block %d", reg, block)
 	}
@@ -130,7 +122,7 @@ func (v validator) checkUse(reg ssa.Register, block uint64, position int) error 
 }
 
 func (v validator) checkBlock(block ssa.Block) error {
-	if !v.facts[block.ID].Reachable {
+	if !v.facts.Lookup(block.ID).Get().Reachable {
 		return fmt.Errorf("unreachable SSA block %d", block.ID)
 	}
 	code := asSlice(block.Code)

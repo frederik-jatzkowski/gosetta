@@ -7,7 +7,7 @@ import (
 )
 
 //golean:export
-func ReplaceDeadLet(live reachabilitymodel.Index, stmt optir.Stmt) lean.Option[optir.Stmt] {
+func ReplaceDeadLet(stmt optir.Stmt, live reachabilitymodel.Index) lean.Option[optir.Stmt] {
 	switch node := stmt.Case().(type) {
 	case optir.Noop:
 		return lean.None[optir.Stmt]()

@@ -14,7 +14,7 @@ import (
 func Spec() *gosetta.AttrSpec {
 	table := bindings.Spec()
 	f := gosetta.Attributes().PassFactory(annotatedtree.Spec(), first.Spec())
-	return f.Pass(f.Indices(), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[first.Declare]().FromDeclaration(table),
 		f.For[first.Reference]().FromReference(table, first.Reference.UseName),
 		f.For[first.Program]().Compute(annotatedmodel.CheckRebuilt),

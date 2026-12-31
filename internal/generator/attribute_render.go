@@ -323,9 +323,6 @@ func (p *AttrSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, e
 			}
 		}
 	}
-	if err := p.validateIndices(); err != nil {
-		return nil, err
-	}
 	r, err := p.tree.prepare(ctx, p.upstream, nodes)
 	if err != nil {
 		return nil, err

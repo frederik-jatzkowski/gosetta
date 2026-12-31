@@ -48,6 +48,30 @@ return f.CollectingPass(
 )
 ```
 
+## Read an index
+
+A check can also read indexes from an
+[attribute pass](attributes.md) or a [graph analysis](graph-analysis.md). Name
+their producers after the helper:
+
+```go
+return f.Pass(
+    f.Check(checkInitializer),
+    f.Check(checkUnused, uses.Spec(), types.Spec()),
+)
+```
+
+The helper takes the node and then the indexes in the same order:
+
+```go
+func checkUnused(stmt typedmodel.LetStmt, uses usesmodel.Index, types typesmodel.AttributeIndex) lean.Result[valid, build.Diagnostics]
+```
+
+The producers have to run earlier in the pipeline. The generated `Run` takes
+each index once, after the tree, in the order in which the checks first use
+them. The [SAP-1 compiler](sap1-compiler.md) checks its SSA form with a
+dominance index.
+
 ## Traversal and diagnostic order
 
 The generator derives traversal from the upstream tree schema. It visits
@@ -78,7 +102,7 @@ as text. An attribute pass adds the value to the node:
 ```go
 func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), syntax.Spec())
-	return f.Pass(f.Indices(), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[syntax.Number]().Compute(convert.Number),
 	))
 }
@@ -123,6 +147,6 @@ go tool go-lean verify ./examples/minicalc/internal/validation
 | eDSL | Purpose |
 | --- | --- |
 | `Passes().ValidationFactory(upstream)` | Create a validation factory for a tree. |
-| `Check(helper)` | Describe a named function that takes the variant and returns `lean.Result[Payload, E]`. |
+| `Check(helper, producers...)` | Describe a named function that takes the variant, then the index of each producer, and returns `lean.Result[Payload, E]`. |
 | `Pass(checks...)` | Build a fail-fast pass. |
 | `CollectingPass(checks...)` | Build a pass that combines diagnostics from every failing check. |

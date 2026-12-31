@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
-	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/analysis"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize/comparebranches"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
+	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssacheck"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
 )
 
@@ -72,7 +72,7 @@ func TestCompareBranchesPreservesOtherUses(t *testing.T) {
 			if !result.IsOk() || step.Changed != tc.wantChanged {
 				t.Fatalf("changed = %v, want %v", step.Changed, tc.wantChanged)
 			}
-			if checked := analysis.Validate(settings, step.Value); !checked.IsOk() {
+			if checked := ssacheck.Run(settings, step.Value); !checked.IsOk() {
 				t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
 			}
 		})

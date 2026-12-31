@@ -140,7 +140,7 @@ func Spec() *gosetta.AttrSpec {
 	bindings := symbols.Spec()
 
 	f := gosetta.Attributes().PassFactory(resolvedtree.Spec(), syntax.Spec())
-	return f.Pass(f.Indices(), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[syntax.LetStmt]().FromDeclaration(bindings),
 		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
 	))
@@ -157,7 +157,7 @@ The binding table supplies scope and visibility at each occurrence.
 ~~~go
 func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), resolved.Spec())
-	return f.Pass(f.Indices(), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[resolvedmodel.IntLit]().Compute(convert.Integer),
 	))
 }
@@ -173,7 +173,7 @@ it uses Go's `strconv`, which go-lean cannot model.
 ~~~go
 func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(declaredtree.Spec(), numbered.Spec())
-	return f.Pass(f.Indices(), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[numberedmodel.LetStmt]().Compute(declaredmodel.InferDeclaredType).IndexBy(numberedmodel.LetStmt.UseDefKey),
 	))
 }
@@ -196,13 +196,11 @@ definition table continues to supply name bindings.
 
 ~~~go
 func Spec() *gosetta.AttrSpec {
-
 	upstream := declared.Spec()
 	f := gosetta.Attributes().PassFactory(inferredtree.Spec(), upstream)
-	declaredTypes := f.IndexFrom(upstream)
-	return f.Pass(f.Indices(declaredTypes), f.Rules(
+	return f.Pass(f.Rules(
 		f.For[declaredmodel.IntLit]().Use(types.Int),
-		f.For[declaredmodel.VarExpr]().Compute(inferredmodel.InferVarExpr, declaredTypes),
+		f.For[declaredmodel.VarExpr]().Compute(inferredmodel.InferVarExpr, upstream),
 		f.For[declaredmodel.GroupExpr]().Compute(inferredmodel.InferGroupExpr),
 		f.For[declaredmodel.AddExpr]().Compute(inferredmodel.InferAddExpr),
 		f.For[declaredmodel.MulExpr]().Compute(inferredmodel.InferMulExpr),
@@ -321,14 +319,14 @@ type Entry struct {
 }
 ~~~
 
-The bottom-up transform declares that index as a dependency:
+The bottom-up transform names the analysis whose index its helper reads:
 
 ~~~go
 f := gosetta.Passes().TransformFactory(optir.Spec())
 
 return f.Pass(
     f.Driver(f.BottomUp()),
-    f.Rules(f.FromIndex(reachability.Spec(), deadletmodel.ReplaceDeadLet)),
+    f.Rules(f.Rewrite(deadletmodel.ReplaceDeadLet, reachability.Spec())),
 )
 ~~~
 
