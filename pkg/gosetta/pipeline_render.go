@@ -256,8 +256,8 @@ func isAbstractPass(step pipelineStep) bool {
 		return p.abstract
 	case *LowerSpec:
 		return p.abstract
-	case *AttrSpec:
-		return p.abstract
+	case attributePass:
+		return p.attributePass().abstract
 	case *TransformSpec:
 		return p.abstract
 	default:
@@ -460,7 +460,7 @@ func renderLeanPipeline(model leanPassModel, settings reflect.Type, resolver *pi
 		case *ParserSpec, *DefSpec, *GraphAnalysisSpec:
 			callee = arguments[cursor] + ".operation"
 			cursor++
-		case *ValidationSpec, *LowerSpec, *AttrSpec, *TransformSpec:
+		case *ValidationSpec, *LowerSpec, attributePass, *TransformSpec:
 			if isAbstractPass(step) {
 				callee = arguments[cursor] + ".operation"
 				cursor++

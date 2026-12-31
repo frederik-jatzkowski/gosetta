@@ -9,7 +9,6 @@ directions describe proposed work beyond that example.
 | Reproducible setup | Exercise generation and verification from a clean checkout in CI using the pinned tool dependencies. |
 | A second language | Exercise nested scopes, several declaration kinds, and a typed desugaring pass in a complete example. Use the resulting specs to refine the public API. |
 | Optimization pipelines | Compose standalone [Transform passes](transform.md) and design bounded fixed-point execution. The stack-machine compiler already demonstrates one constant-folding sweep. |
-| Stateful lowering | Design explicit, typed lowering state for fresh temporaries and labels. Test evaluation order and single evaluation on a rewrite that requires both. |
 | Broader verification | Work with go-lean on typed parser abstraction. Use it to state downstream properties over a parser contract, then assess what it would take to verify that contract. |
 
 The [limitations](limitations.md) distinguish the working prototype from

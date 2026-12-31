@@ -17,6 +17,8 @@ func Spec() *gosetta.AttrTreeSpec[types.Type] {
 }
 ```
 
+`f.OnAll()` gives the field to every variant. It replaces the list of `On` targets.
+
 Generate that spec before compiling the pass and its helpers. The pass spec
 supplies a rule for every declared variant:
 
@@ -74,6 +76,60 @@ order.
 Add `.Abstract()` to the pass if a `Compute` helper uses Go that go-lean cannot
 model, and put that helper outside the `model` package. The pass can still
 publish an index. See [the example for numbers](validation.md#use-go-that-go-lean-cannot-model).
+
+## Carry a state through the tree
+
+A `Compute` helper sees only its own node, so it cannot count nodes or hand out
+unique names. A stateful pass also gives its helpers a state, and each helper
+returns the attribute together with the next state. This pass gives every node
+an ID:
+
+```go
+// identified/tree/spec.go
+func Spec() *gosetta.AttrTreeSpec[uint64] {
+	f := gosetta.Attributes().TreeFactory[uint64]()
+	return f.From(typedtree.Spec(), "ID", f.OnAll())
+}
+
+// identified/spec.go
+func Spec() *gosetta.StatefulAttrSpec {
+	f := gosetta.Attributes().StatefulPassFactory[uint64](identifiedtree.Spec(), typed.Spec())
+	return f.Pass(identifiedmodel.First, f.Rule(identifiedmodel.Next))
+}
+```
+
+```go
+package identifiedmodel
+
+type Step struct{ Attribute, State uint64 }
+
+//golean:export
+func First(_ typedmodel.Program) uint64 { return 1 }
+
+//golean:export
+func Next(id uint64) lean.Result[Step, build.Diagnostics] {
+	return lean.Ok[Step, build.Diagnostics](Step{Attribute: id, State: id + 1})
+}
+```
+
+- The type argument of `StatefulPassFactory` is the type of the state, a scalar
+  or a named struct. `First` computes the first state from the program.
+- `Rule` takes one helper for all variants that have the attribute. It receives
+  only the state. `Rules(f.For[S]().Compute(helper), ...)` takes one helper per
+  variant, which receives the state and the rebuilt output variant.
+- Helpers return a struct of your own with exactly the fields `Attribute` and
+  `State`, in a `lean.Result`.
+- The state visits children before their parent and lists from left to right.
+  Variants without the attribute pass it on unchanged. It is dropped at the end
+  of the pass.
+
+A lowering can use the IDs to name registers and labels, for example as a pair
+of a node's ID and a role. A pass that adds nodes invalidates the IDs, so number
+the tree after it.
+
+Stateful passes do not read or publish indices. If a helper needs a fact about
+another node, attach it with an ordinary attribute pass first. `.Abstract()`
+works as described above.
 
 Use a [validation pass](validation.md) to check the tree after the required
 attributes are available.

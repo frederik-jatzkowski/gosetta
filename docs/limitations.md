@@ -10,7 +10,7 @@ evaluated.
 | Lexing | Rules match byte patterns built from literals and character classes with simple repetition. See the [lexer guide](lexer.md) for the supported pattern syntax. |
 | Parsing | The grammar must fit LALR(1). The generator rejects unresolved conflicts. The scanner and parser stop at the first error. |
 | Analysis | Generated passes use flat enum payloads. Definition visibility uses entry and exit anchors. Each Attribute Pass adds one named field and rebuilds the tree. |
-| Lowering | Generated walks inherit typed context by default. A rule can derive a scoped context for a child. Threading updated state between rules, such as a counter for fresh IDs or labels, is still unsupported. |
+| Lowering | Generated walks inherit typed context by default. A rule can derive a scoped context for a child. Rules cannot thread an updated state. For fresh registers and labels, number the nodes with a [stateful attribute pass](attributes.md#carry-a-state-through-the-tree) before the lowering. |
 | Diagnostics | Fallible passes return shared diagnostics. Tokens, syntax nodes and attributed nodes carry byte spans, and IR nodes carry them if the schema declares `Span()`. Spans belong to whole nodes, so a duplicate `let x` points at its statement. `Path` stays empty because `Parse` receives only bytes. The driver adds the path when printing. |
 | Execution | The MiniCalc command compiles and executes a single file with `int64` arithmetic. The example targets its own stack VM. Driver code, runtime execution, and language-specific helpers are supplied by the compiler author. |
 

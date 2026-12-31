@@ -144,7 +144,10 @@ func prepareTreePassFor(ctx stageContext, upstream treeSpec, nodes []reflect.Typ
 	if upstream == nil || len(nodes) == 0 {
 		return nil, fmt.Errorf("pass requires an upstream AST and at least one rule")
 	}
-	ast := nodes[0].PkgPath()
+	return prepareTreePassIn(ctx, upstream, nodes[0].PkgPath(), nodes, sortRules)
+}
+
+func prepareTreePassIn(ctx stageContext, upstream treeSpec, ast string, nodes []reflect.Type, sortRules bool) (*attrRender, error) {
 	for _, node := range nodes {
 		if node.Kind() != reflect.Struct || ast == "" || node.PkgPath() != ast {
 			return nil, fmt.Errorf("%s is not a variant of the input AST", node)
@@ -311,20 +314,37 @@ func (p *AttrSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFil
 	if !sameAttrUpstream(p.tree.input, p.upstream) {
 		return nil, fmt.Errorf("attribute tree input does not match executable upstream")
 	}
+	if p.state != nil {
+		if err := p.state.validate(); err != nil {
+			return nil, err
+		}
+		if p.state.shared != nil {
+			for name, target := range targets {
+				rules[name] = &attrRule{node: target.node, op: "shared", input: p.state.shared}
+			}
+		}
+	}
 	if len(targets) != len(rules) {
 		return nil, fmt.Errorf("attribute targets must have exactly one rule each")
 	}
 	var nodes []reflect.Type
 	for _, rule := range p.rules {
-		if target := targets[rule.node.Name()]; target == nil || target.node != rule.node {
+		if target := targets[rule.node.Name()]; target == nil || target.node != nil && target.node != rule.node {
 			return nil, fmt.Errorf("attribute rule for %s has no matching target", rule.node)
 		}
 		nodes = append(nodes, rule.node)
 	}
+	if p.state != nil && p.state.shared != nil {
+		for _, target := range targets {
+			if target.node != nil {
+				nodes = append(nodes, target.node)
+			}
+		}
+	}
 	if err := p.validateIndices(); err != nil {
 		return nil, err
 	}
-	r, err := prepareTreePass(ctx, p.upstream, nodes)
+	r, err := p.tree.prepare(ctx, p.upstream, nodes)
 	if err != nil {
 		return nil, err
 	}

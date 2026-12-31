@@ -326,8 +326,8 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 	}
 	producer := step.(ownedSpec).producerKey()
 	call.primary = pipelineValue{typ: call.output, goRef: id, lean: id, producer: producer}
-	if attr, ok := step.(*AttrSpec); ok {
-		index, err := attrIndexOf(attr)
+	if attr, ok := step.(attributePass); ok {
+		index, err := attrIndexOf(attr.attributePass())
 		if err != nil {
 			return call, nil, err
 		}

@@ -67,7 +67,7 @@ func fixedPointRewrites(steps []pipelineStep) (bool, error) {
 		switch step := step.(type) {
 		case *TransformSpec:
 			rewrites = true
-		case *AttrSpec, *ValidationSpec:
+		case attributePass, *ValidationSpec:
 			// These preserve the tree or add attributes.
 		case pipelineDescription:
 			if step.isAnalysis() {

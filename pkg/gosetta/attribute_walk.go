@@ -168,7 +168,15 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 			}
 			cases.WriteString(rebuildLists.String())
 			if rule := rules[v.name]; rule != nil {
-				expr, optional, fallible, err := r.ruleExpression(p, v, rule, fields)
+				var expr string
+				var step reflect.Type
+				var optional, fallible bool
+				var err error
+				if p.state != nil {
+					expr, step, err = r.stateExpression(p, v, rule, fields, state)
+				} else {
+					expr, optional, fallible, err = r.ruleExpression(p, v, rule, fields)
+				}
 				if err != nil {
 					return nil, fmt.Errorf("%s: %w", v.name, err)
 				}
@@ -180,6 +188,9 @@ func (r *attrRender) renderAttr(p *AttrSpec, rules map[string]*attrRule) ([]Sour
 						code, message = "attribute.unresolved_name", `"unresolved name \""+node.`+field+`+"\""`
 					}
 					fmt.Fprintf(&cases, "value := %s\nif !value.IsSome() {return step%s{Node:zero,State:%s.fail(%q,%s,%s)}}\nresolved := value.UnwrapOr(%s)\n", expr, s.name, state, code, message, v.spanOf(), r.zero(p.typ))
+				case step != nil:
+					fmt.Fprintf(&cases, "value := %s\nif !value.IsOk() {return step%s{Node:zero,State:%s.withFailure(value.Error())}}\nresult := value.Value().UnwrapOr(%s{Attribute:%s,State:%s.Threaded})\nresolved := result.Attribute\nthreaded := %s.withThreaded(result.State)\n", expr, s.name, state, r.typeName(step), r.zero(p.typ), state, state)
+					state = "threaded"
 				case fallible:
 					fmt.Fprintf(&cases, "value := %s\nif !value.IsOk() {return step%s{Node:zero,State:%s.withFailure(value.Error())}}\nresolved := value.Value().UnwrapOr(%s)\n", expr, s.name, state, r.zero(p.typ))
 				default:
@@ -225,6 +236,17 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 `, name, optionalWalker(name), r.inputZero(name))
 	}
 	args, fields, init, reuse := r.stateInputs()
+	var threaded string
+	if p.state != nil {
+		first, err := p.state.initial(r)
+		if err != nil {
+			return nil, err
+		}
+		threaded = r.typeName(p.state.typ)
+		fields += "Threaded " + threaded + ";"
+		init += "Threaded:" + first + ","
+		reuse += "Threaded:s.Threaded,"
+	}
 	var inputs []passInput
 	if r.model != nil {
 		for _, arg := range strings.Split(strings.TrimPrefix(args, ","), ",") {
@@ -240,6 +262,9 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 	fmt.Fprintf(&out, "func (s passState) withFailure(failure lean.Option[%s]) passState {return passState{Clock:s.Clock,Failure:failure,Index:s.Index,%s}}\n", failure, reuse)
 	if index.key != nil {
 		fmt.Fprintf(&out, "func (s passState) withIndex(index AttributeIndex) passState {return passState{Clock:s.Clock,Failure:s.Failure,Index:index,%s}}\n", reuse)
+	}
+	if p.state != nil {
+		fmt.Fprintf(&out, "func (s passState) withThreaded(threaded %s) passState {return passState{Clock:s.Clock,Failure:s.Failure,Index:s.Index,%s}}\n", threaded, strings.Replace(reuse, "Threaded:s.Threaded", "Threaded:threaded", 1))
 	}
 	out.WriteString(helpers.String())
 	out.WriteString(walk.String())

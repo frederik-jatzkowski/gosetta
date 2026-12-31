@@ -72,14 +72,25 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 		resultType, success = leanGoName(m.importPath(), "Output"), ".mk node final.index"
 		fmt.Fprintf(&out, "structure State where\n  clock : UInt64\n  index : %s\n\n", leanGoName(m.importPath(), "AttributeIndex"))
 	}
-	fmt.Fprintf(&out, "private def advance (state : %s) : %s :=\n", stateType, stateType)
-	if index.key != nil {
-		fmt.Fprintln(&out, "  { state with clock := state.clock + 1 }")
+	advance := func(state string) string { return "advance " + state }
+	if p.state != nil {
+		// Only tables use the clock, and the driver has no failures of its own.
+		initialize, err := m.helper(p.state.initialize)
+		if err != nil {
+			return SourceFile{}, fmt.Errorf("initial state: %w", err)
+		}
+		stateType, seed = r.leanType(r.typeName(p.state.typ)), "("+initialize+" program)"
+		advance = func(state string) string { return state }
 	} else {
-		fmt.Fprintln(&out, "  state + 1")
+		body := "state + 1"
+		if index.key != nil {
+			body = "{ state with clock := state.clock + 1 }"
+		}
+		fmt.Fprintf(&out, "private def advance (state : %s) : %s :=\n  %s\n", stateType, stateType, body)
+		fmt.Fprintf(&out, "\nprivate def failure (code message : List UInt8) (span : Option %s) : Except %s α :=\n  .error (%s %s code message span)\n\n",
+			leanSourceSpan(), failure, leanDiagnosticsAt(), leanBytes(m.ctx.Package))
 	}
-	fmt.Fprintf(&out, "\nprivate def failure (code message : List UInt8) (span : Option %s) : Except %s α :=\n  .error (%s %s code message span)\n\n%s",
-		leanSourceSpan(), failure, leanDiagnosticsAt(), leanBytes(m.ctx.Package), leanWalkers)
+	out.WriteString(leanWalkers)
 	lists := map[string]bool{}
 	for _, s := range r.sorts {
 		fmt.Fprintf(&out, "def run%s%s (state : %s) : %s → Except %s (%s × %s)\n",
@@ -97,7 +108,7 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 				constructor = "." + leanIdent(v.name) + " "
 				pattern = constructor + pattern
 			}
-			fmt.Fprintf(&out, "  | %s => do\n    let entered := advance state\n", pattern)
+			fmt.Fprintf(&out, "  | %s => do\n    let entered := %s\n", pattern, advance("state"))
 			state := "entered"
 			for i, f := range v.fields {
 				value := fields[f.name]
@@ -117,7 +128,12 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 				outputArgs = append(outputArgs, value)
 			}
 			if rule := rules[v.name]; rule != nil {
-				if err := m.attributeRule(&out, r, p, rule, fields, outputArgs, index); err != nil {
+				if p.state != nil {
+					if err := m.statefulRule(&out, r, p, rule, outputArgs, state); err != nil {
+						return SourceFile{}, fmt.Errorf("%s: %w", v.name, err)
+					}
+					state = "threaded"
+				} else if err := m.attributeRule(&out, r, p, rule, fields, outputArgs, index); err != nil {
 					return SourceFile{}, fmt.Errorf("%s: %w", v.name, err)
 				}
 				outputArgs = append(outputArgs, "annotation")
@@ -133,7 +149,7 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 					state = "indexed"
 				}
 			}
-			fmt.Fprintf(&out, "    pure (%s(.mk%s), advance %s)\n", constructor, leanArgs(outputArgs), state)
+			fmt.Fprintf(&out, "    pure (%s(.mk%s), %s)\n", constructor, leanArgs(outputArgs), advance(state))
 		}
 		fmt.Fprintln(&out)
 	}
@@ -158,6 +174,19 @@ func (m leanPassModel) attribute(r *attrRender, p *AttrSpec, rules map[string]*a
 	fmt.Fprintf(&out, "end\n\ndef Run (program : %s)%s : Except %s %s := do\n  let (node, %s) ← run%s%s %s program\n  pure (%s)\n\nend %s\n",
 		leanGoName(r.ast, r.root), params, failure, resultType, final, r.root, inputs, seed, success, m.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: out.String()}, nil
+}
+
+func (m leanPassModel) statefulRule(out *strings.Builder, r *attrRender, p *AttrSpec, rule *attrRule, rebuilt []string, state string) error {
+	helper, err := m.helper(rule.input)
+	if err != nil {
+		return err
+	}
+	args := " " + state
+	if rule.op == "compute" {
+		args += " (.mk" + leanArgs(rebuilt) + " " + r.leanAttributeValue(reflect.Zero(p.typ)) + ")"
+	}
+	fmt.Fprintf(out, "    let step ← %s%s\n    let annotation := step.%s\n    let threaded := step.%s\n", helper, args, leanIdent("field:Attribute"), leanIdent("field:State"))
+	return nil
 }
 
 // leanSpanField returns the pattern variable of a variant's span. The key is

@@ -25,6 +25,7 @@ type AttrSpec struct {
 	typ       reflect.Type
 	rules     []*attrRule
 	abstract  bool
+	state     *attrState // nil unless the rules thread a state
 }
 
 // Abstract models the entire attribute pass as a typed contract.

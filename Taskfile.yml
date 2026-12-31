@@ -85,6 +85,15 @@ tasks:
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/lengths.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/abstract.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/abstract_pipelines.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/slots_tree.go
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/stateful/slots/model
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/stateful/tickets/model
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/slots.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/identified_tree.go
+      - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/stateful/identified/model
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/identified.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/registers.go
+      - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/stateful_pipelines.go
       - go run -tags gosetta,gosettagen ./examples/minicalc/internal/tooling/testdata/lists/gen/plain.go
       - go tool go-lean generate ./examples/minicalc/internal/tooling/testdata/lists/plain/marked
       - task: sap1:generate

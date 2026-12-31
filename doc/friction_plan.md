@@ -1,7 +1,7 @@
 # Removing friction from Gosetta
 
-**Status:** changes 1, 2, 4, 6 to 9 and 12 are approved and implemented. The
-others are proposals and not approved.
+**Status:** changes 1, 2, 4 to 9 and 12 are approved and implemented.
+Change 3 is dropped. The others are proposals and not approved.
 
 Goal: a compiler of realistic size should need no workarounds around Gosetta.
 The reference case is HVIL, a typed, block-based intermediate language that
@@ -9,7 +9,7 @@ is lowered through several IRs to bytecode.
 
 This file has two parts:
 
-- [Changes](#changes) proposes twelve changes and their complete eDSL surface.
+- [Changes](#changes) describes twelve changes and their complete eDSL surface.
 - [Plan for changes 1 and 8](#plan-for-changes-1-and-8) describes how to
   implement source spans and generated errors together.
 
@@ -19,9 +19,9 @@ This file has two parts:
 | --- | --- | --- | --- |
 | [1](#1-source-spans-by-default) | Source spans by default | `irFactory.Span` | Yes |
 | [2](#2-numbers) | Numbers in any notation | `\|` in patterns | No |
-| [3](#3-contextual-words) | Contextual words | `tokenRule.FallbackTo` | No |
+| [3](#3-contextual-words) | Contextual words (dropped) | None | No |
 | [4](#4-lists-and-optional-parts) | Lists and optional parts in syntax | `List`, `NonEmptyList`, `DelimitedBy`, `AllowTrailing`, `RequireTrailing`, `Optional`, `OptionalField` | Only spreading a slice into `Production` |
-| [5](#5-fresh-ids) | Fresh IDs | `OnAll`, `Number` | No |
+| [5](#5-stateful-attribute-passes) | Stateful attribute passes for fresh IDs | `StatefulPassFactory`, `StatefulAttrSpec`, `OnAll` | No |
 | [6](#6-ir-cycles-and-list-fields) | IR cycles and list fields | None, more specs are accepted | Behavior |
 | [7](#7-no-placeholder-rules) | No placeholder lowering rules | None | Unused rules are rejected |
 | [8](#8-useful-generated-errors) | Useful generated errors | None | Codes and messages |
@@ -153,23 +153,15 @@ f.Pattern("Number", "0b[01]+|0x[0-9a-f]+|[0-9]+", f.String("Text"))
 
 ### 3. Contextual words
 
-```go
-func (r tokenRule) FallbackTo(name string) tokenRule
+**Dropped.** The proposal was `f.Symbol("Ptr", "ptr").FallbackTo("Ident")`, which
+would have let the parser read `ptr` as a keyword or as a name, depending on
+the position. Gosetta already offers a simpler way:
 
-f.Symbol("Ptr", "ptr").FallbackTo("Ident"),
-f.Pattern("Ident", "[a-z][_a-z0-9]*", f.String("Name")),
-```
-
-The parser uses `PtrToken` where the grammar allows it, and otherwise
-`IdentToken{Name: "ptr"}`. `Payload[tokens.IdentToken]("Name")` and `Declare`
-work unchanged.
-
-- The generator checks that the target has a string payload and that its
-  pattern matches the word.
-- Where both readings are possible, the word wins without a warning.
-- An LALR parser may reduce before it notices an error, so a word can look
-  allowed in a state where it is not. This has to be tested on the full HVIL
-  grammar before the design is final.
+- Words that choose the structure, such as `mem`, are reserved symbols.
+- Other words, such as `load` in `mem.load(...)`, are parsed as `Ident` and
+  stay available as names.
+- The syntax tree keeps the text of the word. A lowering to a typed tree then
+  picks the variant, checks the operands and reports unknown words.
 
 ### 4. Lists and optional parts
 
@@ -194,34 +186,29 @@ optional part. The [parser guide](../docs/parser.md#lists-and-optional-parts)
 describes the rules for delimiters. Existing grammars that spell out their lists
 keep working.
 
-### 5. Fresh IDs
+### 5. Stateful attribute passes
 
 ```go
+func (AttributeFactories) StatefulPassFactory[S, A any](output *AttrTreeSpec[A], upstream treeSpec) statefulFactory[S, A]
 func (attrTreeFactory[A]) OnAll() attrTarget
-func (attrFactory[A]) Number() attributeRule // requires A = uint64
 
-// numbered/tree/spec.go
-f := gosetta.Attributes().TreeFactory[uint64]()
-return f.From(typed.Spec(), "ID", f.OnAll())
-
-// numbered/spec.go
-f := gosetta.Attributes().PassFactory(numberedtree.Spec(), typed.Spec())
-// explicit: gosetta.Attributes().PassFactory[uint64](...)
-return f.Pass(f.Indices(), f.Rules(f.Number()))
+// identified/spec.go
+f := gosetta.Attributes().StatefulPassFactory[uint64](identifiedtree.Spec(), typed.Spec())
+return f.Pass(identifiedmodel.First, f.Rule(identifiedmodel.Next))
 ```
 
-Every node gets an ID that is unique in the tree and increases in source
-order. IDs have gaps. A fresh register or label is the pair of a node ID and a
-role, for example `mir.Register{Node: node.ID, Role: 0}`.
+Helpers receive a state and return the attribute with the next state. A counter
+gives every node a unique ID, and a fresh register or label is the pair of a
+node ID and a role. The same pass can compute offsets. See the
+[guide](../docs/attributes.md#carry-a-state-through-the-tree).
 
-The alternative is to thread a counter through lowering, as the
-[roadmap](../docs/roadmap.md) suggests. IDs are preferred because rules stay
-pure, Lean models stay simple, and a parent can name the register of a child
-without the child returning it. After a pass that adds nodes, the tree has to
-be numbered again.
-
-SAP-1 computes comparable sites with one width rule per variant and could use
-this instead.
+- Rules of a lowering stay pure, and a parent can name the register of a child
+  without the child returning it.
+- Later passes cannot read the final state. HVIL does not need it. It could
+  become a field of the root.
+- The state cannot be reset, for example for offsets that restart per function.
+- SAP-1 computes comparable sites with one width rule per variant and could use
+  this instead.
 
 ### 6. IR cycles and list fields
 
@@ -347,7 +334,7 @@ SAP-1 no longer needs a second token for literals that are too large to convert.
 ### Order
 
 1. Spans and generated errors (1, 8)
-2. Tokens (2, 3)
+2. Tokens (2)
 3. Lists and IRs (4, 6)
 4. Lowering and IDs (5, 7)
 5. Tooling (9, 10)
@@ -514,6 +501,6 @@ diagnostics without a span.
 
 ## Approval
 
-Changes 1, 2, 4, 6 to 9 and 12 were approved with their API, breaks, codes and messages.
-According to [AGENTS.md](../AGENTS.md), the API in changes 3, 5,
-10 and 11 needs explicit approval before its implementation starts.
+Changes 1, 2, 4 to 9 and 12 were approved with their API, breaks, codes and messages.
+According to [AGENTS.md](../AGENTS.md), the API in changes 10
+and 11 needs explicit approval before its implementation starts.

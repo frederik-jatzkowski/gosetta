@@ -151,8 +151,8 @@ func pipelineTreeCandidates(steps []pipelineStep) []treeSpec {
 	var candidates []treeSpec
 	for _, step := range steps {
 		switch step := step.(type) {
-		case *AttrSpec:
-			candidates = append(candidates, step)
+		case attributePass:
+			candidates = append(candidates, step.attributePass())
 		case *TransformSpec:
 			candidates = append(candidates, step.upstream)
 		case *ValidationSpec:

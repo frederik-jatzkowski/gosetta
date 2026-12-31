@@ -74,8 +74,8 @@ func dependenciesFor(spec ownedSpec) ([]specDependency, error) {
 			}
 			if _, attributed := attrTreeInput(input); !attributed {
 				upstream = input
-			} else if tree, ok := input.(*AttrSpec); ok {
-				upstream = tree
+			} else if tree, ok := input.(attributePass); ok {
+				upstream = tree.attributePass()
 			}
 		}
 	case *ParserSpec:
@@ -88,14 +88,15 @@ func dependenciesFor(spec ownedSpec) ([]specDependency, error) {
 			}
 			dependencies = append(dependencies, specDependency{"syntax", ast})
 		}
-	case *AttrSpec:
-		upstream = spec.upstream
-		for _, ref := range spec.indices {
+	case attributePass:
+		pass := spec.attributePass()
+		upstream = pass.upstream
+		for _, ref := range pass.indices {
 			if producer, ok := ref.producer.(ownedSpec); ok {
 				dependencies = append(dependencies, specDependency{spec: producer})
 			}
 		}
-		for _, rule := range spec.rules {
+		for _, rule := range pass.rules {
 			if rule.table.spec != nil {
 				dependencies = append(dependencies, specDependency{rule.table.stage, rule.table.spec})
 			}
@@ -207,7 +208,7 @@ func generateOwned(spec ownedSpec) error {
 		}
 		ctx.Dependencies[name] = owner.StageLocation
 		switch dep.spec.(type) {
-		case *AttrSpec, *DefSpec, *ValidationSpec, *LowerSpec, *GraphAnalysisSpec:
+		case attributePass, *DefSpec, *ValidationSpec, *LowerSpec, *GraphAnalysisSpec:
 			modeled[name] = true
 		}
 	}
@@ -267,8 +268,9 @@ func generateOwned(spec ownedSpec) error {
 			update = gowriter.UpdatePassModel
 		}
 	}
-	attribute, attributePass := spec.(*AttrSpec)
-	if attributePass {
+	pass, isAttribute := spec.(attributePass)
+	if isAttribute {
+		attribute := pass.attributePass()
 		if attribute.tree == nil {
 			return fmt.Errorf("attribute pass requires an output tree")
 		}
@@ -314,7 +316,7 @@ func generateOwned(spec ownedSpec) error {
 		if err != nil {
 			return nil, err
 		}
-		if attributePass {
+		if isAttribute {
 			for i, file := range files {
 				if file.Filename != "model/types_gen.go" {
 					continue

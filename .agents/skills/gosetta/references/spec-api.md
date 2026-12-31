@@ -26,8 +26,9 @@ Use the payload builders in `Pattern`. A pattern may list nonempty alternatives 
 | Factory | Calls |
 | --- | --- |
 | `Passes().DefinitionFactory(upstream)` | `Declare[T](name func(T) string, visibility)`, `VisibleAfter[T]()`, `VisibleIn[T]()`, `IndependentScope[T]()`, `ShadowingScope[T]()`, `Declarations(rules...)`, `Scopes(rules...)`, `Pass(declarations, scopes...) → *DefSpec` |
-| `Attributes().TreeFactory[A]()` | `On[S]()`, `From(input, field, targets...) → *AttrTreeSpec[A]` |
+| `Attributes().TreeFactory[A]()` | `On[S]()`, `OnAll()`, `From(input, field, targets...) → *AttrTreeSpec[A]` |
 | `Attributes().PassFactory[A](output *AttrTreeSpec[A], upstream)` | `IndexFrom(producer)`, `Indices(handles...)`, `Rules(rules...)`, `Pass(indices, rules) → *AttrSpec`, `For[S]()` |
+| `Attributes().StatefulPassFactory[S](output *AttrTreeSpec[A], upstream)` | `Pass(initialize func(Program) S, rules) → *StatefulAttrSpec`, `Rule(helper func(S) lean.Result[Step, Diagnostics])` for all attributed variants, or `Rules(For[V]().Compute(helper func(S, V) lean.Result[Step, Diagnostics]), ...)`. `Step` is a named struct of your own with exactly the fields `Attribute A` and `State S`. |
 | Attribute `For[S]()` | `Use(value A)`, `Compute(fn, handles...)`, `FromDeclaration(table *DefSpec)`, `FromReference(table *DefSpec, selector func(S) string)`. Chain `.IndexBy[K](selector func(S) K)` on a rule to publish an index. |
 | `Passes().ValidationFactory(upstream)` | `Check[S, V, D](helper func(S) lean.Result[V, lean.List[D]])`, `Pass(checks...) → *ValidationSpec`, `CollectingPass(checks...) → *ValidationSpec` |
 

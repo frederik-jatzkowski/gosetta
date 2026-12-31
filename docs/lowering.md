@@ -126,6 +126,10 @@ toCminor := gosetta.IR().LoweringFactory[Layout](clight.Spec(), cminor.Spec())
 toWasm := gosetta.IR().LoweringFactory[WasmContext](cminor.Spec(), wasm.Spec())
 ```
 
+For fresh registers and labels, number the nodes with a
+[stateful attribute pass](attributes.md#carry-a-state-through-the-tree) before the
+lowering, and derive the names from the IDs.
+
 Fallible lowering helpers return shared diagnostics. The generated pipeline
 forwards them to its caller.
 

@@ -1,4 +1,5 @@
 import examples.minicalc.internal.tooling.testdata.lists.abstract.compiler.pass_gen
+import examples.minicalc.internal.tooling.testdata.lists.stateful.compiler.pass_gen
 
 /-! Contracts of abstract passes compose with the modeled stages around them. -/
 
@@ -34,5 +35,19 @@ theorem loweringComposition (module : GoLean.«github.com/frederik-jatzkowski/go
       ⟨fun _ => .ok (.mk tree index)⟩ ⟨lower⟩ .empty = .ok module := by
   simp [Run, RunTracked]
   exact lowered table
+
+/-- A stateful pass numbers children before their parent. -/
+theorem uniqueIDs (name : List UInt8) (typeSpan declSpan programSpan) :
+    Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/identified».Run (.ProgramNode (.mk [.TypeDecl (.mk name (.ScalarType (.mk typeSpan)) declSpan)] programSpan)) =
+      .ok (.ProgramNode (.mk [.TypeDecl (.mk name (.ScalarType (.mk typeSpan 1)) declSpan 2)] programSpan 3)) :=
+  rfl
+
+/-- The optional pipeline passes the tree of the abstract stateful pass to the abstract transform. -/
+theorem statefulComposition (issued replaced : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/tickets/model».Program) (changed : Bool) (input : Resolved)
+    (issue : Resolved → Except _ _) (replace : _ → _ × Bool)
+    (hissue : issue input = .ok issued) (hreplace : replace issued = (replaced, changed)) :
+    ∃ output, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/maybe».RunTracked ⟨2⟩ ⟨issue⟩ ⟨replace⟩ input = .ok (output, changed) := by
+  simp only [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/maybe».RunTracked, hissue, bind, Except.bind, hreplace]
+  exact ⟨_, rfl⟩
 
 end AbstractTests
