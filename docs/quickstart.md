@@ -30,6 +30,9 @@ spec API reference under `.agents/skills/gosetta/` in the current directory.
 Run it again to update them. It overwrites local changes. From the
 Gosetta module root, build the local version with `go install ./cmd/gosetta`.
 
+To [verify passes in Lean](generation.md#work-without-verification-first), run
+`gosetta skills install --lean`. It also installs the add-on skill `gosetta-lean`.
+
 ## Work on the docs
 
 ~~~console

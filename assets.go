@@ -3,7 +3,7 @@ package gosetta
 
 import "embed"
 
-// Skills contains the project skill and its supporting references.
+// Skills contains the Gosetta skill with its references and the add-on for Lean.
 //
-//go:embed .agents/skills/gosetta
+//go:embed .agents/skills/gosetta .agents/skills/gosetta-lean
 var Skills embed.FS

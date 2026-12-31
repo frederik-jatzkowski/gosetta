@@ -2,7 +2,7 @@
 
 ## Separate tokens, trees, and parsing
 
-Let tokens for names and numerals carry their text, which is the only payload the lexer supports. Represent keywords and punctuation as symbols. Keep numerals as text in the AST and convert them in an abstract attribute pass with `strconv`, which adds the value and reports numbers that do not fit at the literal's span. Check a language-specific range in a later modeled pass if Lean proofs should see it.
+Let tokens for names and numerals carry their text, which is the only payload the lexer supports. Represent keywords and punctuation as symbols. Keep numerals as text in the AST and convert them in an attribute pass with `strconv`, which adds the value and reports numbers that do not fit at the literal's span.
 
 Generate tokens first so grammar rules can refer to their Go types. Define your grammar in the syntax package, generate the AST, then use `Parser(syntax.Spec())` in the parser package. Use `Term` for punctuation, `Payload` to capture a token field, and `Child` for a subtree that survives parsing. Use `List` with `DelimitedBy` for sequences and `Optional` for parts that may be absent, instead of spelling them out with recursive or empty productions. Choose a finite first variant for each sort to keep its zero value finite. Use grammar layers to make precedence explicit in the productions, or group operators by increasing precedence in `Precedence` when you want a compact expression grammar.
 

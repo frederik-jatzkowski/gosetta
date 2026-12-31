@@ -6,7 +6,7 @@ Import `github.com/frederik-jatzkowski/gosetta/pkg/gosetta` in files built with 
 
 `NewCompilerTypes[S, D, L any](diagnostic func(string, string, string, lean.Option[L]) D) CompilerTypes[S, D, L]` binds the named settings type, diagnostic record, and span record. For example, `gosetta.NewCompilerTypes[Settings](NewDiagnostic)` infers the diagnostic and span types. The constructor receives stage, code, message, and span in that order. The diagnostic has `Stage, Code, Message string` and `Span lean.Option[L]`. The span has `Path string` and `Start, End uint` as half-open byte offsets. The constructor, diagnostic, and span share a package. Below, `types` is this binding, `D` is the diagnostic type, and `Diagnostics` means `lean.List[D]`.
 
-Return a spec from a function `Spec()` without parameters, in the package that owns the output. `gosetta generate <packages>` reads these functions without running them, and writes the stages and enum implementations in dependency order. A spec may contain only `:=`, calls of this API and of other spec-building functions, constants, references to types and helpers, and a `return`. Use named helpers callable from generated Go and Lean. Use generated `Type.UseField` method expressions for field selectors.
+Return a spec from a function `Spec()` without parameters, in the package that owns the output. `gosetta generate <packages>` reads these functions without running them, and writes the stages and enum implementations in dependency order. A spec may contain only `:=`, calls of this API and of other spec-building functions, constants, references to types and helpers, and a `return`. Use named, exported helper functions. Use generated `Type.UseField` method expressions for field selectors.
 
 ## Tokens and syntax
 
@@ -36,10 +36,6 @@ Use the payload builders in `Pattern`. A pattern may list nonempty alternatives 
 
 These passes keep source spans, so helpers pass `node.Span` to the diagnostic constructor. An attribute cannot be named `Span` on a node with a source span. Generated errors carry the node's span: `definitions.duplicate_name`, `definitions.too_many`, `attribute.unresolved_name`, `attribute.missing_declaration`, and `attribute.duplicate_key`. Duplicate and unresolved name messages quote the name.
 
-`(*ValidationSpec).Abstract() *ValidationSpec` selects a contract model for the entire pass. It preserves the generated Go driver and generates a Lean contract requiring successful validation to preserve its input. Enclosing pipelines receive the operation and its contract evidence as parameters. For example, `f.CollectingPass(f.Check(model.Check)).Abstract()`.
-
-`(*AttrSpec).Abstract() *AttrSpec` does the same for an attribute pass, for example `f.Pass(f.Indices(), f.Rules(f.For[syntax.Number]().Compute(convert.Number))).Abstract()`. Its contract constrains only types. Later passes can still use an index that the pass publishes. Keep helpers that go-lean cannot model out of the generated `model` package.
-
 ## IR and lowering
 
 | Factory | Calls |
@@ -51,8 +47,6 @@ These passes keep source spans, so helpers pass `node.Span` to the diagnostic co
 | Same variant factory | `Build(constructor, args...)`, `Call(helper, args...)`, `TableValue(table *DefSpec)`, `IndexValue(producer)` |
 
 IR sorts can be referenced before definition. `ListField` uses `lean.List` and `OptionalField` uses `lean.Option`. `Field[lean.List[T]]` accepts scalars and named value structs. Sorts can contain each other, but a record cannot contain itself through direct and optional fields alone. `Span()` declares the field `Span lean.Option[L]`, which is the only way to use that name. Pass it in lowering with `Field(ast.Node.UseSpan)`. Variants without it produce errors without a position. The first variant of each enum supplies its finite default. Lowering initializes context once from the input root `P`. Supply a rule for each variant of the root sort and of every sort that a reached rule selects with `Child` or `Splice`. Generation rejects missing rules and rules that are never reached. `Child[R]` lowers a selected child or maps a list or optional part, with `R` the expression's result type, such as `lean.List[T]` or `lean.Option[T]`. `Splice[I]` flattens child results that are lists of `I`. An absent optional part contributes nothing. `WithContext` changes the context for the wrapped child only. `Emit` wraps one produced item in a list. `Sequence` concatenates list expressions left to right and needs an explicit item type when empty. `Compute` produces the rule result in one callback. `Build` takes a constructor receiving explicit values in order and returning a target value. `Call` takes a helper returning `lean.Result[R, Diagnostics]` and receiving context followed by explicit values, including table or index dependencies.
-
-`(*LowerSpec).Abstract() *LowerSpec` selects a typed contract for a lowering, for example `f.Pass(model.Initialize, f.For[ast.Program]().Compute(model.Lower)).Abstract()`. Its contract constrains the types of the program, tables, indices, output and diagnostics. `(*TransformSpec).Abstract() *TransformSpec` does the same for a transform, whose contract returns the new tree and whether it changed. All abstract modifiers generate `//golean:assume abstractBoundary`, on `Apply` for transforms and on `Run` otherwise. Nested pipelines propagate their abstract operation parameters automatically. Without the modifier, go-lean translates the generated driver of a definition, attribute, validation or lowering pass, and Gosetta generates a separate model for a transform.
 
 ## Graphs and transforms
 
@@ -77,3 +71,7 @@ Each factory below takes `CompilerTypes[S, D, L]` and infers all three type argu
 | `Pipelines().FixedPointFactory(types)` | `FixedPoint(input, maxIterations func(S) uint, steps...) → *FixedPointPipelineSpec[S, D]` | Return the declared input tree type, repeat up to the settings limit, and stop early when no rewrite reports a change. |
 
 Use a named exported settings function or value-receiver method expression for the predicate and iteration limit. A pipeline entry point takes settings first and returns a `lean.Result` with shared diagnostics. A failed stage stops subsequent execution. Compose executable specs such as parsers, passes, and nested pipelines. Generate token, syntax, attribute tree, IR, and graph schema dependencies separately.
+
+## Lean contracts
+
+`Abstract()` on a `*ValidationSpec`, `*AttrSpec`, `*StatefulAttrSpec`, `*LowerSpec`, or `*TransformSpec` returns the same type and replaces its Lean model with a contract. The generated Go code stays the same. It matters only for Lean verification, which the `gosetta-lean` skill covers.

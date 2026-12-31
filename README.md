@@ -33,6 +33,8 @@ go install github.com/frederik-jatzkowski/gosetta/cmd/gosetta@latest
 gosetta skills install
 ```
 
+Add `--lean` to also install the add-on skill for verification with Lean.
+
 See the [CLI quickstart](docs/quickstart.md#install-the-gosetta-agent-skill).
 
 ## Spec factories

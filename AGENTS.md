@@ -2,7 +2,7 @@
 
 ## Gosetta skill maintenance
 
-- Keep the [Gosetta skill](.agents/skills/gosetta/SKILL.md) and its [spec API reference](.agents/skills/gosetta/references/spec-api.md) up to date with every project change. Review both when making a change and update any affected guidance, examples, or API details in the same change.
+- Keep the [Gosetta skill](.agents/skills/gosetta/SKILL.md), its [spec API reference](.agents/skills/gosetta/references/spec-api.md), and the [Lean add-on](.agents/skills/gosetta-lean/SKILL.md) up to date with every project change. The Gosetta skill must work for projects without Lean, so put everything about Lean into the add-on. Review them when making a change and update any affected guidance, examples, or API details in the same change.
 
 ## Pre-v1 compatibility
 
