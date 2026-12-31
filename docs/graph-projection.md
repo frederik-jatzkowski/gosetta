@@ -70,9 +70,7 @@ destinations before projecting the graph.
 
 ## Generate Go and Lean
 
-Generate the source tree and graph schema before generating the projection spec.
-
-Run the MiniCalc generators and model checks from the module root:
+Run the generation task and the model checks from the module root:
 
 ~~~console
 task gosetta:generate

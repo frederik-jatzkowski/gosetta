@@ -150,8 +150,7 @@ task gosetta:generate
 go tool go-lean verify ./examples/minicalc/internal/lowered
 ```
 
-Use `irgen` to regenerate the target types after changing the schema.
-Use `lowergen` to regenerate the complete [MiniCalc pipeline](minicalc.md).
+This regenerates the target types and the complete [MiniCalc pipeline](minicalc.md).
 
 ## eDSL reference
 

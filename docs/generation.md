@@ -1,33 +1,42 @@
 # Generate passes and pipelines
 
-Run `task gosetta:generate` from a clean checkout to generate the example compilers and their fixtures. Use `task test` for the Go tests or `task verify` for the Lean build. Both tasks generate their prerequisites.
-
-A generator is a named Go file under `tools/gosettagen`. For example, `typed.go` runs the full attribute pass:
-
-```go
-//go:build ignore
-
-package main
-
-import (
-    "log"
-    "example.com/compiler/internal/typed"
-)
-
-func main() {
-    if err := typed.Spec().Generate(); err != nil {
-        log.Fatal(err)
-    }
-}
-```
+One command generates all compiler stages of a module:
 
 ```sh
-go run -tags gosetta,gosettagen ./tools/gosettagen/typed_tree.go
-go tool go-lean generate ./internal/typed/model
-go run -tags gosetta,gosettagen ./tools/gosettagen/typed.go
+go get -tool github.com/frederik-jatzkowski/gosetta/cmd/gosetta
+go tool gosetta generate ./...
+go tool go-lean transpile ./...
 ```
 
-`Generate` resolves the spec's package from its defining source file and writes that package's Go and Lean artifacts. A generator checks its prerequisites without regenerating them. Generated runtime drivers use the `!gosettagen` build constraint so an outdated driver does not prevent rebuilding its spec. Run these commands from the example compiler directory after generating the stage’s prerequisites. The tree generator calls `typedtree.Spec().Generate()` first. It writes the output node and enum declarations to `typed/model`. The explicit go-lean generation command then produces the enum implementation so Go can compile helpers before running the full pass generator. Use the same sequence for enum-bearing syntax and IR schemas, targeting their schema package. Gosetta owns its generated files and preserves go-lean-generated files during regeneration. Self-hosting projects can invoke a standalone enum generator in this sequence. The full generator writes the pass and any published index. Track the handwritten specs, helpers, and proofs. Generate the Go and Lean artifacts locally.
+`gosetta generate` finds each package with a function `Spec()` that returns a Gosetta spec, in files with the build tag `gosetta`. It orders the specs by their imports and includes specs of the same module that they depend on. It also creates the `lean.gen.go` files for go-lean enums, so `go-lean generate` is not needed. `go-lean transpile` stays a separate step for the Lean models of your helpers.
+
+- Files are written only if every stage succeeds, and only if they change.
+- Generated files that no longer belong to a spec are deleted. Gosetta only touches files with its own or go-lean's header, and reports a handwritten file that has the name of a generated one.
+- Old generated files are never used as input.
+- `./...` skips `testdata` directories, as usual in Go. Name such packages explicitly.
+
+`gosetta generate --check ./...` writes nothing. It lists missing, outdated and leftover files and fails if there are any, for example in CI.
+
+Track the handwritten specs, helpers, and proofs. You can generate the Go and Lean artifacts locally or check them in.
+
+In this repository, run `task gosetta:generate` to generate the example compilers and their fixtures. `task test` runs the Go tests and `task verify` the Lean build. Both generate first.
+
+## What a spec may contain
+
+Gosetta reads specs and never runs them. A spec, and any function it calls to build one, may contain:
+
+- short variable declarations with `:=`
+- calls of the Gosetta API and of other such functions, for example `build.Types()`
+- constants, and references to types and helper functions
+- a `return`
+
+Anything else is an error with its position:
+
+```
+internal/typed/spec.go:14:2: specs are read, not run: "for" is not supported
+```
+
+Helper functions can contain any Go code. Gosetta only reads their signatures. Calling the Gosetta API in a running program panics.
 
 ## Compose a compiler
 
@@ -57,7 +66,7 @@ In the enclosing pipeline spec, compose it as a step:
 return f.Pipeline(reachabilitypipeline.Spec(), deadlet.Spec())
 ```
 
-Call `reachabilitypipeline.Spec().Generate()` after generating its passes and before generating the enclosing pipeline. The enclosing driver calls the generated analysis driver with the current program and any earlier results the analysis requires. Here the analysis passes the projected graph to reachability, and the enclosing pipeline gives the original program and reachability index to the transform. Use direct producer specs where a dependency cannot be derived from the pass's upstream spec.
+The enclosing driver calls the generated analysis driver with the current program and any earlier results the analysis requires. Here the analysis passes the projected graph to reachability, and the enclosing pipeline gives the original program and reachability index to the transform. Use direct producer specs where a dependency cannot be derived from the pass's upstream spec.
 
 An optional pipeline returns its declared input tree type. Its mandatory predicate is a named `//golean:export` function of type `func(Settings) bool` or a value-receiver method expression with that type.
 
@@ -67,7 +76,7 @@ return f.Optional(optir.Spec(), build.Settings.ShouldEliminateDeadCode,
     reachabilitypipeline.Spec(), deadlet.Spec())
 ```
 
-Generate the optional spec before its enclosing pipeline. A skipped pipeline returns the incoming tree directly. When the enabled body returns an attributed descendant of the input, the driver keeps the final tree’s edits and removes the attributes added after the declared input. MiniCalc runs dead-code elimination at optimization level 2 or higher and defaults to level 2. Use `minicalc --optimization 1 <file>` or `minicalc -O 1 <file>` to skip it. The `--no-dead-code` flag caps the level at 1.
+A skipped pipeline returns the incoming tree directly. When the enabled body returns an attributed descendant of the input, the driver keeps the final tree’s edits and removes the attributes added after the declared input. MiniCalc runs dead-code elimination at optimization level 2 or higher and defaults to level 2. Use `minicalc --optimization 1 <file>` or `minicalc -O 1 <file>` to skip it. The `--no-dead-code` flag caps the level at 1.
 
 The stack-machine compiler uses a fixed-point pipeline for constant folding.
 

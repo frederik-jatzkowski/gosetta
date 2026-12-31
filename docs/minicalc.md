@@ -415,5 +415,4 @@ go test ./examples/minicalc/...
 lake build
 ~~~
 
-`irgen` regenerates the structured and stack schemas. `graphgen` regenerates
-the dependency graph schema. The [generation task](generation.md) generates the compiler pipeline after those prerequisites.
+The [generation task](generation.md) regenerates all schemas, passes, and pipelines.

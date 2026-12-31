@@ -1,5 +1,3 @@
-//go:build !gosettagen
-
 package analysis
 
 import (

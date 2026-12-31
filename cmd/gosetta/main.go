@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -22,11 +21,11 @@ func main() {
 	skills := &cobra.Command{Use: "skills", Short: "Manage Gosetta agent skills"}
 	skills.AddCommand(&cobra.Command{
 		Use:   "install",
-		Short: "Install the Gosetta skill in the current project's .agents directory",
+		Short: "Install or update the Gosetta skill in the current project's .agents directory",
 		Args:  cobra.NoArgs,
 		RunE:  installSkill,
 	})
-	root.AddCommand(skills)
+	root.AddCommand(skills, generateCommand())
 
 	if err := root.Execute(); err != nil {
 		os.Exit(1)
@@ -52,26 +51,10 @@ func installSkill(cmd *cobra.Command, _ []string) error {
 		if err != nil {
 			return err
 		}
-		file, err := project.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if errors.Is(err, fs.ErrExist) {
-			info, err := project.Stat(target)
-			if err != nil {
-				return err
-			}
-			if !info.Mode().IsRegular() {
-				return fmt.Errorf("%s is not a regular file", path)
-			}
-			fmt.Fprintln(cmd.OutOrStdout(), "Kept", path)
-			return nil
-		}
-		if err != nil {
+		if err := project.WriteFile(target, content, 0o644); err != nil {
 			return err
 		}
-		_, writeErr := file.Write(content)
-		if err := errors.Join(writeErr, file.Close()); err != nil {
-			return errors.Join(err, project.Remove(target))
-		}
-		fmt.Fprintln(cmd.OutOrStdout(), "Created", path)
+		fmt.Fprintln(cmd.OutOrStdout(), "Installed", path)
 		return nil
 	})
 }

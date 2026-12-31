@@ -50,7 +50,7 @@ was visited before its inner addition folded. One bottom-up sweep produces
 
 ## Generate and run the pass
 
-Call `Spec().Generate()` after generating the upstream spec. The generated `Run` returns a `transform.Step[typedmodel.Program]` from `pkg/transform`.
+Run `go tool gosetta generate ./...`. The generated `Run` returns a `transform.Step[typedmodel.Program]` from `pkg/transform`.
 `Value` is the output tree. `Changed` reports whether any helper returned
 `Some`, including a helper that returned an equivalent tree. Each `Run`
 performs one sweep.

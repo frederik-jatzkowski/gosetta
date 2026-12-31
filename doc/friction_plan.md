@@ -1,7 +1,7 @@
 # Removing friction from Gosetta
 
-**Status:** changes 1, 2, 4 to 9 and 12 are approved and implemented.
-Change 3 is dropped. The others are proposals and not approved.
+**Status:** changes 1, 2, 4 to 10 and 12 are approved and implemented.
+Change 3 is dropped. Change 11 is a proposal and not approved.
 
 Goal: a compiler of realistic size should need no workarounds around Gosetta.
 The reference case is HVIL, a typed, block-based intermediate language that
@@ -26,7 +26,7 @@ This file has two parts:
 | [7](#7-no-placeholder-rules) | No placeholder lowering rules | None | Unused rules are rejected |
 | [8](#8-useful-generated-errors) | Useful generated errors | None | Codes and messages |
 | [9](#9-abstract-on-more-passes) | `Abstract` on more passes | `AttrSpec.Abstract`, `TransformSpec.Abstract` | No |
-| [10](#10-one-generation-command) | One generation command | `gosetta generate` | No |
+| [10](#10-one-generation-command) | One generation command | `gosetta generate`, removes `Generate` | Yes |
 | [11](#11-drivers-modeled-by-go-lean) | Drivers modeled by go-lean | None | Lean proofs |
 | [12](#12-no-numbers-in-the-lexer) | No numbers in the lexer | Removes `tokenFactory.Int64` | Yes |
 
@@ -291,15 +291,26 @@ name accessor.
 
 ### 10. One generation command
 
+**Implemented.**
+
 ```
+gosetta generate [--check] <packages>
 go tool gosetta generate ./...
 ```
 
-The command finds packages with a `Spec()` function, orders them by their
-imports, generates each one, and runs `go-lean generate` where enums are
-needed. It replaces the programs in `tools/gosettagen` and the long list in
-`Taskfile.yml`. A spec must be loadable before its downstream packages exist,
-so every stage still runs in its own process.
+The command finds each function `Spec()`, reads it with `go/types` as Wire
+does, and generates all stages and go-lean enums in memory. It writes at the
+end, only if every stage succeeded, and deletes files that no longer belong
+to a spec. `--check` lists missing, outdated and leftover files and fails.
+See [Generate passes and pipelines](../docs/generation.md).
+
+Specs are never run. They may contain `:=`, eDSL calls, calls to other
+functions that build specs, constants, references to types and helpers, and
+a `return`. Anything else is an error with its position.
+
+This removed `Generate()` on every spec, the programs in
+`tools/gosettagen`, the build tag `gosettagen` and the `interface_gen.go`
+files. go-lean provides its enum generator as `pkg/codegen`.
 
 ### 11. Drivers modeled by go-lean
 
@@ -501,6 +512,6 @@ diagnostics without a span.
 
 ## Approval
 
-Changes 1, 2, 4 to 9 and 12 were approved with their API, breaks, codes and messages.
-According to [AGENTS.md](../AGENTS.md), the API in changes 10
-and 11 needs explicit approval before its implementation starts.
+Changes 1, 2, 4 to 10 and 12 were approved with their API, breaks, codes and messages.
+According to [AGENTS.md](../AGENTS.md), the API in change 11
+needs explicit approval before its implementation starts.

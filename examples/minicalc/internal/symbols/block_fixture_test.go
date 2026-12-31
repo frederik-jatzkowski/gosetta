@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/frederik-jatzkowski/gosetta/internal/infrastructure/gowriter"
+	"github.com/frederik-jatzkowski/gosetta/internal/specload"
 )
 
 func TestRecursiveBlockFixture(t *testing.T) {
@@ -32,11 +35,14 @@ func TestRecursiveBlockFixture(t *testing.T) {
 		fixtureCopy(t, filepath.Join("testdata", "block", file.fixture), filepath.Join(root, "examples", "minicalc", file.target))
 	}
 	fixtureGo(t, root, "work", "init", ".", lean)
-	fixtureGo(t, root, "run", "-tags=gosetta,gosettagen", "./examples/minicalc/tools/gosettagen/tokens.go")
-	fixtureGo(t, root, "run", "-tags=gosetta,gosettagen", "./examples/minicalc/tools/gosettagen/syntax.go")
-	fixtureGo(t, root, "tool", "go-lean", "generate", "./examples/minicalc/internal/syntax")
-	fixtureGo(t, root, "run", "-tags=gosetta,gosettagen", "./examples/minicalc/tools/gosettagen/parser.go")
-	fixtureGo(t, root, "run", "-tags=gosetta,gosettagen", "./examples/minicalc/tools/gosettagen/symbols.go")
+	t.Setenv("GOWORK", filepath.Join(root, "go.work"))
+	module, changes, err := specload.Plan(root, "./examples/minicalc/internal/syntax/parser", "./examples/minicalc/internal/symbols")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gowriter.Apply(module, changes); err != nil {
+		t.Fatal(err)
+	}
 	fixtureGo(t, root, "test", "./examples/minicalc/internal/symbols", "-run", "^TestRecursiveBlocks")
 	fixtureGo(t, root, "tool", "go-lean", "verify", "./examples/minicalc/internal/symbols/model")
 }

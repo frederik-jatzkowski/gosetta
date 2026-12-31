@@ -16,7 +16,7 @@ func Spec() *gosetta.TokenSpec {
 }
 ~~~
 
-Generate the lexer with its [per-spec command](generation.md).
+Generate the lexer with the [generation command](generation.md).
 
 - `Symbol` matches the bytes of a literal string exactly.
 - `Pattern` takes an optional payload descriptor. `String(field)` retains the

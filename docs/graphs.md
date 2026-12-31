@@ -70,7 +70,9 @@ repetition of its edges. `Bindings()` returns the vertex array, and
 
 ## Generate Go and Lean
 
-Generate the graph schema with `Spec().Generate()` before generating its projection and analysis consumers.
+Run `go tool gosetta generate ./...`. It generates the graph schema before its projection and analysis consumers.
+
+In this repository, regenerate and check the MiniCalc graph with:
 
 ~~~console
 task gosetta:generate

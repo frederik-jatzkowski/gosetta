@@ -56,7 +56,7 @@ and [MiniCalc walkthrough](../docs/minicalc.md) in the same pass.
 | --- | --- |
 | **0 · Generation infrastructure** | Complete. Composer, CLI handler, transactional writer, harness configuration, and MkDocs. |
 | **1 · Lexer** | Complete. Longest-match DFA, typed token payloads, and `tools/tokensgen`. Declaration order breaks equal-length matches. |
-| **2 · Syntax** | Complete. LALR(1) runtime, typed fluent spec, modeled recursive AST, and `tools/gosettagen/syntax.go`. Tests exercise precedence, grouping, and typed errors. |
+| **2 · Syntax** | Complete. LALR(1) runtime, typed fluent spec, modeled recursive AST. Tests exercise precedence, grouping, and typed errors. |
 | **3A · Symbols** | Complete. `Passes().DefinitionFactory` builds an immutable binding table from the grammar, using generated name accessors and entry or exit visibility anchors. The table exposes lookups at AST occurrences. Verify deterministic keys, scoped visibility, and lookup after insertion. |
 | **3B · Resolve** | `Attributes().PassFactory` reads the symbols table and attaches `DefKey` to declarations and references in a fresh AST. Resolve uses the same occurrence numbering as Symbols. Test unresolved names, self-reference, and key assignment. |
 | **4 · Declared types** | An Attribute Pass attaches `DeclaredType` to declarations and indexes the attribute by `DefKey` for inference. Test duplicate and missing keys. |

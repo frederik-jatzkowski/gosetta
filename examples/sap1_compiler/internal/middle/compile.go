@@ -1,5 +1,3 @@
-//go:build !gosettagen
-
 package middle
 
 import (

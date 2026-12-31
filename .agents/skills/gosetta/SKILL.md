@@ -30,7 +30,7 @@ Generate reusable subpipelines at the boundaries clients need. A language tool c
 - Keep named settings, diagnostic and span records, and the diagnostic constructor in `internal/build`. Bind them once in a tagged `Types()` function with `gosetta.NewCompilerTypes[Settings](NewDiagnostic)`. Use the same binding throughout the compiler.
 - Use one package per independently generated schema, pass, or pipeline, often grouped under `internal/frontend`, `internal/semantics`, `internal/middle`, and `internal/backend`. Put `Spec()` in `spec.go` with `//go:build gosetta`. Use generated variant types and accessor method expressions in the spec.
 - Keep stage-specific algorithms in ordinary Go files, often in a `model` subpackage. For an attribute pass, the adjacent `tree/spec.go` generates the output node types into `model` first. Helpers can then use those types while the parent pass owns traversal and dependency wiring.
-- Keep file I/O, diagnostic formatting, assembly emission, and execution in ordinary Go at the boundary. Apply `!gosettagen` to runtime files that depend on drivers that may be missing or stale during generation.
+- Keep file I/O, diagnostic formatting, assembly emission, and execution in ordinary Go at the boundary.
 
 ## Choose the stage
 
@@ -46,9 +46,16 @@ Generate reusable subpipelines at the boundaries clients need. A language tool c
 
 Use Go 1.27.1 or later. In your Go module, add `github.com/frederik-jatzkowski/gosetta/pkg/gosetta` as a dependency. For a Lean workspace, install Elan, add the tool with `go get -tool github.com/frederik-jatzkowski/go-lean/cmd/go-lean`, and run `go tool go-lean setup` from the module root.
 
-Use small `//go:build ignore` mains in `tools/gosettagen` that call the owning `Spec().Generate()` and exit on error. For example, `tools/gosettagen/compiler.go` imports your project's `internal/compiler` and calls `compiler.Spec().Generate()`. Run it from the module root with `go run -tags gosetta,gosettagen ./tools/gosettagen/compiler.go`.
+Add the generator with `go get -tool github.com/frederik-jatzkowski/gosetta/cmd/gosetta`. Then regenerate everything from the module root:
 
-Order your generation task by dependencies. Generate schemas before helpers that import their types and passes before their enclosing pipelines. Each generator writes its own artifacts and checks its prerequisites. Gosetta emits enum declarations but leaves enum implementation generation to go-lean. Immediately after generating a syntax or IR schema containing enums, run `go tool go-lean generate ./path/to/schema`; after generating an attribute tree containing enums, run the same command for its `model` package. Run these steps before compiling dependent generators or helpers. Run handwritten enum generation before compiling the corresponding stage spec. Gosetta preserves all go-lean-generated files. For self-hosting projects, use an independently buildable enum generator at the same orchestration points. Edit the tagged specs, model code, and handwritten proofs, then regenerate.
+```sh
+go tool gosetta generate ./...
+go tool go-lean transpile ./...
+```
+
+`gosetta generate` finds every `Spec()` in files tagged `gosetta`, orders the specs by their imports, and includes specs of the same module they depend on. It also creates go-lean's enum implementations. It writes only when every stage succeeds, and deletes generated files that no longer belong to a spec. Use `--check` to fail on missing, outdated, or leftover files. Name packages under `testdata` explicitly, since `./...` skips them. Edit the tagged specs, model code, and handwritten proofs, then regenerate. Never edit generated files.
+
+Gosetta reads specs and never runs them. A spec and the functions it calls to build one may contain only `:=`, Gosetta calls, calls of other such functions, constants, references to types and helpers, and a `return`. Write out repeated rules instead of using loops, conditions, or closures. Helper functions can contain any Go code.
 
 Run ordinary and `gosetta`-tagged Go tests after generation. Exercise the generated compiler end to end, including enabled and skipped optimizations when relevant. Gosetta registers its own Lean roots in the most specific managed Lake library source directory. Use distinct local `srcDir` values for managed libraries. For Lean verification, export named modeled callbacks with go-lean and build the Lean workspace. Check the actual proof obligations before claiming semantic preservation.
 

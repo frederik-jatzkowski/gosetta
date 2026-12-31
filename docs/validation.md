@@ -107,8 +107,8 @@ need their own assumptions about it.
 
 ## Generate and verify
 
-From the module root, the validation tool regenerates the
-[MiniCalc pipeline](minicalc.md) through validation.
+Run these commands from the module root to regenerate and check the
+[MiniCalc pipeline](minicalc.md).
 
 ~~~console
 task gosetta:generate

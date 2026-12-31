@@ -1,291 +1,135 @@
+// Package gowriter writes the files of a generation run.
 package gowriter
 
 import (
 	"bytes"
 	"errors"
 	"fmt"
-	"go/format"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
-	"strings"
 )
 
-// Update holds an exclusive stage lock and installs formatted replacements.
-func Update(dir, packageName string, generate func() ([]SourceFile, error)) (err error) {
-	return update(dir, packageName, generate, false, false, false)
+const workspaceName = ".gosetta-lock"
+
+// Change replaces one file. Old is nil for a new file, and New for a deleted one.
+type Change struct {
+	Path     string // relative to the root
+	Old, New []byte
 }
 
-// UpdatePassModel installs runtime and model outputs under the same stage lock.
-func UpdatePassModel(dir, packageName string, generate func() ([]SourceFile, error)) error {
-	return update(dir, packageName, generate, true, false, false)
-}
-
-// UpdateTree installs a stage's node declarations under its stage lock.
-func UpdateTree(dir, packageName string, generate func() ([]SourceFile, error)) error {
-	return update(dir, packageName, generate, true, true, false)
-}
-
-// UpdateAttributePass installs pass outputs while preserving the separately generated tree.
-func UpdateAttributePass(dir, packageName string, generate func() ([]SourceFile, error)) error {
-	return update(dir, packageName, generate, true, false, true)
-}
-
-func update(dir, packageName string, generate func() ([]SourceFile, error), model, treeOnly, preserveTree bool) (err error) {
-	workspace := filepath.Join(dir, ".gosetta-lock")
-	if err := os.Mkdir(workspace, 0700); err != nil {
+// Apply makes all changes below root, or none of them if one fails. A file that
+// no longer has its old content is an error.
+func Apply(root string, changes []Change) (err error) {
+	if len(changes) == 0 {
+		return nil
+	}
+	workspace := filepath.Join(root, workspaceName)
+	if err := os.Mkdir(workspace, 0o700); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return fmt.Errorf("generation workspace %s already exists (a run may be active or interrupted)", workspace)
 		}
 		return err
 	}
-
-	backup := filepath.Join(workspace, "backup")
-	var saved, installed []string
-	committed := false
-	createdModelDir := false
+	var undo []func() error
 	defer func() {
-		if !committed {
-			if rollbackErr := restore(dir, backup, saved, installed); rollbackErr != nil {
-				err = errors.Join(err, fmt.Errorf("rollback incomplete; recover files in %s: %w", workspace, rollbackErr))
+		if err != nil {
+			var failures []error
+			for i := len(undo) - 1; i >= 0; i-- {
+				failures = append(failures, undo[i]())
+			}
+			if failure := errors.Join(failures...); failure != nil {
+				err = errors.Join(err, fmt.Errorf("rollback incomplete; recover files in %s: %w", workspace, failure))
 				return
 			}
-			if createdModelDir {
-				if cleanupErr := os.Remove(filepath.Join(dir, "model")); cleanupErr != nil {
-					err = errors.Join(err, fmt.Errorf("clean up model directory: %w", cleanupErr))
-				}
-			}
 		}
-		if cleanupErr := os.RemoveAll(workspace); cleanupErr != nil {
-			err = errors.Join(err, fmt.Errorf("clean up generation workspace %s: %w", workspace, cleanupErr))
+		if cleanup := os.RemoveAll(workspace); cleanup != nil {
+			err = errors.Join(err, fmt.Errorf("clean up generation workspace %s: %w", workspace, cleanup))
 		}
 	}()
 
-	if err := os.Mkdir(backup, 0700); err != nil {
-		return err
+	prepared := func(i int) string { return filepath.Join(workspace, fmt.Sprintf("%d.new", i)) }
+	backup := func(i int) string { return filepath.Join(workspace, fmt.Sprintf("%d.old", i)) }
+	modes := make([]fs.FileMode, len(changes))
+	for i, change := range changes {
+		if !filepath.IsLocal(change.Path) {
+			return fmt.Errorf("invalid output path %q", change.Path)
+		}
+		if modes[i], err = verify(filepath.Join(root, change.Path), change.Old); err != nil {
+			return err
+		}
+		if change.New == nil {
+			continue
+		}
+		if err := os.WriteFile(prepared(i), change.New, modes[i]); err != nil {
+			return err
+		}
 	}
-	files, err := generate()
+	for i, change := range changes {
+		target := filepath.Join(root, change.Path)
+		if change.Old != nil {
+			if err := os.Rename(target, backup(i)); err != nil {
+				return fmt.Errorf("back up %s: %w", change.Path, err)
+			}
+			undo = append(undo, func() error { return os.Rename(backup(i), target) })
+		}
+		if change.New == nil {
+			continue
+		}
+		created, err := makeDir(filepath.Dir(target))
+		for _, dir := range created {
+			undo = append(undo, func() error { return os.Remove(dir) })
+		}
+		if err != nil {
+			return err
+		}
+		if err := os.Rename(prepared(i), target); err != nil {
+			return fmt.Errorf("install %s: %w", change.Path, err)
+		}
+		undo = append(undo, func() error { return os.Remove(target) })
+	}
+	return nil
+}
+
+// verify checks that a file still has the expected content.
+func verify(path string, want []byte) (fs.FileMode, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) && want == nil {
+		return 0o644, nil
+	}
 	if err != nil {
-		return err
+		return 0, err
 	}
-	prepared := filepath.Join(workspace, "prepared")
-	if err := os.Mkdir(prepared, 0700); err != nil {
-		return err
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("generated path %s must be a regular file", path)
 	}
-	modelPrepared := prepared
-	if model {
-		modelPrepared = filepath.Join(prepared, "model")
-		if err := os.Mkdir(modelPrepared, 0700); err != nil {
-			return err
-		}
-		var runtimeFiles, modelFiles []SourceFile
-		seenLean := false
-		for _, file := range files {
-			name, inModel := strings.CutPrefix(file.Filename, "model/")
-			if !inModel {
-				if name == "spec_gen.lean" || name == "pass_gen.lean" {
-					if seenLean || !strings.HasPrefix(file.Source, leanModelHeader) {
-						return fmt.Errorf("invalid or duplicate Lean model %q", name)
-					}
-					seenLean = true
-					if err := os.WriteFile(filepath.Join(prepared, name), []byte(file.Source), 0644); err != nil {
-						return err
-					}
-					continue
-				}
-				runtimeFiles = append(runtimeFiles, file)
-				continue
-			}
-			file.Filename = name
-			modelFiles = append(modelFiles, file)
-		}
-		if !seenLean && !treeOnly {
-			return fmt.Errorf("missing Lean pass model")
-		}
-		if err := prepare(modelPrepared, packageName+"model", modelFiles); err != nil {
-			return err
-		}
-		if err := prepare(prepared, packageName, runtimeFiles); err != nil {
-			return err
-		}
-	} else if err := prepare(prepared, packageName, files); err != nil {
-		return err
+	got, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
 	}
-	folders := []string{""}
-	if model {
-		modelDir := filepath.Join(dir, "model")
-		err := os.Mkdir(modelDir, 0755)
-		createdModelDir = err == nil
-		if err != nil && !errors.Is(err, fs.ErrExist) {
-			return err
-		}
-		info, err := os.Lstat(modelDir)
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() {
-			return fmt.Errorf("model path %q must be a directory", modelDir)
-		}
-		if err := os.Mkdir(filepath.Join(backup, "model"), 0700); err != nil {
-			return err
-		}
-		folders = append(folders, "model")
+	if want == nil || !bytes.Equal(got, want) {
+		return 0, fmt.Errorf("%s changed during generation", path)
 	}
-	pending := make(map[string]bool, len(files))
-	for _, file := range files {
-		pending[filepath.FromSlash(file.Filename)] = true
-	}
-	for _, folder := range folders {
-		entries, err := os.ReadDir(filepath.Join(dir, folder))
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries {
-			base := entry.Name()
-			if preserveTree && folder == "model" && base == "types_gen.go" {
-				continue
-			}
-			if treeOnly && (folder != "model" || base != "types_gen.go") {
-				continue
-			}
-			name := filepath.Join(folder, base)
-			var header []byte
-			switch {
-			case strings.HasSuffix(base, "_gen.go"):
-				header = []byte("// Code generated by gosetta. DO NOT EDIT.")
-			case model && folder == "" && (base == "spec_gen.lean" || base == "pass_gen.lean"):
-				header = []byte(leanModelHeader)
-			default:
-				continue
-			}
-			info, err := entry.Info()
-			if err != nil {
-				return err
-			}
-			if !info.Mode().IsRegular() {
-				if pending[name] {
-					return fmt.Errorf("generated path %q must be a regular file", name)
-				}
-				continue
-			}
-			old, err := os.ReadFile(filepath.Join(dir, name))
-			if err != nil {
-				return err
-			}
-			if !bytes.HasPrefix(old, header) {
-				if pending[name] {
-					return fmt.Errorf("generated file %s would overwrite a file not owned by gosetta", name)
-				}
-				continue
-			}
-			if pending[name] {
-				next, err := os.ReadFile(filepath.Join(prepared, name))
-				if err != nil {
-					return err
-				}
-				if bytes.Equal(old, next) {
-					delete(pending, name)
-					continue
-				}
-			}
-			if err := os.Rename(filepath.Join(dir, name), filepath.Join(backup, name)); err != nil {
-				return fmt.Errorf("back up %s: %w", name, err)
-			}
-			saved = append(saved, name)
-		}
-	}
-
-	for _, file := range files {
-		if !pending[filepath.FromSlash(file.Filename)] {
-			continue
-		}
-		dest := filepath.Join(dir, file.Filename)
-		if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
-			if err != nil {
-				return err
-			}
-			return fmt.Errorf("output %s appeared during generation", file.Filename)
-		}
-		if err := os.Rename(filepath.Join(prepared, file.Filename), dest); err != nil {
-			return fmt.Errorf("install %s: %w", file.Filename, err)
-		}
-		installed = append(installed, file.Filename)
-	}
-	committed = true
-	return nil
+	return info.Mode().Perm(), nil
 }
 
-const leanModelHeader = "-- Code generated by gosetta. DO NOT EDIT."
-
-var outputName = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]*_gen[.]go$")
-
-func prepare(dir, packageName string, files []SourceFile) error {
-	seen := make(map[string]bool)
-	for _, file := range files {
-		name := file.Filename
-		if !filepath.IsLocal(name) || !outputName.MatchString(name) {
-			return fmt.Errorf("invalid output filename %q: expected a local *_gen.go filename", name)
-		}
-		key := strings.ToLower(name)
-		if seen[key] {
-			return fmt.Errorf("duplicate output filename %q", name)
-		}
-		seen[key] = true
-		source, err := format.Source([]byte(file.Source))
-		if err != nil {
-			return fmt.Errorf("format %s: %w", name, err)
-		}
-		parsed, err := parser.ParseFile(token.NewFileSet(), name, source, parser.ImportsOnly)
-		if err != nil {
-			return fmt.Errorf("read package clause of %s: %w", name, err)
-		}
-		if parsed.Name.Name != packageName {
-			return fmt.Errorf("output %s uses package %q, want %q", name, parsed.Name.Name, packageName)
-		}
-		const module = "github.com/frederik-jatzkowski/gosetta"
-		for _, spec := range parsed.Imports {
-			path, err := strconv.Unquote(spec.Path.Value)
-			if err != nil {
-				return fmt.Errorf("read import in %s: %w", name, err)
-			}
-			if path == module ||
-				strings.HasPrefix(path, module+"/pkg/gosetta/") ||
-				strings.HasPrefix(path, module+"/internal/application/") ||
-				strings.HasPrefix(path, module+"/internal/domain/") ||
-				strings.HasPrefix(path, module+"/internal/infrastructure/") {
-				return fmt.Errorf("output %s imports gosetta package %q", name, path)
-			}
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), source, 0644); err != nil {
-			return fmt.Errorf("prepare %s: %w", name, err)
-		}
+// makeDir creates a directory and returns the new ones, parents first.
+func makeDir(dir string) ([]string, error) {
+	err := os.Mkdir(dir, 0o755)
+	switch {
+	case err == nil:
+		return []string{dir}, nil
+	case errors.Is(err, fs.ErrExist):
+		return nil, nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, err
 	}
-	return nil
-}
-
-func restore(dir, backup string, saved, installed []string) error {
-	var failures []error
-	for _, name := range installed {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			failures = append(failures, fmt.Errorf("remove new %s: %w", name, err))
-		}
+	created, err := makeDir(filepath.Dir(dir))
+	if err != nil {
+		return created, err
 	}
-	for _, name := range saved {
-		destination := filepath.Join(dir, name)
-		if _, err := os.Lstat(destination); !errors.Is(err, fs.ErrNotExist) {
-			if err == nil {
-				err = errors.New("destination already exists")
-			}
-			failures = append(failures, fmt.Errorf("restore %s: %w", name, err))
-			continue
-		}
-		if err := os.Rename(filepath.Join(backup, name), destination); err != nil {
-			failures = append(failures, fmt.Errorf("restore %s: %w", name, err))
-		}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		return created, err
 	}
-	return errors.Join(failures...)
+	return append(created, dir), nil
 }

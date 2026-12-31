@@ -98,9 +98,7 @@ uses its span type.
 
 ## Compose and call the parser
 
-Generate the AST with `syntax.Spec().Generate()` and run `go tool go-lean generate ./internal/syntax` (using your syntax package path). In the parser package,
-define `Spec()` with `f.Parser(syntax.Spec())` and generate it after the AST and
-lexer. Compose the parser in a frontend pipeline as `f.Pipeline(parser.Spec())`.
+In the parser package, define `Spec()` with `f.Parser(syntax.Spec())`. Compose the parser in a frontend pipeline as `f.Pipeline(parser.Spec())`.
 
 `parser.Parse` takes a `lean.ByteArray` and returns
 `lean.Result[syntax.Program, build.Diagnostics]`. It forwards lexical

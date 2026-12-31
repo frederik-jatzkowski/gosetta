@@ -19,7 +19,7 @@ func Spec() *gosetta.AttrTreeSpec[types.Type] {
 
 `f.OnAll()` gives the field to every variant. It replaces the list of `On` targets.
 
-Generate that spec before compiling the pass and its helpers. The pass spec
+The pass spec
 supplies a rule for every declared variant:
 
 ```go
@@ -135,4 +135,4 @@ Use a [validation pass](validation.md) to check the tree after the required
 attributes are available.
 
 See [MiniCalc](minicalc.md) for a consumer using the declared-type index
-and [Generation](generation.md) for the clean-checkout build order.
+and [Generation](generation.md) for the generation command.

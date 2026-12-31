@@ -2,80 +2,22 @@
 
 package gosetta
 
-import (
-	"fmt"
-	"github.com/frederik-jatzkowski/gosetta/internal/application/emit"
-	"github.com/frederik-jatzkowski/gosetta/internal/domain/lexgen/value"
-)
-
 // TokenSpec builds the lexer for a Go package.
-type TokenSpec struct {
-	specSource
-	rules []lexgenvalue.Rule
-	err   error
-}
+type TokenSpec struct{}
 
-type tokenFactory struct{ compiler compilerBinding }
-
-type tokenPayload struct{ field string }
-
-type tokenRule struct {
-	rule lexgenvalue.Rule
-	err  error
-}
+type tokenFactory struct{}
+type tokenPayload struct{}
+type tokenRule struct{}
 
 // TokenFactory creates a factory for ordered lexer specifications.
-func (SyntaxFactories) TokenFactory(compiler compilerBinding) tokenFactory {
-	return tokenFactory{compiler: compiler}
-}
+func (SyntaxFactories) TokenFactory(compiler compilerBinding) tokenFactory { panic(notRun) }
 
-func (f tokenFactory) Spec(rules ...tokenRule) *TokenSpec {
-	spec := &TokenSpec{specSource: captureSpecSource().withCompiler(f.compiler)}
-	for _, rule := range rules {
-		if spec.err == nil {
-			spec.err = rule.err
-		}
-		spec.rules = append(spec.rules, rule.rule)
-	}
-	return spec
-}
+func (tokenFactory) Spec(rules ...tokenRule) *TokenSpec { panic(notRun) }
 
-func (tokenFactory) Pattern(name, pattern string, payload ...tokenPayload) tokenRule {
-	rule := tokenRule{rule: lexgenvalue.Rule{Name: name, Pattern: pattern}}
-	switch len(payload) {
-	case 0:
-	case 1:
-		rule.rule.Field = payload[0].field
-		if rule.rule.Field == "" {
-			rule.err = fmt.Errorf("token pattern %s has a payload without a name", name)
-		}
-	default:
-		rule.err = fmt.Errorf("token pattern %s accepts at most one payload", name)
-	}
-	return rule
-}
+func (tokenFactory) Pattern(name, pattern string, payload ...tokenPayload) tokenRule { panic(notRun) }
 
-func (tokenFactory) Symbol(name, literal string) tokenRule {
-	return tokenRule{rule: lexgenvalue.Rule{Name: name, Pattern: literal, Literal: true}}
-}
+func (tokenFactory) Symbol(name, literal string) tokenRule { panic(notRun) }
 
-func (tokenFactory) Skip(name, pattern string) tokenRule {
-	return tokenRule{rule: lexgenvalue.Rule{Name: name, Pattern: pattern, Skip: true}}
-}
+func (tokenFactory) Skip(name, pattern string) tokenRule { panic(notRun) }
 
-func (tokenFactory) String(field string) tokenPayload { return tokenPayload{field} }
-
-// Generate renders tokens_gen.go for a composer stage.
-func (s *TokenSpec) render(ctx stageContext) ([]SourceFile, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-	source, err := emit.NewApp().EmitTokens(ctx.Package, s.rules)
-	if err != nil {
-		return nil, err
-	}
-	return []SourceFile{{Filename: "tokens_gen.go", Source: source}}, nil
-}
-
-// Generate writes the artifacts owned by this spec.
-func (s *TokenSpec) Generate() error { return generateOwned(s) }
+func (tokenFactory) String(field string) tokenPayload { panic(notRun) }

@@ -1,5 +1,3 @@
-//go:build gosetta
-
 package constfold
 
 import (
@@ -9,10 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold/model"
-	"github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed"
-	"github.com/frederik-jatzkowski/gosetta/internal/specgen"
-	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+	"github.com/frederik-jatzkowski/gosetta/internal/specload/spectest"
 )
 
 func TestGeneratedTraversalStrategies(t *testing.T) {
@@ -23,24 +18,15 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := gosetta.Passes().TransformFactory(typed.Spec())
-	rules := f.Rules(f.Rewrite(constfoldmodel.FoldExpr))
+	sources := spectest.Run(t, "testdata/fixture", ".")
 	for _, test := range []struct {
 		name       string
-		spec       *gosetta.TransformSpec
 		foldsOuter bool
 	}{
-		{"top-down", f.Pass(f.Driver(f.TopDown()), rules), false},
-		{"bottom-up", f.Pass(f.Driver(f.BottomUp()), rules), true},
+		{"TopDown", false},
+		{"BottomUp", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			files, err := specgen.Render(test.spec, specgen.Context{
-				StageLocation: specgen.StageLocation{Package: "fixture", ImportPath: internal + "/optimize/internal/constfold"},
-				Dependencies:  map[string]specgen.StageLocation{"typed": {ImportPath: internal + "/typed"}},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
 			dir := t.TempDir()
 			write := func(name, contents string) {
 				t.Helper()
@@ -49,10 +35,8 @@ func TestGeneratedTraversalStrategies(t *testing.T) {
 				}
 			}
 			write("go.mod", fmt.Sprintf("module %s/optimize/transformfixture\n\ngo 1.27.1\n\nrequire %s v0.0.0\nreplace %s => %q\n", internal, module, module, filepath.ToSlash(repo)))
-			for _, file := range files {
-				write(file.Filename, file.Source)
-			}
-			write("pass_test.go", fmt.Sprintf(`package fixture
+			write("pass_gen.go", sources[test.name])
+			write("pass_test.go", fmt.Sprintf(`package constfold
 
 import (
  "testing"

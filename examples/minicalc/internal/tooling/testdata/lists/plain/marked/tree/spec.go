@@ -12,7 +12,8 @@ func Tree() *gosetta.AttrTreeSpec[uint32] {
 	return f.From(ir.Spec(), "Mark", f.On[ir.Constant](), f.On[ir.Item]())
 }
 
-func Spec() *gosetta.AttrSpec {
+// Marked is not called Spec, since main.go renders it into the parent package.
+func Marked() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(Tree(), ir.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[ir.Constant]().Use(1),

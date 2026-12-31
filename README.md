@@ -2,8 +2,8 @@
 
 **Gosetta is a prototype tool suite for building end-to-end compilers from
 typed Go specifications.** Describe tokens, grammar, name binding, analysis,
-validation, and lowering. A generator executable in your own project
-composes those specs into ordinary Go packages.
+validation, and lowering. The `gosetta generate` command turns those specs
+into ordinary Go packages.
 
 MiniCalc demonstrates the whole path from source text to a generated stack
 IR and a running program. Gosetta generates the compiler stages and target

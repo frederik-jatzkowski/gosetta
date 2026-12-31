@@ -1,0 +1,50 @@
+//go:build gosetta
+
+package specs
+
+import (
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+// want "incompatible compiler types in dependency"
+func DifferentAnalysisDiagnostics() *gosetta.PipelineSpec[Settings, Diagnostic] {
+	inner := gosetta.Pipelines().AnalysisFactory(gosetta.NewCompilerTypes[Settings](NewCodelessDiagnostic))
+	return gosetta.Pipelines().PipelineFactory(Types()).Pipeline(inner.Analysis())
+}
+
+type Node struct{ Name string }
+
+func (node Node) UseName() string { return node.Name }
+
+// want "at most one scopes block"
+func SeveralScopesBlocks() *gosetta.DefSpec {
+	f := gosetta.Passes().DefinitionFactory(ValidTypes())
+	return f.Pass(f.Declarations(), f.Scopes(), f.Scopes())
+}
+
+func Tree() *gosetta.IRSpec {
+	f := gosetta.IR().Factory(Types())
+	root := f.Sort("Node")
+	return f.Spec(root, f.Record(root, f.Field[string]("Name")))
+}
+
+// want "expected a named helper function"
+func NilHelper() *gosetta.ValidationSpec {
+	f := gosetta.Passes().ValidationFactory(Tree())
+	return f.Pass(f.Check[Node, bool, Diagnostic](nil))
+}
+
+// want "a function literal is not supported"
+func Closure() *gosetta.ValidationSpec {
+	f := gosetta.Passes().ValidationFactory(Tree())
+	return f.Pass(f.Check(func(Node) lean.Result[bool, lean.List[Diagnostic]] {
+		return lean.Ok[bool, lean.List[Diagnostic]](true)
+	}))
+}
+
+// want "a function literal is not supported"
+func PredicateLiteral() *gosetta.OptionalPipelineSpec[Settings, Diagnostic] {
+	return gosetta.Pipelines().OptionalFactory(Types()).Optional(Tree(), func(Settings) bool { return true })
+}
