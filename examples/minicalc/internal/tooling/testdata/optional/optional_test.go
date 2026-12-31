@@ -12,7 +12,6 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional/listprojection"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/optional/repeat"
-	"github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
 func TestOptionalProjectionPreservesEarlierFieldsAndOrder(t *testing.T) {
@@ -50,7 +49,7 @@ func TestOptionalProjectionPreservesEarlierFieldsAndOrder(t *testing.T) {
 		t.Fatalf("skipped driver failed to return the input: %v", skipped)
 	}
 
-	var zero transform.Step[numberedmodel.Program]
+	var zero repeat.Step
 	folded := repeat.RunTracked(build.DefaultSettings(), input)
 	if step := folded.Value().UnwrapOr(zero); folded.IsErr() || !step.Changed || !reflect.DeepEqual(step.Value, resolved("int", 23)) {
 		t.Fatalf("nested rewrite did not reach its fixed point: %v", folded)

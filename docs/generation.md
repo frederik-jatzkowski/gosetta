@@ -116,7 +116,7 @@ code imports these runtime types from the compiler's own module. Spec factories
 and generation code use the `gosetta` tag.
 
 `go-lean transpile` translates the generated Go of definition, attribute,
-validation and lowering passes, so proofs about them are about the code that
+validation, transform and lowering passes, so proofs about them are about the code that
 runs. For a pass in the package `internal/lowered`, it writes `lowered.lean` with
 the namespace `GoLean.«<import path>»`, which contains `Run` and the
 functions for each sort, such as `lowerExpr`. Every other Go file in such a
@@ -128,7 +128,7 @@ These functions recurse over the tree. In proofs, unfold one step with
 
 Gosetta itself writes some Lean files:
 
-- Transforms, graph projections and pipelines get a Lean model with the same
+- Graph projections and pipelines get a Lean model with the same
   call order as the Go code. Nothing checks that the two agree.
 
 Generated parsers and graph analyses are opaque functions. Lean knows their

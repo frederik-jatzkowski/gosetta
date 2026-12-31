@@ -10,7 +10,6 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/slotallocation"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
-	"github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
 func TestSlotAllocation(t *testing.T) {
@@ -80,7 +79,7 @@ func TestSlotAllocation(t *testing.T) {
 				if !result.IsOk() {
 					t.Fatal(messages(result.Error().UnwrapOr(build.Diagnostics{})))
 				}
-				return listing(result.Value().UnwrapOr(transform.Step[machine.Program]{}).Value)
+				return listing(result.Value().UnwrapOr(slotallocation.Step{}).Value)
 			}
 			settings := build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableStaticInitializerPromotion: true}
 			optimized := run(settings)

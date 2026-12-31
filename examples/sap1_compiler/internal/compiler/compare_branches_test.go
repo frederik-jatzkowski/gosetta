@@ -9,7 +9,6 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize/comparebranches"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
-	"github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
 func TestCompareBranchesExecute(t *testing.T) {
@@ -69,7 +68,7 @@ func TestCompareBranchesPreservesOtherUses(t *testing.T) {
 			))
 			settings := build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableStaticInitializerPromotion: true}
 			result := comparebranches.RunTracked(settings, program)
-			step := result.Value().UnwrapOr(transform.Step[ssa.Program]{})
+			step := result.Value().UnwrapOr(comparebranches.Step{})
 			if !result.IsOk() || step.Changed != tc.wantChanged {
 				t.Fatalf("changed = %v, want %v", step.Changed, tc.wantChanged)
 			}

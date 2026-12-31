@@ -9,7 +9,6 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/backend/optimize/edgetransfers"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
-	"github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
 func TestEdgeTransferOptimization(t *testing.T) {
@@ -58,7 +57,7 @@ func TestEdgeTransferOptimization(t *testing.T) {
 			program := machine.MakeProgram(ssaList(data, scratch, code))
 			settings := build.Settings{OptimizationLevel: 1, DisableAccumulatorOptimization: true, DisableDeadAccumulatorElimination: true, DisableBranchCompaction: true, DisableDeadStoreElimination: true, DisableRedundantStoreElimination: true, DisableStaticInitializerPromotion: true, DisableEdgeTransferOptimization: tt.disabled}
 			result := edgetransfers.RunTracked(settings, program)
-			step := result.Value().UnwrapOr(transform.Step[machine.Program]{})
+			step := result.Value().UnwrapOr(edgetransfers.Step{})
 			if !result.IsOk() || step.Changed != tt.wantChanged {
 				t.Fatalf("changed = %v, want %v", step.Changed, tt.wantChanged)
 			}

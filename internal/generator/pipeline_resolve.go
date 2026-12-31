@@ -9,7 +9,6 @@ import (
 )
 
 const diagnosticsImport = "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
-const transformImport = "github.com/frederik-jatzkowski/gosetta/pkg/transform"
 
 type pipelineValue struct {
 	typ      types.Type
@@ -232,10 +231,14 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 				return call, nil, fmt.Errorf("%s returns %s instead of the compiler diagnostics list", call.entry, named.TypeArgs().At(1))
 			}
 			call.output = named.TypeArgs().At(0)
-		case named.Obj().Pkg().Path() == transformImport && named.Obj().Name() == "Step":
-			call.transform = true
-			call.output = named.TypeArgs().At(0)
 		}
+	}
+	if _, ok := step.(*TransformSpec); ok {
+		tree := stepTree(call.output)
+		if tree == nil {
+			return call, nil, fmt.Errorf("stale transform result; expected Value and Changed")
+		}
+		call.transform, call.output = true, tree
 	}
 	id := fmt.Sprintf("value%d", len(r.calls))
 	if childPipeline && child.isAnalysis() {
@@ -314,9 +317,17 @@ func validTrackedSignature(run, tracked *types.Signature) bool {
 	if plain == nil || withStep == nil || !sameType(plain.TypeArgs().At(1), withStep.TypeArgs().At(1)) {
 		return false
 	}
-	step, _ := types.Unalias(withStep.TypeArgs().At(0)).(*types.Named)
-	return step != nil && step.Obj().Pkg() != nil && step.Obj().Pkg().Path() == transformImport &&
-		step.Obj().Name() == "Step" && step.TypeArgs().Len() == 1 && sameType(step.TypeArgs().At(0), plain.TypeArgs().At(0))
+	tree := stepTree(withStep.TypeArgs().At(0))
+	return tree != nil && sameType(tree, plain.TypeArgs().At(0))
+}
+
+// stepTree returns the tree type of a generated Step, or nil for another type.
+func stepTree(typ types.Type) types.Type {
+	record, ok := typ.Underlying().(*types.Struct)
+	if !ok || record.NumFields() != 2 || record.Field(0).Name() != "Value" || record.Field(1).Name() != "Changed" {
+		return nil
+	}
+	return record.Field(0).Type()
 }
 
 func matchesSettings(goType types.Type, settings *Type) bool {

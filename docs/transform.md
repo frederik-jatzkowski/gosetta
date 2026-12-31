@@ -50,15 +50,23 @@ was visited before its inner addition folded. One bottom-up sweep produces
 
 ## Generate and run the pass
 
-Run `go tool gosetta generate ./...`. The generated `Run` returns a `transform.Step[typedmodel.Program]` from `pkg/transform`.
+Run `go tool gosetta generate ./...`. The generated package declares
+the result type of its `Run`:
+
+~~~go
+type Step struct {
+	Value   typedmodel.Program
+	Changed bool
+}
+~~~
+
 `Value` is the output tree. `Changed` reports whether any helper returned
 `Some`, including a helper that returned an equivalent tree. Each `Run`
 performs one sweep.
 
-Gosetta also generates a Lean traversal model. The stack-machine example
-proves that folding preserves expression evaluation for both traversal
-orders. The model is separate from the Go code, and
-nothing checks that the two agree.
+`go-lean transpile` translates the generated Go, so proofs about a transform are
+about the code that runs. The stack-machine example proves that its folding pass
+preserves expression evaluation.
 
 Helpers may live in any package. For Lean, mark them with `//golean:export`, or
 as [opaque](validation.md#use-go-that-go-lean-cannot-model) if they use Go

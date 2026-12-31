@@ -4,7 +4,6 @@ package gosetta
 
 import (
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
-	transformruntime "github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
 // ValidationSpec describes checks that run on an existing AST.
@@ -63,9 +62,6 @@ func (defFactory) Declare[T any](name func(T) string, visibility visibilityBound
 func (defFactory) VisibleAfter[T any]() visibilityBoundary { panic(notRun) }
 
 func (defFactory) VisibleIn[T any]() visibilityBoundary { panic(notRun) }
-
-// TransformStep is the value and rewrite status from one tree traversal.
-type TransformStep[T any] = transformruntime.Step[T]
 
 // TransformSpec describes an endomorphic tree pass.
 type TransformSpec struct{}

@@ -102,6 +102,23 @@ __pycache__/
 /examples/stack_machine_compiler/internal/numbered/convert/convert.lean
 /examples/stack_machine_compiler/internal/numbered/numbered.lean
 /examples/stack_machine_compiler/internal/syntax/parser/parser.lean
+/examples/minicalc/internal/analysis/deadcode/internal/deadlet/deadlet.lean
+/examples/minicalc/internal/tooling/testdata/optional/rewrite/rewrite.lean
+/examples/sap1_compiler/internal/backend/optimize/accumulator/internal/eliminate/eliminate.lean
+/examples/sap1_compiler/internal/backend/optimize/compactbranches/internal/compact/compact.lean
+/examples/sap1_compiler/internal/backend/optimize/deadaccumulator/internal/eliminate/eliminate.lean
+/examples/sap1_compiler/internal/backend/optimize/deadstores/internal/eliminate/eliminate.lean
+/examples/sap1_compiler/internal/backend/optimize/edgetransfers/internal/transfer/transfer.lean
+/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/remove/remove.lean
+/examples/sap1_compiler/internal/backend/optimize/slotallocation/internal/allocate/allocate.lean
+/examples/sap1_compiler/internal/backend/optimize/staticinitializers/internal/promote/promote.lean
+/examples/sap1_compiler/internal/middle/optimize/comparebranches/internal/fuse/fuse.lean
+/examples/sap1_compiler/internal/middle/optimize/constantbranchfolding/internal/fold/fold.lean
+/examples/sap1_compiler/internal/middle/optimize/constantexpressions/internal/fold/fold.lean
+/examples/sap1_compiler/internal/middle/optimize/copypropagation/internal/propagate/propagate.lean
+/examples/sap1_compiler/internal/middle/optimize/staticoperands/internal/promote/promote.lean
+/examples/sap1_compiler/internal/middle/optimize/unreachableblocks/internal/prune/prune.lean
+/examples/stack_machine_compiler/internal/optimize/internal/constfold/constfold.lean
 
 # This handwritten overlay target is used by the lowering fixture.
 !/examples/minicalc/internal/tooling/testdata/desugar/mapping/pass_gen.go

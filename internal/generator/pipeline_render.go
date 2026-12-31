@@ -127,7 +127,8 @@ func renderGoPipeline(ctx stageContext, settings *Type, resolver *pipelineResolv
 	entry, resultType := "Run", outputType
 	if !resolver.analysis {
 		entry = "RunTracked"
-		resultType = render.qualifier(transformImport) + "Step[" + outputType + "]"
+		resultType = "Step"
+		renderStep(&body, "Step", outputType)
 		fmt.Fprintf(&body, "func Run(%s) lean.Result[%s, gosetta.Diagnostics] {\n", params, outputType)
 		fmt.Fprintf(&body, "result := RunTracked(settings, input)\nif failure := result.Error(); failure.IsSome() { return lean.Err[%s](failure.UnwrapOr(gosetta.Diagnostics{})) }\n", outputType)
 		fmt.Fprintf(&body, "return lean.Ok[%s, gosetta.Diagnostics](result.Value().UnwrapOr(%s{}).Value)\n}\n", outputType, resultType)
@@ -169,7 +170,7 @@ func renderGoPipeline(ctx stageContext, settings *Type, resolver *pipelineResolv
 			fmt.Fprintf(&body, "result%d := %s\n", i, operation)
 			fmt.Fprintf(&body, "if failure := result%d.Error(); failure.IsSome() { return lean.Err[%s](failure.UnwrapOr(gosetta.Diagnostics{})) }\n", i, resultType)
 			if call.tracked {
-				step := render.qualifier(transformImport) + "Step[" + typeName(call.output) + "]"
+				step := render.qualifier(call.owner.ImportPath) + "Step"
 				fmt.Fprintf(&body, "step%d := result%d.Value().UnwrapOr(%s{})\n", i, i, step)
 				fmt.Fprintf(&body, "changed = changed || step%d.Changed\n%s := step%d.Value\n", i, name, i)
 			} else {
@@ -220,7 +221,7 @@ func renderGoPipeline(ctx stageContext, settings *Type, resolver *pipelineResolv
 // other steps are modeled by go-lean from their Go code.
 func hasLeanModel(step pipelineStep) bool {
 	switch step.(type) {
-	case *TransformSpec, *GraphProjectionSpec, pipelineDescription:
+	case *GraphProjectionSpec, pipelineDescription:
 		return true
 	default:
 		return false

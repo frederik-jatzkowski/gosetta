@@ -65,10 +65,6 @@ func (f transformFactory) Pass(driver transformDriver, rules transformRules) *Tr
 }
 
 func (p *TransformSpec) render(ctx stageContext) ([]SourceFile, error) {
-	return p.generate(ctx, nil)
-}
-
-func (p *TransformSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile, error) {
 	if p.driver.traversal != transformTopDown && p.driver.traversal != transformBottomUp {
 		return nil, fmt.Errorf("transform requires a traversal strategy")
 	}
@@ -80,9 +76,7 @@ func (p *TransformSpec) generate(ctx stageContext, model *leanPassModel) ([]Sour
 	if err != nil {
 		return nil, err
 	}
-	r.model = model
-	goRules, leanRules := map[string]string{}, map[string]string{}
-	var modules []string
+	goRules := map[string]string{}
 	arguments := transformArguments{}
 	for _, rule := range p.rules.entries {
 		name := rule.sort.Name()
@@ -93,34 +87,17 @@ func (p *TransformSpec) generate(ctx stageContext, model *leanPassModel) ([]Sour
 		if err != nil {
 			return nil, err
 		}
-		if model != nil {
-			var module string
-			leanRules[name], module, err = model.helper(rule.helper)
-			if err != nil {
-				return nil, err
-			}
-			modules = append(modules, module)
-		}
 		if rule.input != nil {
 			input, err := arguments.bind(r, rule)
 			if err != nil {
 				return nil, err
 			}
 			goRules[name] += "(" + input + ", "
-			leanRules[name] += " " + input
 		} else {
 			goRules[name] += "("
 		}
 	}
-	files := p.renderGo(r, goRules, model, arguments)
-	if model != nil {
-		leanFile, err := model.transform(r, leanRules, modules, p.driver.traversal, arguments)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, leanFile)
-	}
-	return files, nil
+	return p.renderGo(r, goRules, arguments), nil
 }
 
 type transformArguments struct {
@@ -167,77 +144,125 @@ func (a transformArguments) goArgs(r *attrRender) (params, args string) {
 	return params, args
 }
 
-func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, model *leanPassModel, arguments transformArguments) []SourceFile {
+func (p *TransformSpec) renderGo(r *attrRender, rules map[string]string, arguments transformArguments) []SourceFile {
 	var out strings.Builder
 	fmt.Fprintf(&out, "package %s\n", r.ctx.Package)
-	step := r.qualifier("github.com/frederik-jatzkowski/gosetta/pkg/transform") + "Step"
 	params, args := arguments.goArgs(r)
+	stepType := func(sort string) string {
+		if sort == r.root {
+			return "Step"
+		}
+		return "step" + sort
+	}
 	for _, sort := range r.sorts {
 		if rules[sort.name] != "" && sort.hasSpan() {
 			renderInheritSpan(&out, r, sort)
 		}
-		result := step + "[ast." + sort.name + "]"
-		fmt.Fprintf(&out, "\nfunc walk%s(input ast.%s%s) %s {\n", sort.name, sort.name, params, result)
+		step := stepType(sort.name)
+		renderStep(&out, step, "ast."+sort.name)
 		rule := rules[sort.name]
-		if p.driver.traversal == transformTopDown && rule != "" {
-			renderTransformMatch(&out, sort, rule, "input", result)
+		done := func(value, changed string) string {
+			result := fmt.Sprintf("%s{Value: %s, Changed: %s}", step, value, changed)
+			if rule != "" && p.driver.traversal == transformBottomUp {
+				return "rewrite" + sort.name + "(" + result + args + ")"
+			}
+			return result
 		}
-		if p.driver.traversal == transformBottomUp && rule != "" {
-			fmt.Fprintf(&out, "rebuilt := rebuild%s(input%s)\n", sort.name, args)
-			renderTransformMatch(&out, sort, rule, "rebuilt.Value", result)
+		if rule != "" && p.driver.traversal == transformBottomUp {
+			fmt.Fprintf(&out, "\nfunc rewrite%s(rebuilt %s%s) %s {\n", sort.name, step, params, step)
+			renderTransformMatch(&out, sort, rule, "rebuilt.Value", step)
 			out.WriteString("return rebuilt\n}\n")
-			fmt.Fprintf(&out, "\nfunc rebuild%s(input ast.%s%s) %s {\n", sort.name, sort.name, params, result)
 		}
-		if sort.enum {
+		fmt.Fprintf(&out, "\nfunc walk%s(input ast.%s%s) %s {\n", sort.name, sort.name, params, step)
+		if rule != "" && p.driver.traversal == transformTopDown {
+			renderTransformMatch(&out, sort, rule, "input", step)
+		}
+		usesNode := slices.ContainsFunc(sort.variants, func(v attrVariant) bool {
+			return slices.ContainsFunc(v.fields, func(f attrField) bool { return f.sort != "" })
+		})
+		switch {
+		case sort.enum && usesNode:
 			out.WriteString("switch node := input.Case().(type) {\n")
-		} else {
+		case sort.enum:
+			out.WriteString("switch input.Case().(type) {\n")
+		case usesNode:
 			out.WriteString("node := input\n")
 		}
 		for _, variant := range sort.variants {
 			if sort.enum {
 				fmt.Fprintf(&out, "case ast.%s:\n", variant.name)
 			}
-			renderTransformVariant(&out, sort, variant, result, args)
+			renderTransformVariant(&out, sort, variant, done, args)
 		}
 		if sort.enum {
-			fmt.Fprintf(&out, "}\nreturn %s{Value: input}\n", result)
+			fmt.Fprintf(&out, "}\nreturn %s{Value: input, Changed: false}\n", step)
 		}
 		out.WriteString("}\n")
 	}
+	// The names of the helpers start with their kind, so that they differ for any
+	// two sorts. The state of a list step also carries the indexes for the walker.
+	var stateFields, stateArgs, stateValues, initial string
+	for i, name := range arguments.names {
+		field := strings.ToUpper(name[:1]) + name[1:]
+		stateFields += field + " " + r.typeName(arguments.types[i]) + "\n"
+		stateArgs += ", state." + field
+		stateValues += ", " + field + ": state." + field
+		initial += ", " + field + ": " + name
+	}
 	for _, sort := range listSorts(r.sorts) {
-		typ := "lean.List[ast." + sort + "]"
-		fmt.Fprintf(&out, `func walk%sList(input %s%s) %s[%s] {
- reversed := lean.FoldList(input, %s[%s]{}, func(node ast.%s, acc %s[%s]) %s[%s] {
-  child := walk%s(node%s)
-  return %s[%s]{Value: lean.Cons(child.Value, acc.Value), Changed: acc.Changed || child.Changed}
- })
- return %s[%s]{Value: lean.FoldList(reversed.Value, %s{}, lean.Cons[ast.%s]), Changed: reversed.Changed}
+		fmt.Fprintf(&out, `
+type items%[1]s struct {
+	Value   lean.List[ast.%[1]s]
+	Changed bool
+	%[2]s}
+func item%[1]s(node ast.%[1]s, state items%[1]s) items%[1]s {
+	child := walk%[1]s(node%[3]s)
+	return items%[1]s{Value: lean.Cons(child.Value, state.Value), Changed: state.Changed || child.Changed%[4]s}
 }
-`, sort, typ, params, step, typ, step, typ, sort, step, typ, step, typ, sort, args, step, typ, step, typ, typ, sort)
+func prepend%[1]s(node ast.%[1]s, nodes lean.List[ast.%[1]s]) lean.List[ast.%[1]s] {
+	return lean.Cons(node, nodes)
+}
+func list%[1]s(input lean.List[ast.%[1]s]%[5]s) items%[1]s {
+	state := lean.FoldList(input, items%[1]s{Value: lean.List[ast.%[1]s]{}, Changed: false%[6]s}, item%[1]s)
+	return items%[1]s{Value: lean.FoldList(state.Value, lean.List[ast.%[1]s]{}, prepend%[1]s), Changed: state.Changed%[4]s}
+}
+`, sort, stateFields, stateArgs, stateValues, params, initial)
 	}
 	for _, sort := range optionalSorts(r.sorts) {
-		typ := "lean.Option[ast." + sort + "]"
-		fmt.Fprintf(&out, `func %[1]s(input %[2]s%[3]s) %[4]s[%[2]s] {
- if !input.IsSome() { return %[4]s[%[2]s]{Value: input} }
- child := walk%[5]s(input.UnwrapOr(ast.%[5]s{})%[6]s)
- return %[4]s[%[2]s]{Value: lean.Some(child.Value), Changed: child.Changed}
+		fmt.Fprintf(&out, `
+type maybe%[1]s struct {
+	Value   lean.Option[ast.%[1]s]
+	Changed bool
 }
-`, optionalWalker(sort), typ, params, step, sort, args)
+func %[2]s(input lean.Option[ast.%[1]s]%[3]s) maybe%[1]s {
+	if input.IsSome() {
+		child := walk%[1]s(input.UnwrapOr(%[4]s)%[5]s)
+		return maybe%[1]s{Value: lean.Some(child.Value), Changed: child.Changed}
 	}
-	root := "ast." + r.root
-	fmt.Fprintf(&out, "\n// Run transforms one tree.\nfunc Run(program %s%s) %s[%s] { return walk%s(program%s) }\n", root, params, step, root, r.root, args)
-	if model != nil {
-		fmt.Fprintf(&out, "\n// Apply returns the transformed tree. Lean uses a separate model of it, and\n// nothing checks that the two agree.\nfunc Apply(program %s%s) %s { return Run(program%s).Value }\n", root, params, root, args)
+	return maybe%[1]s{Value: input, Changed: false}
+}
+`, sort, optionalWalker(sort), params, r.inputZero(sort), args)
 	}
-	return r.file(out.String())
+	fmt.Fprintf(&out, "\n// Run transforms one tree.\n//\n//golean:export\nfunc Run(program ast.%s%s) Step { return walk%s(program%s) }\n", r.root, params, r.root, args)
+	return r.file(measureRecursion(out.String()))
 }
 
-func renderTransformMatch(out *strings.Builder, sort attrSort, rule, input, result string) {
+// renderStep writes the result type of a traversal. The exported one belongs to
+// the whole tree.
+func renderStep(out *strings.Builder, name, tree string) {
+	out.WriteString("\n")
+	if name == "Step" {
+		out.WriteString("// Step is a tree and whether any rule rewrote it.\n")
+	}
+	fmt.Fprintf(out, "type %s struct {\nValue %s\nChanged bool\n}\n", name, tree)
+}
+
+func renderTransformMatch(out *strings.Builder, sort attrSort, rule, input, step string) {
 	value := "replacement.UnwrapOr(" + input + ")"
 	if sort.hasSpan() {
 		value = "inheritSpan" + sort.name + "(" + value + ", " + input + ")"
 	}
-	fmt.Fprintf(out, "replacement := %s%s)\nif replacement.IsSome() { return %s{Value: %s, Changed: true} }\n", rule, input, result, value)
+	fmt.Fprintf(out, "replacement := %s%s)\nif replacement.IsSome() { return %s{Value: %s, Changed: true} }\n", rule, input, step, value)
 }
 
 func (s attrSort) hasSpan() bool {
@@ -249,22 +274,43 @@ func renderInheritSpan(out *strings.Builder, r *attrRender, sort attrSort) {
 	span := r.spanType()
 	name := "ast." + sort.name
 	if !sort.enum {
-		fmt.Fprintf(out, "\nfunc inheritSpan%s(replacement, original %s) %s {\nif !replacement.Span.IsSome() { replacement.Span = original.Span }\nreturn replacement\n}\n", sort.name, name, name)
+		fmt.Fprintf(out, "\nfunc inheritSpan%s(replacement, original %s) %s {\nif replacement.Span.IsSome() { return replacement }\nreturn %s\n}\n", sort.name, name, name, sort.variants[0].literal(name, func(f attrField) string {
+			if f.span {
+				return "original.Span"
+			}
+			return "replacement." + f.name
+		}))
 		return
 	}
 	var spans, cases strings.Builder
 	for _, variant := range sort.variants {
 		if !variant.hasSpan() {
+			fmt.Fprintf(&spans, "case ast.%s:\nreturn %s{}\n", variant.name, span)
+			fmt.Fprintf(&cases, "case ast.%s:\nreturn replacement\n", variant.name)
 			continue
 		}
 		fmt.Fprintf(&spans, "case ast.%s:\nreturn node.Span\n", variant.name)
-		fmt.Fprintf(&cases, "case ast.%s:\nif !node.Span.IsSome() {\nnode.Span = spanOf%s(original)\nreturn ast.New%s%s(node)\n}\n", variant.name, sort.name, sort.name, variant.name)
+		fmt.Fprintf(&cases, "case ast.%s:\nif !node.Span.IsSome() { return ast.New%s%s(%s) }\n", variant.name, sort.name, variant.name, variant.literal("ast."+variant.name, func(f attrField) string {
+			if f.span {
+				return "spanOf" + sort.name + "(original)"
+			}
+			return "node." + f.name
+		}))
 	}
 	fmt.Fprintf(out, "\nfunc spanOf%s(input %s) %s {\nswitch node := input.Case().(type) {\n%s}\nreturn lean.None[gosetta.SourceSpan]()\n}\n", sort.name, name, span, spans.String())
 	fmt.Fprintf(out, "\nfunc inheritSpan%s(replacement, original %s) %s {\nswitch node := replacement.Case().(type) {\n%s}\nreturn replacement\n}\n", sort.name, name, name, cases.String())
 }
 
-func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVariant, result, args string) {
+// literal builds a value of the variant from one expression per field.
+func (v attrVariant) literal(typ string, value func(attrField) string) string {
+	fields := make([]string, len(v.fields))
+	for i, field := range v.fields {
+		fields[i] = field.name + ": " + value(field)
+	}
+	return typ + "{" + strings.Join(fields, ", ") + "}"
+}
+
+func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVariant, done func(value, changed string) string, args string) {
 	var changed []string
 	for _, field := range variant.fields {
 		if field.sort == "" {
@@ -272,22 +318,30 @@ func renderTransformVariant(out *strings.Builder, sort attrSort, variant attrVar
 		}
 		walker := "walk" + field.sort
 		if field.list {
-			walker += "List"
+			walker = "list" + field.sort
 		}
 		if field.optional {
 			walker = optionalWalker(field.sort)
 		}
-		child := "child" + field.name
-		fmt.Fprintf(out, "%s := %s(node.%s%s)\nnode.%s = %s.Value\n", child, walker, field.name, args, field.name, child)
-		changed = append(changed, child+".Changed")
+		fmt.Fprintf(out, "child%s := %s(node.%s%s)\n", field.name, walker, field.name, args)
+		changed = append(changed, "child"+field.name+".Changed")
 	}
-	value := "node"
+	if len(changed) == 0 {
+		fmt.Fprintf(out, "return %s\n", done("input", "false"))
+		return
+	}
+	typ := "ast." + sort.name
 	if sort.enum {
-		value = "ast.New" + sort.name + variant.name + "(node)"
+		typ = "ast." + variant.name
 	}
-	fmt.Fprintf(out, "return %s{Value: %s", result, value)
-	if len(changed) != 0 {
-		fmt.Fprintf(out, ", Changed: %s", strings.Join(changed, " || "))
+	value := variant.literal(typ, func(field attrField) string {
+		if field.sort != "" {
+			return "child" + field.name + ".Value"
+		}
+		return "node." + field.name
+	})
+	if sort.enum {
+		value = "ast.New" + sort.name + variant.name + "(" + value + ")"
 	}
-	out.WriteString("}\n")
+	fmt.Fprintf(out, "return %s\n", done(value, strings.Join(changed, " || ")))
 }

@@ -13,18 +13,18 @@ abbrev Output := GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minica
 abbrev Index := GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/lengths/model».AttributeIndex
 
 local notation "MeasureLengths" => GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/lengths».Run
-local notation "Shrink" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/shrink».Run
+local notation "Shrink" => GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/shrink».Run
 
 /-- The optional pipeline passes the index of the attribute pass to the transform. -/
 theorem optionalComposition (before after : Lengths) (index : Index) (changed : Bool) (input : Resolved)
-    (measured : MeasureLengths input = .ok (.mk before index)) (replaced : Shrink before index = (after, changed)) :
+    (measured : MeasureLengths input = .ok (.mk before index)) (replaced : Shrink before index = ⟨after, changed⟩) :
     ∃ output, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/maybe».RunTracked ⟨2⟩ input = .ok (output, changed) := by
   simp only [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/maybe».RunTracked, measured, bind, Except.bind, replaced]
   exact ⟨_, rfl⟩
 
 /-- The fixed point stops after the first round that changes nothing. -/
 theorem fixedPointStops (tree : Lengths) (index : Index) (input : Resolved)
-    (measured : MeasureLengths input = .ok (.mk tree index)) (replaced : Shrink tree index = (tree, false)) :
+    (measured : MeasureLengths input = .ok (.mk tree index)) (replaced : Shrink tree index = ⟨tree, false⟩) :
     ∃ output, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/loop».RunTracked ⟨2⟩ input = .ok (output, false) := by
   obtain ⟨output, unchanged⟩ : ∃ output, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/loop».runRound ⟨2⟩ input = .ok (output, false) := by
     simp only [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/loop».runRound, measured, bind, Except.bind, replaced]
@@ -54,7 +54,7 @@ theorem uniqueIDs (name : List UInt8) (typeSpan declSpan programSpan) :
 /-- The optional pipeline passes the tree of the stateful pass to the transform. -/
 theorem statefulComposition (issued replaced : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/tickets/model».Program) (changed : Bool) (input : Resolved)
     (hissue : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/tickets».Run input = .ok issued)
-    (hreplace : Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/retag».Run issued = (replaced, changed)) :
+    (hreplace : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/retag».Run issued = ⟨replaced, changed⟩) :
     ∃ output, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/maybe».RunTracked ⟨2⟩ input = .ok (output, changed) := by
   simp only [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/maybe».RunTracked, hissue, bind, Except.bind, hreplace]
   exact ⟨_, rfl⟩

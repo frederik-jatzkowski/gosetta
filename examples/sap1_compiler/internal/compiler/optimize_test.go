@@ -13,7 +13,6 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/optimize/copypropagation"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/middle/ssa"
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/typedir"
-	"github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
 
 func TestConstantBranchFolding(t *testing.T) {
@@ -52,7 +51,7 @@ func TestConstantBranchFolding(t *testing.T) {
 			if !result.IsOk() {
 				t.Fatal(messages(result.Error().UnwrapOr(build.Diagnostics{})))
 			}
-			step := result.Value().UnwrapOr(transform.Step[ssa.Program]{})
+			step := result.Value().UnwrapOr(optimize.Step{})
 			if step.Changed != tc.changed {
 				t.Fatalf("changed = %v, want %v", step.Changed, tc.changed)
 			}
@@ -81,7 +80,7 @@ func TestConstantBranchFolding(t *testing.T) {
 				t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
 			}
 			repeated := optimize.RunTracked(settings, step.Value)
-			if !repeated.IsOk() || repeated.Value().UnwrapOr(transform.Step[ssa.Program]{}).Changed {
+			if !repeated.IsOk() || repeated.Value().UnwrapOr(optimize.Step{}).Changed {
 				t.Fatal("expected convergence after branch folding")
 			}
 		})
@@ -103,7 +102,7 @@ func TestConstantBranchFoldingOptional(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := constantbranchfolding.RunTracked(build.Settings{OptimizationLevel: tc.level}, ssa.MakeProgram(ssaList(tc.code)))
-			if !result.IsOk() || result.Value().UnwrapOr(transform.Step[ssa.Program]{}).Changed {
+			if !result.IsOk() || result.Value().UnwrapOr(constantbranchfolding.Step{}).Changed {
 				t.Fatal("expected the optional pass to leave this block unchanged")
 			}
 		})
@@ -141,7 +140,7 @@ func TestUnreachableBlocks(t *testing.T) {
 			if !result.IsOk() {
 				t.Fatal(messages(result.Error().UnwrapOr(build.Diagnostics{})))
 			}
-			step := result.Value().UnwrapOr(transform.Step[ssa.Program]{})
+			step := result.Value().UnwrapOr(optimize.Step{})
 			if !step.Changed {
 				t.Fatal("expected a rewrite")
 			}
@@ -168,7 +167,7 @@ func TestUnreachableBlocks(t *testing.T) {
 				}
 			}
 			repeated := optimize.RunTracked(tc.settings, step.Value)
-			if !repeated.IsOk() || repeated.Value().UnwrapOr(transform.Step[ssa.Program]{}).Changed {
+			if !repeated.IsOk() || repeated.Value().UnwrapOr(optimize.Step{}).Changed {
 				t.Fatal("expected convergence after the first round")
 			}
 		})
@@ -196,7 +195,7 @@ func TestCopyPropagationAcrossBlocks(t *testing.T) {
 		t.Fatal(messages(checked.Error().UnwrapOr(build.Diagnostics{})))
 	}
 	result := copypropagation.RunTracked(settings, program)
-	step := result.Value().UnwrapOr(transform.Step[ssa.Program]{})
+	step := result.Value().UnwrapOr(copypropagation.Step{})
 	if !result.IsOk() || !step.Changed {
 		t.Fatal("expected copy propagation to change the program")
 	}
@@ -233,12 +232,12 @@ func TestCopyPropagationAcrossBlocks(t *testing.T) {
 		}
 	}
 	repeated := copypropagation.RunTracked(settings, step.Value)
-	if !repeated.IsOk() || repeated.Value().UnwrapOr(transform.Step[ssa.Program]{}).Changed {
+	if !repeated.IsOk() || repeated.Value().UnwrapOr(copypropagation.Step{}).Changed {
 		t.Fatal("expected convergence in one round")
 	}
 	settings.DisableCopyPropagation = true
 	disabled := copypropagation.RunTracked(settings, program)
-	if !disabled.IsOk() || disabled.Value().UnwrapOr(transform.Step[ssa.Program]{}).Changed {
+	if !disabled.IsOk() || disabled.Value().UnwrapOr(copypropagation.Step{}).Changed {
 		t.Fatal("expected the pass to respect its settings toggle")
 	}
 }

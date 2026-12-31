@@ -1,6 +1,6 @@
 # Roadmap: no Lean models in Gosetta
 
-**Status:** step 1 is implemented. Each further step needs its own approved plan.
+**Status:** steps 1 and 2 are implemented. Each further step needs its own approved plan.
 
 ## Goal
 
@@ -34,7 +34,7 @@ Lean files from Gosetta, about 3,800 lines:
 | # | Step | Repository | Spec API | Removes |
 | --- | --- | --- | --- | --- |
 | 1 | Opaque functions replace abstract ones | Both | Removes `.Abstract()` | Contracts and the parameters for them |
-| 2 | Translate transforms | Both | None | Transform models, `matchesModel` |
+| 2 | Translate transforms | Gosetta | None | Transform models, `pkg/transform` |
 | 3 | Translate graph projections and analyses | Gosetta | None | Graph models |
 | 4 | Translate pipelines | Gosetta | None | Pipeline models, all Lean and Lake code in Gosetta |
 | 5 | Validations that read indexes | Gosetta | Adds an optional input to checks | Handwritten glue in SAP-1 |
@@ -61,11 +61,12 @@ translated code.
 
 ### 2. Translate transforms
 
-- Rebuild nodes without reassigning fields, and use named steps for lists.
-- Replace `transform.Step[T]`. Preferred: go-lean supports generic structs like
-  this one. Alternative: Gosetta generates a result type for each tree.
+**Implemented.**
 
-A small transform written this way already translates and builds in Lean.
+- Nodes are rebuilt without reassigning fields, and lists use named steps.
+- Each transform and each pipeline declares its own `Step` with the fields
+  `Value` and `Changed`, which replaces `transform.Step[T]`. go-lean needs no
+  generic structs for this, because pipelines never pass a `Step` on.
 
 ### 3. Translate graph projections and analyses
 
@@ -102,8 +103,8 @@ This step doesn't depend on the others and can move forward.
 
 ## Effect on HVIL
 
-Steps 2 to 4 don't change the spec API, and step 5 only adds to it. The HVIL
-rebuild can therefore start after step 1 without being rewritten later.
+The HVIL rebuild starts when all steps are done, so it isn't affected by
+breaking changes.
 
 ## Risks
 

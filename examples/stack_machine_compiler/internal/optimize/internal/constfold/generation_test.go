@@ -43,10 +43,7 @@ import (
  ast %q
  build %q
  "github.com/frederik-jatzkowski/go-lean/pkg/lean"
- "github.com/frederik-jatzkowski/gosetta/pkg/transform"
 )
-
-var _ func(ast.Program) transform.Step[ast.Program] = Run
 
 func TestSpans(t *testing.T) {
  span := func(start, end uint) lean.Option[build.SourceSpan] { return lean.Some(build.SourceSpan{Start: start, End: end}) }

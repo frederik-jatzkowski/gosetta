@@ -1,6 +1,6 @@
-import examples.stack_machine_compiler.internal.optimize.internal.constfold.pass_gen
+import examples.stack_machine_compiler.internal.optimize.internal.constfold.constfold
 
-namespace Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold».Proofs
+namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold».Proofs
 
 open GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed/model»
 open GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold/model»
@@ -82,49 +82,34 @@ private theorem foldPreserves (expr replacement : Expr) (hit : FoldExpr expr = s
 
 private theorem inheritSpanPreserves (replacement original : Expr) :
     evaluate (inheritSpanExpr replacement original) = evaluate replacement := by
-  unfold inheritSpanExpr
-  split <;> simp only [evaluate]
-
-theorem topDownPreserves (expr : Expr) : evaluate (topDownExpr expr).1 = evaluate expr := by
-  cases expr <;> rename_i payload <;> cases payload
+  cases replacement <;> rename_i payload <;> cases payload
   all_goals
-    simp only [topDownExpr]
-    split
-    · rw [inheritSpanPreserves]
-      exact foldPreserves _ _ ‹_›
-    · simp only [evaluate]
-      try rw [topDownPreserves]
-      try rw [topDownPreserves]
-termination_by sizeOf expr
+    unfold inheritSpanExpr
+    dsimp only
+    split <;> rfl
 
-theorem bottomUpPreserves (expr : Expr) : evaluate (bottomUpExpr expr).1 = evaluate expr := by
-  cases expr <;> rename_i payload <;> cases payload
-  all_goals
-    simp only [bottomUpExpr]
-    split
-    · rw [inheritSpanPreserves, foldPreserves _ _ ‹_›] <;> simp only [evaluate]
-      try rw [bottomUpPreserves]
-      try rw [bottomUpPreserves]
-    · simp only [evaluate]
-      try rw [bottomUpPreserves]
-      try rw [bottomUpPreserves]
+theorem foldingPreserves (expr : Expr) : evaluate (walkExpr expr).«field:Value» = evaluate expr := by
+  rw [walkExpr.eq_def]
+  cases hit : FoldExpr expr with
+  | some replacement =>
+    simp [inheritSpanPreserves, foldPreserves _ _ hit]
+  | none =>
+    cases expr <;> rename_i payload <;> cases payload
+    all_goals
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceDIte, evaluate]
+      try rw [foldingPreserves]
+      try rw [foldingPreserves]
+      try rfl
 termination_by sizeOf expr
 
 private def evaluateProgram : Program → Option Value
   | .ProgramNode (.mk expr _) => evaluate expr
 
-theorem topDownProgramPreserves (program : Program) :
-    evaluateProgram (topDownProgram program).1 = evaluateProgram program := by
+theorem programPreserves (program : Program) :
+    evaluateProgram (Run program).«field:Value» = evaluateProgram program := by
   cases program
   rename_i payload
   cases payload
-  exact topDownPreserves _
+  exact foldingPreserves _
 
-theorem bottomUpProgramPreserves (program : Program) :
-    evaluateProgram (bottomUpProgram program).1 = evaluateProgram program := by
-  cases program
-  rename_i payload
-  cases payload
-  exact bottomUpPreserves _
-
-end Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold».Proofs
+end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/optimize/internal/constfold».Proofs

@@ -34,14 +34,14 @@ You can also transpile single packages.
 
 - Put `//golean:export` on every helper that a spec uses, on the diagnostic constructor, and on the settings functions of optional and fixed-point pipelines. `go-lean transpile` reports missing exports by name.
 - Keep helpers within go-lean's subset, or mark them with `//golean:opaque` instead of `//golean:export`.
-- Every other Go file in the package of a definition, attribute, validation, or lowering pass must be modelable too, except tests, files tagged `gosetta`, and what only opaque functions use.
+- Every other Go file in the package of a definition, attribute, validation, transform, or lowering pass must be modelable too, except tests, files tagged `gosetta`, and what only opaque functions use.
 
 ## Know what Lean sees
 
 | Stage | In Lean |
 | --- | --- |
-| Definition, attribute, validation, lowering | go-lean translates the generated Go into `<package>.lean`, in the namespace `GoLean.«<import path>»`. |
-| Transform, graph projection, pipeline | Gosetta generates a separate model in the namespace `Gosetta.«<import path>»`. Nothing checks that it agrees with the Go code. |
+| Definition, attribute, validation, transform, lowering | go-lean translates the generated Go into `<package>.lean`, in the namespace `GoLean.«<import path>»`. |
+| Graph projection, pipeline | Gosetta generates a separate model in the namespace `Gosetta.«<import path>»`. Nothing checks that it agrees with the Go code. |
 | Parser, graph analysis | An opaque function with one assumed law, `diagnosticStage` or `indexesEntries`, in `GoLean.«<import path>».Assumptions`. |
 
 ## Prove properties
