@@ -26,6 +26,7 @@ type pipelineCall struct {
 	tracked   bool
 	inputs    []pipelineValue
 	output    types.Type
+	result    types.Type // what the entry returns
 	primary   pipelineValue
 	side      pipelineValue
 	published []pipelineValue
@@ -222,6 +223,7 @@ func (r *pipelineResolver) signature(step pipelineStep, owner specLocation) (pip
 		return call, nil, fmt.Errorf("%s has stale or incompatible build settings", call.entry)
 	}
 	call.output = signature.Results().At(0).Type()
+	call.result = call.output
 	if named, ok := types.Unalias(call.output).(*types.Named); ok {
 		switch {
 		case named.Obj().Pkg().Path() == leanImport && named.Obj().Name() == "Result":

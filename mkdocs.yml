@@ -32,6 +32,7 @@ nav:
           - Define a graph IR: graphs.md
           - Project a tree into a graph: graph-projection.md
           - Analyze a graph: graph-analysis.md
+      - Inspect a compilation: inspect.md
   - Examples:
       - MiniCalc: minicalc.md
       - Stack-machine compiler: stack-machine-compiler.md

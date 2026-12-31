@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{{.Number}} {{.Step.Name}} – {{.Name}}</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script src="/script.js" defer></script>
+</head>
+<body{{if not .HasSource}} class="no-source"{{end}}>
+<header>
+<h1>{{.Name}}</h1>
+{{if .Running}}<span class="running">running</span>{{end}}
+<nav>
+{{if .Previous}}<a id="previous" href="/steps/{{.Previous}}">← Previous</a>{{else}}<span>← Previous</span>{{end}}
+{{if .Next}}<a id="next" href="/steps/{{.Next}}">Next →</a>{{else}}<span>Next →</span>{{end}}
+</nav>
+</header>
+<nav class="steps" aria-label="Steps">
+<ol>
+{{range .Steps}}<li><a href="/steps/{{.Number}}"{{if eq .Number $.Number}} aria-current="step"{{end}} title="{{.Kind}}, {{.Duration}}">
+<span class="number">{{.Number}}</span><span class="name depth-{{if gt .Depth 7}}7{{else}}{{.Depth}}{{end}}">{{.Name}}</span><span class="summary {{.Summary}}">{{.Summary}}</span></a></li>
+{{end}}</ol>
+</nav>
+<main>
+<h2>{{.Step.Name}}</h2>
+<p>Step {{.Number}}, {{.Step.Kind}}: <span class="summary {{.Step.Summary}}">{{.Step.Summary}}</span> in {{.Step.Duration}}</p>
+{{range .Messages}}<p class="message">{{if .Position}}<span class="position">{{.Position}}</span> {{end}}{{.Text}}</p>
+{{end}}{{with .Crash}}<pre class="message">{{.}}</pre>
+{{end}}<p class="views">{{range .Views}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</p>
+<div class="trees{{if gt (len .Trees) 1}} columns{{end}}">
+{{range .Trees}}<section>
+<h3>{{.Title}}{{with .Up}} <a href="{{.}}">show all</a>{{end}}</h3>
+{{if .Same}}<p>No changes.</p>{{end}}
+<ul class="tree"><li>{{template "node" .Node}}</li></ul>
+</section>
+{{end}}</div>
+</main>
+{{if .HasSource}}<aside aria-label="Source">
+{{with .Before}}<a href="{{.}}">earlier lines</a>{{end}}
+<table>{{range .Source}}<tr><td class="number">{{.Number}}</td><td><pre>{{.Before}}{{if or .Mark .First}}<mark{{if .First}} id="mark"{{end}}>{{.Mark}}</mark>{{end}}{{.After}}</pre></td></tr>{{end}}</table>
+{{with .After}}<a href="{{.}}">later lines</a>{{end}}
+</aside>{{end}}
+</body>
+</html>
+{{define "node"}}{{if or .Children .More}}{{if .Children}}<details{{if .Open}} open{{end}}><summary>{{template "head" .}}</summary>{{else}}{{template "head" .}}{{end}}
+<ul>{{with .Less}}<li><a href="{{.}}">earlier items</a></li>{{end}}{{range .Children}}<li>{{template "node" .}}</li>{{end}}{{if .More}}<li><a href="{{.More}}">{{.MoreText}}</a></li>{{end}}</ul>{{if .Children}}</details>{{end}}{{else}}{{template "head" .}}{{end}}{{end}}
+{{define "head"}}<span class="head {{.Change}}">{{with .Label}}<span class="label">{{.}}</span> {{end}}{{with .Type}}<span class="type">{{.}}</span> {{end}}{{with .Text}}<span class="text">{{.}}</span> {{end}}{{with .Was}}<del>{{.}}</del> {{end}}{{range .Fields}}<span class="field {{.Change}}"><span class="label">{{.Name}}</span> <span class="text">{{.Text}}</span>{{with .Was}} <del>{{.}}</del>{{end}}</span> {{end}}</span>{{if .Mark}}<a class="position" href="{{.Mark}}">{{.Position}}</a>{{else if .Position}}<span class="position">{{.Position}}</span>{{end}}{{end}}

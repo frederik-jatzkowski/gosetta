@@ -71,3 +71,5 @@ Each factory below takes `CompilerTypes[S, D, L]` and infers all three type argu
 | `Pipelines().FixedPointFactory(types)` | `FixedPoint(input, maxIterations func(S) uint, steps...) → *FixedPointPipelineSpec[S, D]` | Return the declared input tree type, repeat up to the settings limit, and stop early when no rewrite reports a change. |
 
 Use a named exported settings function or value-receiver method expression for the predicate and iteration limit. A pipeline entry point takes settings first and returns a `lean.Result` with shared diagnostics. A failed stage stops subsequent execution. Compose executable specs such as parsers, passes, and nested pipelines. Generate token, syntax, attribute tree, IR, and graph schema dependencies separately.
+
+Every pipeline package `p` also gets a generated package `p/inspect`, without a spec. Its `Run` takes the same parameters followed by an `inspect.Observer` from `pkg/inspect`, and `RunTracked` exists as in `p`. The name `inspect` is therefore reserved below a pipeline.

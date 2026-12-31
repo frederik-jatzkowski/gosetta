@@ -58,7 +58,8 @@ func buildPipeline(spec interface {
 	if err := checkNestedAnalyses(resolver); err != nil {
 		return nil, err
 	}
-	return renderPipeline(ctx, settings, resolver, output), nil
+	files := renderPipeline(ctx, settings, resolver, output)
+	return append(files, renderInspected(ctx, spec, resolver, output)...), nil
 }
 
 func resolvePipeline(location specLocation, settings, diagnostic *Type, steps []pipelineStep, analysis bool, loader Host) (*pipelineResolver, pipelineValue, error) {
@@ -88,10 +89,7 @@ func renderPipeline(ctx stageContext, settings *Type, resolver *pipelineResolver
 	}
 	var body strings.Builder
 	fmt.Fprintf(&body, "package %s\n\n", ctx.Package)
-	settingsType := "gosetta.Settings"
-	if settings.PkgPath() != ctx.Compiler.Diagnostic.PkgPath() {
-		settingsType = render.typeName(settings)
-	}
+	settingsType := settingsType(render, settings)
 	inputType := typeName(resolver.input.typ)
 	params := fmt.Sprintf("settings %s, input %s", settingsType, inputType)
 	for _, input := range resolver.external {
@@ -100,7 +98,7 @@ func renderPipeline(ctx stageContext, settings *Type, resolver *pipelineResolver
 	if resolver.analysis {
 		renderResults(&body, resolver, typeName)
 		fmt.Fprintf(&body, "//golean:export\nfunc Run(%s) lean.Result[Results, gosetta.Diagnostics] {\n", params)
-		renderCalls(&body, render, resolver, output, "Results")
+		renderCalls(&body, render, resolver, output, "Results", nil)
 		var fields []string
 		for i, value := range resolver.results {
 			fields = append(fields, fmt.Sprintf("Value%d: %s", i, value.goRef))
@@ -137,13 +135,24 @@ func Run(%[1]s) lean.Result[%[2]s, gosetta.Diagnostics] {
 			fmt.Fprintf(&body, "if !%s(settings) { return lean.Ok[Step, gosetta.Diagnostics](Step{Value: input, Changed: false}) }\n", driver.callback.goName(render))
 		}
 	}
-	changes := renderCalls(&body, render, resolver, output, "Step")
-	changed := "false"
-	if len(changes) != 0 {
-		changed = strings.Join(changes, " || ")
-	}
-	fmt.Fprintf(&body, "return lean.Ok[Step, gosetta.Diagnostics](Step{Value: %s, Changed: %s})\n}\n", result, changed)
+	changes := renderCalls(&body, render, resolver, output, "Step", nil)
+	fmt.Fprintf(&body, "return lean.Ok[Step, gosetta.Diagnostics](Step{Value: %s, Changed: %s})\n}\n", result, anyChanged(changes))
 	return render.file(measureRecursion(body.String()))
+}
+
+func settingsType(render *attrRender, settings *Type) string {
+	if settings.PkgPath() != render.ctx.Compiler.Diagnostic.PkgPath() {
+		return render.typeName(settings)
+	}
+	return "gosetta.Settings"
+}
+
+// anyChanged joins the expressions from renderCalls.
+func anyChanged(changes []string) string {
+	if len(changes) == 0 {
+		return "false"
+	}
+	return strings.Join(changes, " || ")
 }
 
 func renderResults(out *strings.Builder, resolver *pipelineResolver, typeName func(types.Type) string) {
@@ -192,8 +201,9 @@ func nextRound(_ uint, state rounds) lean.FoldControl[rounds] {
 }
 
 // renderCalls runs the stages up to the first failure. It returns the
-// expressions that report whether a stage rewrote the tree.
-func renderCalls(out *strings.Builder, render *attrRender, resolver *pipelineResolver, output pipelineValue, resultType string) []string {
+// expressions that report whether a stage rewrote the tree. The inspected
+// version renders the calls itself, from their arguments.
+func renderCalls(out *strings.Builder, render *attrRender, resolver *pipelineResolver, output pipelineValue, resultType string, inspected func(call pipelineCall, args string) string) []string {
 	var changes []string
 	for i, call := range resolver.calls {
 		var args []string
@@ -207,7 +217,12 @@ func renderCalls(out *strings.Builder, render *attrRender, resolver *pipelineRes
 		if call.tracked {
 			entry = "RunTracked"
 		}
-		value := fmt.Sprintf("%s%s(%s)", render.qualifier(call.owner.ImportPath), entry, strings.Join(args, ", "))
+		var value string
+		if inspected != nil {
+			value = inspected(call, strings.Join(args, ", "))
+		} else {
+			value = fmt.Sprintf("%s%s(%s)", render.qualifier(call.owner.ImportPath), entry, strings.Join(args, ", "))
+		}
 		if call.fallible {
 			fmt.Fprintf(out, "result%d := %s\nif result%d.IsErr() { return lean.Err[%s](result%d.Error().Get()) }\n", i, value, i, resultType, i)
 			value = fmt.Sprintf("result%d.Value().Get()", i)

@@ -234,7 +234,7 @@ func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
 	return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(check.Spec())
 }
 `)
-	generated := []string{"check/pass_gen.go", "compile/pass_gen.go", "mode/lean.gen.go", "tree/ir_gen.go"}
+	generated := []string{"check/pass_gen.go", "compile/pass_gen.go", "compile/inspect/pass_gen.go", "mode/lean.gen.go", "tree/ir_gen.go"}
 	prefixed := func(action string) []string {
 		var lines []string
 		for _, name := range generated {
@@ -255,8 +255,8 @@ func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
 	f.remove("check/spec.go")
 	f.remove("compile/spec.go")
 	f.write("mode/mode.go", "package mode\n")
-	f.expect(true, "Left over check/pass_gen.go", "Left over compile/pass_gen.go", "Left over mode/lean.gen.go")
-	f.expect(false, "Deleted check/pass_gen.go", "Deleted compile/pass_gen.go", "Deleted mode/lean.gen.go")
+	f.expect(true, "Left over check/pass_gen.go", "Left over compile/pass_gen.go", "Left over compile/inspect/pass_gen.go", "Left over mode/lean.gen.go")
+	f.expect(false, "Deleted check/pass_gen.go", "Deleted compile/pass_gen.go", "Deleted compile/inspect/pass_gen.go", "Deleted mode/lean.gen.go")
 	f.expect(true)
 	files := f.files()
 	if files["check/model/check.go"] != project["check/model/check.go"] || files["lakefile.toml"] != lakefile {

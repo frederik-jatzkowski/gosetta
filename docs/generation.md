@@ -98,6 +98,9 @@ return f.FixedPoint(typed.Spec(), build.Settings.MaxOptimizationIterations, cons
 
 Lowering initializes its own context. Pass a named initializer to the lowering spec before its rules. A failed stage returns diagnostics directly. Parent pipelines forward those diagnostics without running later steps.
 
+Every pipeline also gets a package `inspect` below it, which runs the same steps and
+reports their results. See [Inspect a compilation](inspect.md).
+
 ## Runtime and Lean
 
 Keep the compiler's settings and diagnostics in an untagged package such as

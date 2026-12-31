@@ -58,6 +58,41 @@ Gosetta reads specs and never runs them. A spec and the functions it calls to bu
 
 Run ordinary and `gosetta`-tagged Go tests after generation. Exercise the generated compiler end to end, including enabled and skipped optimizations when relevant.
 
+## Find the pass that breaks a program
+
+`gosetta generate` writes a package `inspect` below every pipeline. Its `Run(settings, input, observe)` returns the same result as the pipeline and reports every step. If the compiler has a command for this, use it before adding print statements. Otherwise, add one:
+
+```go
+recording := inspect.Record(path, func(observe inspect.Observer) {
+    compilerinspect.Run(settings, lean.ByteArrayFromBytes(source), observe)
+})
+```
+
+`inspect` is `github.com/frederik-jatzkowski/gosetta/pkg/inspect`. Offer these outputs behind flags:
+
+| Method | Use |
+| --- | --- |
+| `WriteSteps(w)` | Start here. Lists all steps with their outcome, then the errors. |
+| `WriteTrace(w)` | What every pass did. Search it instead of reading it. |
+| `WriteDiff(w, n)` | What step `n` did |
+| `WriteStep(w, n)` | The full result of step `n` |
+| `Serve(ctx, "localhost:7777")` | A web page for humans |
+
+Except in the list of steps, every line stands on its own: step number and name, event, path of the node, contents, and source position. Fields are written as `Name=value`, and strings are quoted.
+
+```
+11 core/addressed added Code[1].Address=1 in Literal @3:3
+12 rewrite changed Items[2].Name="C" was "c" in Leaf @3:1
+```
+
+The events are `result`, `index`, `input`, `added`, `removed`, `changed`, `unchanged`, `error`, and `panic`. A pass that builds a new type, such as a lowering, reports its whole `result`. A pass that failed reports its `input`. Search the trace like this:
+
+- `grep '@3:'` follows source line 3 through all passes. Nodes without a span have the position of the closest node above them, or none, so an IR needs `Span()` to be found this way.
+- `grep -F 'Code[1]'` follows a path. Removed items have their old index, all others the new one.
+- `grep '^11 '` shows one pass, and `grep -E '^[0-9]+ [^ ]+ (added|removed|changed) '` all edits.
+
+Tests that import an `inspect` package must be in the external test package of the pipeline.
+
 ## Prefer helpers that can be verified later
 
 Write new helpers in the style that go-lean can model where this costs little. Adding verification then needs few rewrites.

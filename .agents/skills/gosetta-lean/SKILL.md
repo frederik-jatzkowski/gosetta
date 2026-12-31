@@ -45,6 +45,8 @@ You can also transpile single packages.
 
 Proofs about a translated pass refer to `Run` and to the functions for each sort, such as `lowerExpr`. These recurse over the tree. Unfold one step with `rw [lowerExpr.eq_def]`, or evaluate a pass on a concrete tree with `cbv`.
 
+The `inspect` package below a pipeline is ordinary Go for debugging and is not modeled.
+
 A pipeline contains `Run`, and `RunTracked` if it is not an analysis pipeline. `RunTracked` returns a `Step` with the fields `Value` and `Changed`. For nested pipelines, prove the result of each stage first, then unfold the pipelines with `simp [Run, RunTracked, stageResult, Except.toOption]`.
 
 A successful Lean build does not show that a pass is correct. Check that a law connects the pass to the semantics of the language or machine before you claim that the pass preserves them.

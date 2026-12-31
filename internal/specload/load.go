@@ -172,6 +172,10 @@ func (l *loader) open(importPath string) (*pkg, error) {
 	if stage, ok := strings.CutSuffix(importPath, "/model"); ok {
 		p.producers = []string{stage + "/tree", stage}
 	}
+	// The spec of a pipeline also writes its inspected version.
+	if pipeline, ok := strings.CutSuffix(importPath, "/inspect"); ok {
+		p.producers = []string{pipeline}
+	}
 	return p, l.addEnums(p)
 }
 
