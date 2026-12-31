@@ -5,12 +5,8 @@ github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHk
 github.com/frankban/quicktest v1.14.6/go.mod h1:4ptaffx2x8+WTWXmUCuVU6aPUX1/Mz7zb5vbUoiM6w0=
 github.com/frederik-jatzkowski/go-harness v0.0.0-20261209161843-e93fe613b90a h1:nwigwvqAjcPv0b+xTXml4Cz15BnSLOKCYCIrmgaibpY=
 github.com/frederik-jatzkowski/go-harness v0.0.0-20261209161843-e93fe613b90a/go.mod h1:hM6lg30dvS1K6iaHArlCTV4BIQ1/EpKlpmWJAI/Hcjc=
-github.com/frederik-jatzkowski/go-lean v0.0.0-20261215142531-bfb74edc9340 h1:A52ZAXTa9FD5qnXEmkb9nnp39UIhBwHaXbM/zyWDVdk=
-github.com/frederik-jatzkowski/go-lean v0.0.0-20261215142531-bfb74edc9340/go.mod h1:i02q0DatQHds4c5gWYDvd4BlbKuCfBG0VzG2rihOk7M=
-github.com/frederik-jatzkowski/go-lean v0.0.0-20261217154534-09b6088458ff h1:9wtkP3qLTUpXCckgRHj1iyP06XKk5C/ENviwqAIonjs=
-github.com/frederik-jatzkowski/go-lean v0.0.0-20261217154534-09b6088458ff/go.mod h1:i02q0DatQHds4c5gWYDvd4BlbKuCfBG0VzG2rihOk7M=
-github.com/frederik-jatzkowski/go-lean v0.0.0-20261221202803-444179bff6e3 h1:ivHl6dyYOyqzNoEBBF4MNmIUxOT70BhygYIqqHITyp0=
-github.com/frederik-jatzkowski/go-lean v0.0.0-20261221202803-444179bff6e3/go.mod h1:i02q0DatQHds4c5gWYDvd4BlbKuCfBG0VzG2rihOk7M=
+github.com/frederik-jatzkowski/go-lean v0.0.0-20261231211156-dadb7c6bb2d7 h1:+3aNgQZMeqfqjwDuAV+1Nhh4DS93EPlRqcwOTYhzJ3I=
+github.com/frederik-jatzkowski/go-lean v0.0.0-20261231211156-dadb7c6bb2d7/go.mod h1:2iF3pE35tEptdscrXtJNOUr5/2ntX8LjQJDfd7Jw8Ek=
 github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S9k=
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/go-viper/mapstructure/v2 v2.4.0 h1:EBsztssimR/CONLSZZ04E8qAkxNYq4Qp9LvH92wZUgs=
