@@ -6,6 +6,8 @@ import (
 )
 
 // Expr appends the ticket to the text of a number.
+//
+//golean:opaque
 func Expr(expr ticketsmodel.Expr) lean.Option[ticketsmodel.Expr] {
 	if node, ok := expr.Case().(ticketsmodel.Number); ok {
 		node.Text += node.Ticket

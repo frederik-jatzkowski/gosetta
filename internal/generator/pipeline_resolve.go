@@ -32,7 +32,6 @@ type pipelineCall struct {
 	side      pipelineValue
 	published []pipelineValue
 	external  []pipelineValue
-	contracts []pipelineContract
 }
 
 type pipelineResolver struct {

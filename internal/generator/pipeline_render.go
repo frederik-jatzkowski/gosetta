@@ -216,74 +216,40 @@ func renderGoPipeline(ctx stageContext, settings *Type, resolver *pipelineResolv
 	return render.file(body.String())
 }
 
-type pipelineContract struct {
-	owner specLocation
-	child *specLocation
-	call  pipelineCall
-}
-
-func isAbstractPass(step pipelineStep) bool {
-	switch p := step.(type) {
-	case *ValidationSpec:
-		return p.abstract
-	case *LowerSpec:
-		return p.abstract
-	case attributePass:
-		return p.attributePass().abstract
-	case *TransformSpec:
-		return p.abstract
-	default:
-		return false
-	}
-}
-
-// isTranslatedPass reports whether go-lean models the Go driver of a step. The
-// other steps have a generated Lean model or contract.
-func isTranslatedPass(step pipelineStep) bool {
+// hasLeanModel reports whether Gosetta writes the Lean model of a step. The
+// other steps are modeled by go-lean from their Go code.
+func hasLeanModel(step pipelineStep) bool {
 	switch step.(type) {
-	case *ValidationSpec, *LowerSpec, attributePass, *DefSpec:
-		return !isAbstractPass(step)
+	case *TransformSpec, *GraphProjectionSpec, pipelineDescription:
+		return true
 	default:
 		return false
 	}
 }
 
-func pipelineContracts(resolver *pipelineResolver) ([]pipelineContract, error) {
-	var contracts []pipelineContract
-	for i := range resolver.calls {
-		call := &resolver.calls[i]
-		if isAbstractPass(call.step) {
-			contracts = append(contracts, pipelineContract{owner: call.owner, call: *call})
+// checkNestedAnalyses rejects generated analysis interfaces that no longer
+// match their spec.
+func checkNestedAnalyses(resolver *pipelineResolver) error {
+	for _, call := range resolver.calls {
+		step, ok := call.step.(pipelineDescription)
+		if !ok {
 			continue
 		}
-		switch step := call.step.(type) {
-		case *ParserSpec, *GraphAnalysisSpec:
-			contracts = append(contracts, pipelineContract{owner: call.owner, call: *call})
-		case pipelineDescription:
-			settings, children := step.pipelineDetails()
-			nested, _, err := resolvePipeline(call.owner, settings, resolver.diagnostic, children, step.isAnalysis(), resolver.loader)
-			if err != nil {
-				return nil, err
-			}
-			if step.isAnalysis() && (!sameAnalysisPorts(call.external, nested.external) ||
-				!sameAnalysisPorts(call.published, nested.results) ||
-				types.TypeString(call.inputs[0].typ, nil) != types.TypeString(nested.input.typ, nil)) {
-				return nil, fmt.Errorf("%s has a stale analysis interface; regenerate the analysis before its caller", call.owner.ImportPath)
-			}
-			deps, err := pipelineContracts(nested)
-			if err != nil {
-				return nil, err
-			}
-			call.contracts = deps
-			for _, dep := range deps {
-				if dep.child == nil {
-					dep.child = &call.owner
-				}
-				contracts = append(contracts, dep)
-			}
+		settings, children := step.pipelineDetails()
+		nested, _, err := resolvePipeline(call.owner, settings, resolver.diagnostic, children, step.isAnalysis(), resolver.loader)
+		if err != nil {
+			return err
+		}
+		if step.isAnalysis() && (!sameAnalysisPorts(call.external, nested.external) ||
+			!sameAnalysisPorts(call.published, nested.results) ||
+			types.TypeString(call.inputs[0].typ, nil) != types.TypeString(nested.input.typ, nil)) {
+			return fmt.Errorf("%s has a stale analysis interface; regenerate the analysis before its caller", call.owner.ImportPath)
+		}
+		if err := checkNestedAnalyses(nested); err != nil {
+			return err
 		}
 	}
-	return contracts, nil
+	return nil
 }
 
 func sameAnalysisPorts(generated, resolved []pipelineValue) bool {
@@ -293,13 +259,8 @@ func sameAnalysisPorts(generated, resolved []pipelineValue) bool {
 	})
 }
 
-func contractName(owner specLocation) string {
-	return leanIdent("contract:" + owner.ImportPath)
-}
-
 func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineResolver, output pipelineValue) (SourceFile, error) {
-	contracts, err := pipelineContracts(resolver)
-	if err != nil {
+	if err := checkNestedAnalyses(resolver); err != nil {
 		return SourceFile{}, err
 	}
 	imports := map[string]bool{leanDiagnosticsModule: true}
@@ -307,11 +268,9 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 		imports[model.moduleName(settings.PkgPath(), settings.packageName())] = true
 	}
 	for _, call := range resolver.calls {
-		stem := "pass_gen"
-		if _, ok := call.step.(*ParserSpec); ok {
-			stem = "spec_gen"
-		} else if isTranslatedPass(call.step) {
-			stem = call.owner.Package
+		stem := call.owner.Package
+		if hasLeanModel(call.step) {
+			stem = "pass_gen"
 		}
 		imports[model.moduleName(call.owner.ImportPath, stem)] = true
 	}
@@ -335,40 +294,6 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 	}
 	fmt.Fprintf(&body, "\nnamespace %s\n\n", model.namespace())
 	diagnostics := leanGoName(diagnosticsImport, "Diagnostics")
-	var params, arguments []string
-	declaration := map[string]bool{}
-	for _, contract := range contracts {
-		name := contractName(contract.owner)
-		arguments = append(arguments, fmt.Sprintf("dependency%d", len(arguments)))
-		qualified := name
-		if contract.child != nil {
-			qualified = "Gosetta." + leanIdent(contract.child.ImportPath) + "." + name
-		} else if !declaration[name] {
-			declaration[name] = true
-			input, output := leanPipelineType(contract.call.inputs[0].typ), leanPipelineType(contract.call.output)
-			result := "Except " + diagnostics + " " + output
-			if contract.call.transform {
-				result = "(" + output + " × Bool)"
-			}
-			operation := ""
-			for _, value := range contract.call.inputs {
-				operation += leanPipelineType(value.typ) + " → "
-			}
-			fmt.Fprintf(&body, "structure %s where\n  operation : %s%s\n", name, operation, result)
-			switch step := contract.call.step.(type) {
-			case *ParserSpec:
-				fmt.Fprintf(&body, "  correct : ∀ input, Gosetta.%s.Allows (operation input)\n", leanIdent(contract.owner.ImportPath))
-			case *GraphAnalysisSpec:
-				entry := leanGoName(step.entry.PkgPath(), step.entry.Name())
-				fmt.Fprintf(&body, "  compute : %s → List %s\n", input, entry)
-				fmt.Fprintf(&body, "  correct : ∀ input output, operation input = .ok output → Gosetta.%s.Allows compute input output\n", leanIdent(contract.owner.ImportPath))
-			case *ValidationSpec:
-				fmt.Fprintf(&body, "  correct : ∀ input, Gosetta.%s.Allows input (operation input)\n", leanIdent(contract.owner.ImportPath))
-			}
-			fmt.Fprintln(&body)
-		}
-		params = append(params, fmt.Sprintf("(%s : %s)", arguments[len(arguments)-1], qualified))
-	}
 	settingsType := leanGoName(settings.PkgPath(), settings.Name())
 	if settings.PkgPath() == "" {
 		settingsType = leanBasicType(settings.Kind().String())
@@ -396,8 +321,8 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 		}
 		fmt.Fprintln(&body)
 	}
-	signature := fmt.Sprintf("(%s : %s)%s (input : %s)",
-		settingsName, settingsType, leanArgs(params), leanPipelineType(resolver.input.typ))
+	signature := fmt.Sprintf("(%s : %s) (input : %s)",
+		settingsName, settingsType, leanPipelineType(resolver.input.typ))
 	for _, input := range resolver.external {
 		signature += fmt.Sprintf(" (%s : %s)", input.lean, leanPipelineType(input.typ))
 	}
@@ -412,7 +337,7 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 		if !slices.ContainsFunc(resolver.calls, func(call pipelineCall) bool { return call.settings }) {
 			bodySignature = strings.Replace(signature, "(settings :", "(_settings :", 1)
 		}
-		fmt.Fprintf(&body, `private def iterate {Tree : Type} (round : Tree → Except %s (Tree × Bool)) :
+		fmt.Fprintf(&body, `def iterate {Tree : Type} (round : Tree → Except %s (Tree × Bool)) :
     Nat → (Tree × Bool) → Except %s (Tree × Bool)
   | 0, current => .ok current
   | remaining + 1, current => do
@@ -422,41 +347,25 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 
 `, diagnostics, diagnostics)
 	}
-	if driver != nil && driver.iterative {
-		fmt.Fprint(&body, "private ")
-	}
 	fmt.Fprintf(&body, "noncomputable def %s %s : Except %s %s := do\n", entry, bodySignature, diagnostics, resultType)
 	if driver != nil && !driver.iterative {
 		fmt.Fprintf(&body, "  if !(%s settings) then return (input, false)\n", driver.callback.leanName())
 	}
-	cursor := 0
 	var changes []string
 	for i, call := range resolver.calls {
-		callee := "Gosetta." + leanIdent(call.owner.ImportPath) + ".Run"
-		if isTranslatedPass(call.step) {
-			callee = leanGoName(call.owner.ImportPath, "Run")
+		callee := leanGoName(call.owner.ImportPath, call.entry)
+		if hasLeanModel(call.step) {
+			callee = "Gosetta." + leanIdent(call.owner.ImportPath) + ".Run"
+		}
+		if _, ok := call.step.(*GraphProjectionSpec); ok {
+			callee = "Gosetta." + leanIdent(call.owner.ImportPath) + ".project"
+		}
+		if call.tracked {
+			callee += "Tracked"
 		}
 		var args []string
 		if call.settings {
 			args = append(args, "settings")
-		}
-		switch step := call.step.(type) {
-		case *GraphProjectionSpec:
-			callee = "Gosetta." + leanIdent(call.owner.ImportPath) + ".project"
-		case *ParserSpec, *GraphAnalysisSpec:
-			callee = arguments[cursor] + ".operation"
-			cursor++
-		case *ValidationSpec, *LowerSpec, attributePass, *TransformSpec:
-			if isAbstractPass(step) {
-				callee = arguments[cursor] + ".operation"
-				cursor++
-			}
-		case pipelineDescription:
-			args = append(args, arguments[cursor:cursor+len(call.contracts)]...)
-			cursor += len(call.contracts)
-			if call.tracked {
-				callee += "Tracked"
-			}
 		}
 		for _, input := range call.inputs {
 			args = append(args, input.lean)
@@ -499,11 +408,11 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 	fmt.Fprintf(&body, "  pure %s\n\n", result)
 	if driver != nil && driver.iterative {
 		fmt.Fprintf(&body, "noncomputable def RunTracked %s : Except %s %s :=\n", signature, diagnostics, resultType)
-		fmt.Fprintf(&body, "  iterate (runRound settings%s) (%s settings).toNat (input, false)\n\n", leanArgs(arguments), driver.callback.leanName())
+		fmt.Fprintf(&body, "  iterate (runRound settings) (%s settings).toNat (input, false)\n\n", driver.callback.leanName())
 	}
 	if !resolver.analysis {
 		fmt.Fprintf(&body, "noncomputable def Run %s : Except %s %s := do\n", signature, diagnostics, outputType)
-		fmt.Fprintf(&body, "  let result ← RunTracked %s%s input\n  pure result.1\n\n", settingsName, leanArgs(arguments))
+		fmt.Fprintf(&body, "  let result ← RunTracked %s input\n  pure result.1\n\n", settingsName)
 	}
 	fmt.Fprintf(&body, "end %s\n", model.namespace())
 	return SourceFile{Filename: "pass_gen.lean", Source: body.String()}, nil

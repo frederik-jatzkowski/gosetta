@@ -31,9 +31,6 @@ func (*AttrSpec) indexProducer()   {}
 func (*AttrSpec) pipelineStep()    {}
 func (*AttrSpec) compilerBinding() {}
 
-// Abstract models the entire attribute pass as a typed contract.
-func (p *AttrSpec) Abstract() *AttrSpec { panic(notRun) }
-
 type attrFactory[A any] struct{}
 type attrVariantFactory[A, S any] struct{}
 type attributeRule interface{ attributeRule() }
@@ -76,9 +73,6 @@ func (attributeValue[S]) IndexBy[K any](selector func(S) K) indexedAttribute[S] 
 // StatefulAttrSpec describes an attribute pass whose rules thread a state
 // through the tree, children before their parent and left to right.
 type StatefulAttrSpec struct{ AttrSpec }
-
-// Abstract models the entire attribute pass as a typed contract.
-func (p *StatefulAttrSpec) Abstract() *StatefulAttrSpec { panic(notRun) }
 
 type statefulFactory[S, A any] struct{}
 type statefulVariantFactory struct{}

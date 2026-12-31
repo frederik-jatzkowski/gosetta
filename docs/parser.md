@@ -104,8 +104,9 @@ In the parser package, define `Spec()` with `f.Parser(syntax.Spec())`. Compose t
 `lean.Result[syntax.Program, build.Diagnostics]`. It forwards lexical
 diagnostics from the scanner and stops at the first syntax error, which has
 the code `syntax.unexpected_token` and the span of that token. At the end of
-the input the span has zero width. The Lean
-frontend calls a parser operation under the generated diagnostic contract.
+the input the span has zero width. In Lean,
+`Parse` is an [opaque function](generation.md#runtime-and-lean) with an assumed law
+about its diagnostics.
 
 ## eDSL reference
 

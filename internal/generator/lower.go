@@ -15,13 +15,6 @@ type LowerSpec struct {
 	upstream   treeSpec
 	ir         *IRSpec
 	rules      []*lowerRule
-	abstract   bool
-}
-
-// Abstract models the entire lowering pass as a typed contract.
-func (p *LowerSpec) Abstract() *LowerSpec {
-	p.abstract = true
-	return p
 }
 
 type lowerRule struct {
@@ -126,7 +119,6 @@ type lowerNode struct {
 	sort    string
 }
 type lowerAnalysis struct {
-	abstract   bool
 	context    *Type
 	initialize string
 	*attrRender
@@ -161,7 +153,7 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 		return nil, err
 	}
 	r.model = model
-	a := lowerAnalysis{abstract: p.abstract, context: p.context, attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]*Type{}, nodes: map[string]*lowerNode{}}
+	a := lowerAnalysis{context: p.context, attrRender: r, spec: p.ir, shapes: map[string]lowerShape{}, values: map[string]*Type{}, nodes: map[string]*lowerNode{}}
 	r.imports[diagnosticsImport] = "gosetta"
 	a.failure = r.qualifier(diagnosticsImport) + "Diagnostics"
 	initial, signature, err := r.helper(p.initialize)

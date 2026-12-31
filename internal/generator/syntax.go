@@ -371,13 +371,10 @@ func (b syntaxBuilder) generate(ctx stageContext, model *leanPassModel) ([]Sourc
 		if err != nil {
 			return nil, err
 		}
-		files := []SourceFile{{Filename: "parser_gen.go", Source: body}}
-		if model != nil {
-			assume := "//golean:assume diagnosticStage : ∀ input, " + model.namespace() + ".Allows (Parse input)\n"
-			files[0].Source = strings.Replace(body, "func Parse(", assume+"func Parse(", 1)
-			files = append(files, model.parser(ast, grammar.Start))
-		}
-		return files, nil
+		directives := "//golean:opaque\n//golean:assume diagnosticStage : ∀ input errors, Parse input = .error errors →\n" +
+			"//golean:assume+   errors ≠ [] ∧ ∀ diagnostic ∈ errors, diagnostic.«field:Stage» = " + leanBytes("lex") + " ∨ diagnostic.«field:Stage» = " + leanBytes("syntax") + "\n"
+		body = strings.Replace(body, "func Parse(", directives+"func Parse(", 1)
+		return []SourceFile{{Filename: "parser_gen.go", Source: body}}, nil
 	}
 	body, err := app.EmitAst(grammar)
 	if err != nil {

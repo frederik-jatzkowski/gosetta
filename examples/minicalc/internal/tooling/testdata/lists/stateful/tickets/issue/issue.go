@@ -15,8 +15,10 @@ type Step struct {
 	State     Counter
 }
 
+//golean:export
 func First(resolvedmodel.Program) Counter { return Counter{Next: 1} }
 
+//golean:opaque
 func Next(counter Counter) lean.Result[Step, build.Diagnostics] {
 	return lean.Ok[Step, build.Diagnostics](Step{Attribute: strconv.Itoa(counter.Next), State: Counter{Next: counter.Next + 1}})
 }

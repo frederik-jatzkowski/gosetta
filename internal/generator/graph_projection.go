@@ -196,6 +196,7 @@ func (s *GraphProjectionSpec) generate(ctx stageContext, model *leanPassModel) (
 		byName[family.name] = family
 	}
 	rules := map[string][]projectionCollector{}
+	var modules []string
 	for _, rule := range s.rules {
 		family, ok := byName[rule.family]
 		if !ok || family.kind != rule.kind {
@@ -208,15 +209,16 @@ func (s *GraphProjectionSpec) generate(ctx stageContext, model *leanPassModel) (
 		if err != nil {
 			return nil, err
 		}
-		leanName, err := model.helper(rule.collector)
+		leanName, module, err := model.helper(rule.collector)
 		if err != nil {
 			return nil, err
 		}
+		modules = append(modules, module)
 		name := rule.node.Name()
 		rules[name] = append(rules[name], projectionCollector{family, rule.item, goName, leanName})
 	}
 
-	leanFile, err := renderProjectionLean(r, model, graph, families, rules)
+	leanFile, err := renderProjectionLean(r, model, graph, families, rules, modules)
 	if err != nil {
 		return nil, err
 	}

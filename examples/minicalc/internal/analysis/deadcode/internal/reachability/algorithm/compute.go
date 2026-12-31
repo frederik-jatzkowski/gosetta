@@ -9,6 +9,7 @@ import (
 
 // Compute visits each reachable binding at most once and reports every binding.
 //
+//golean:opaque
 //golean:assume reachableFacts : ∀ graph,
 //golean:assume+   MiniCalcReachability.Correct graph (Compute graph)
 func Compute(graph defgraph.Graph) lean.List[reachabilitymodel.Entry] {

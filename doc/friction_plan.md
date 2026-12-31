@@ -267,6 +267,8 @@ themselves. Failures that indicate a bug in the generator, such as
 
 ### 9. `Abstract` on more passes
 
+**Replaced** by opaque helpers, see step 1 of [the roadmap](no_lean_models.md).
+
 `Abstract` keeps the Go driver and models a pass in Lean as a contract, so its
 helpers can use Go that go-lean cannot model. Validation and lowering passes
 had it before. Attribute and transform passes now have it too:

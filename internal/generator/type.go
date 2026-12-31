@@ -272,11 +272,12 @@ func (t *Type) IsVariadic() bool { return t.signature().Variadic() }
 
 // Func refers to a package function or, with a receiver, to a method expression.
 type Func struct {
-	Package  string
-	Receiver *Type
-	Name     string
-	Type     *Type
-	Exported bool // has a //golean:export directive
+	Package     string
+	PackageName string
+	Receiver    *Type
+	Name        string
+	Type        *Type
+	Exported    bool // has a //golean:export directive
 }
 
 // qualifiedName joins the import path, receiver and name.

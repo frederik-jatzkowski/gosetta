@@ -1,6 +1,6 @@
 //go:build gosetta
 
-// Package retag is an abstract transform that uses the tickets.
+// Package retag is a transform with an opaque helper that uses the tickets.
 package retag
 
 import (
@@ -11,5 +11,5 @@ import (
 
 func Spec() *gosetta.TransformSpec {
 	f := gosetta.Passes().TransformFactory(tickets.Spec())
-	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(replace.Expr))).Abstract()
+	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(replace.Expr)))
 }

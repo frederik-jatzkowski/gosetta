@@ -14,5 +14,5 @@ func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), syntax.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[syntax.IntLit]().Compute(convert.Integer),
-	)).Abstract()
+	))
 }

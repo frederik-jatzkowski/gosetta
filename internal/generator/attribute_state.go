@@ -10,12 +10,6 @@ import (
 // through the tree, children before their parent and left to right.
 type StatefulAttrSpec struct{ AttrSpec }
 
-// Abstract models the entire attribute pass as a typed contract.
-func (p *StatefulAttrSpec) Abstract() *StatefulAttrSpec {
-	p.abstract = true
-	return p
-}
-
 // attributePass is implemented by ordinary and stateful attribute specs.
 type attributePass interface{ attributePass() *AttrSpec }
 

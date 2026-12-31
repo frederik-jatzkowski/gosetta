@@ -73,9 +73,8 @@ in its `f.Indices(...)` block and passes the handle after the helper in
 the node. With multiple indices, their order on the rule is the parameter
 order.
 
-Add `.Abstract()` to the pass if a `Compute` helper uses Go that go-lean cannot
-model, and put that helper outside the `model` package. The pass can still
-publish an index. See [the example for numbers](validation.md#use-go-that-go-lean-cannot-model).
+A `Compute` helper that uses Go outside go-lean's subset can be opaque. See
+[the example for numbers](validation.md#use-go-that-go-lean-cannot-model).
 
 ## Carry a state through the tree
 
@@ -128,8 +127,7 @@ of a node's ID and a role. A pass that adds nodes invalidates the IDs, so number
 the tree after it.
 
 Stateful passes do not read or publish indices. If a helper needs a fact about
-another node, attach it with an ordinary attribute pass first. `.Abstract()`
-works as described above.
+another node, attach it with an ordinary attribute pass first.
 
 Use a [validation pass](validation.md) to check the tree after the required
 attributes are available.

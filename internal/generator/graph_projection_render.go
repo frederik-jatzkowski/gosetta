@@ -2,6 +2,7 @@ package generator
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -70,7 +71,7 @@ func renderProjectionGo(r *attrRender, graph stageLocation, rules map[string][]p
 	return r.file(out.String())
 }
 
-func renderProjectionLean(r *attrRender, model *leanPassModel, graph stageLocation, families []projectionFamily, rules map[string][]projectionCollector) (SourceFile, error) {
+func renderProjectionLean(r *attrRender, model *leanPassModel, graph stageLocation, families []projectionFamily, rules map[string][]projectionCollector, helperModules []string) (SourceFile, error) {
 	astModule := model.dependencyModule(r.ast)
 	if astModule == "" {
 		return SourceFile{}, fmt.Errorf("no Lean module location for input AST %s", r.ast)
@@ -87,7 +88,10 @@ func renderProjectionLean(r *attrRender, model *leanPassModel, graph stageLocati
 	fmt.Fprintln(&out, "import", leanDiagnosticsModule)
 	fmt.Fprintln(&out, "import", model.moduleName(graph.ImportPath, "spec_gen"))
 	fmt.Fprintln(&out, "import", model.moduleName(graphModel, graph.Package+"model"))
-	fmt.Fprintln(&out, "import", model.moduleName(model.importPath(), model.ctx.Package+"model"))
+	slices.Sort(helperModules)
+	for _, module := range slices.Compact(helperModules) {
+		fmt.Fprintln(&out, "import", module)
+	}
 	fmt.Fprintf(&out, "\nnamespace %s\n\nstructure Collections where\n", model.namespace())
 
 	var empty, joined, graphFields []string

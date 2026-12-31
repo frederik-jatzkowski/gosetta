@@ -111,10 +111,6 @@ return f.Pass(loweredmodel.InitialContext, rootRule, noopRule, literalRule)
 
 Wrap a child expression with `WithContext(child, helper)` to derive context for that child and its descendants. The helper takes the current context and the original source variant and returns `lean.Result[C, build.Diagnostics]`. It runs once before the child, including for an empty child list or an absent child. Siblings inherit their parent’s context. The first failure stops the traversal.
 
-## Abstract lowerings
-
-Add `.Abstract()` to a lowering whose helpers use Go that go-lean cannot model. The Go code stays the same, and Lean gets a contract that fixes only the types of the tree, tables, indices and result. See [the example for numbers](validation.md#use-go-that-go-lean-cannot-model).
-
 ## Chain IR passes
 
 An IR schema can be the input to a definition, attribute, validation, or
@@ -165,4 +161,3 @@ This regenerates the target types and the complete [MiniCalc pipeline](minicalc.
 | `Child[R](selector)`, `Splice[I](selector)`, `Field(selector)` | Lower a child, list, or optional part, splice the lists that children produce, or read a field. |
 | `WithContext(child, helper)` | Derive context for a child and its descendants. |
 | `TableValue(table)`, `IndexValue(index)` | Supply a read-only dependency to a helper. |
-| `(*LowerSpec).Abstract()` | Replace the Lean model with a contract. |

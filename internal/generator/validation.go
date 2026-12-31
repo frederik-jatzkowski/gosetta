@@ -137,11 +137,7 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 }
 `, stateType, failure)
 	}
-	if p.abstract && model != nil {
-		fmt.Fprintf(&out, "\n%s\n", model.abstractAssume("Run", nil))
-	} else {
-		fmt.Fprintln(&out, "\n//golean:export")
-	}
+	fmt.Fprintln(&out, "\n//golean:export")
 	if p.collecting {
 		fmt.Fprintf(&out, `func Run(program ast.%[1]s) lean.Result[ast.%[1]s,%[2]s] {
 	failed:=validate%[1]s(program, lean.None[%[2]s]())
@@ -155,12 +151,5 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 		fmt.Fprintf(&out, "func Run(program ast.%s) lean.Result[ast.%s,%s] {\nfailed:=validate%s(program)\nif failed.IsSome() {return lean.Err[ast.%s](failed.UnwrapOr(failureDiagnostics(%q, %q, %q)))}\nreturn lean.Ok[ast.%s,%s](program)\n}\n", r.root, r.root, failure, r.root, r.root, ctx.Package, "missing_failure", "missing failure", r.root, failure)
 	}
 	body := measureRecursion(out.String())
-	files := r.file(body)
-	if p.abstract && model != nil {
-		tree := leanGoName(r.ast, r.root)
-		files = append(files, model.abstractPass(passContract{
-			input: tree, output: tree, inputModule: model.dependencyModule(r.ast), preservesInput: true,
-		}))
-	}
-	return files, nil
+	return r.file(body), nil
 }

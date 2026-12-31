@@ -1,4 +1,4 @@
-// Package convert is ordinary Go that go-lean does not model.
+// Package convert uses strconv, so its helpers are opaque to Lean.
 package convert
 
 import (
@@ -9,6 +9,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/sap1_compiler/internal/semantics/numbered/model"
 )
 
+//golean:opaque
 func Integer(node numberedmodel.IntLit) lean.Result[int64, build.Diagnostics] {
 	value, err := strconv.ParseInt(node.Text, 10, 64)
 	if err != nil {

@@ -66,11 +66,11 @@ the program.
 
 ## Use Go that go-lean cannot model
 
-go-lean models a subset of Go. Validation, attribute, transform and lowering
-passes have an `Abstract` modifier for helpers outside this subset. The
-generated Go code stays the same. In Lean, a contract replaces the model of the
-pass, and enclosing pipelines take it as a parameter. You only need this if you
+go-lean models a subset of Go. Mark a helper with `//golean:opaque` if it needs
+other Go. Lean then knows its type but not its body, and still sees the pass
+around it. You only need this if you
 [model the compiler in Lean](generation.md#work-without-verification-first).
+The spec and the generated Go code are the same either way.
 
 A typical case is converting number literals, which the lexer and parser keep
 as text. An attribute pass adds the value to the node:
@@ -80,7 +80,7 @@ func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), syntax.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[syntax.Number]().Compute(convert.Number),
-	)).Abstract()
+	))
 }
 ```
 
@@ -89,6 +89,7 @@ The helper is ordinary Go and can use the standard library:
 ```go
 package convert
 
+//golean:opaque
 func Number(node numberedmodel.Number) lean.Result[uint64, build.Diagnostics] {
 	value, err := strconv.ParseUint(node.Text, 10, 64)
 	if err != nil {
@@ -98,13 +99,13 @@ func Number(node numberedmodel.Number) lean.Result[uint64, build.Diagnostics] {
 }
 ```
 
-Put such helpers in a package of their own. go-lean checks every Go file of a
-modeled package, and the `model` package of an attribute pass contains modeled
-types.
+Functions, variables and types that only opaque helpers use need no directive
+and are not modeled. This works for the helpers of every pass.
 
-The contract of a validation pass states that success returns the input tree.
-The other contracts fix only the types. Proofs about an abstract pass therefore
-need their own assumptions about it.
+A proof can't see what an opaque helper does. State what it needs with
+`//golean:assume` on the helper, and name that law as a condition in the theorem.
+Nothing checks that the Go code meets such a law. See go-lean's
+[guide](https://frederik.jatzkow.ski/go-lean/docs/verification/#use-dependencies-in-a-proof).
 
 ## Generate and verify
 
@@ -125,4 +126,3 @@ go tool go-lean verify ./examples/minicalc/internal/validation
 | `Check(helper)` | Describe a named function that takes the variant and returns `lean.Result[Payload, E]`. |
 | `Pass(checks...)` | Build a fail-fast pass. |
 | `CollectingPass(checks...)` | Build a pass that combines diagnostics from every failing check. |
-| `(*ValidationSpec).Abstract()` | Replace the Lean model with a contract. |

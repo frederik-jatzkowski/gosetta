@@ -13,9 +13,6 @@ type ValidationSpec struct{}
 func (*ValidationSpec) pipelineStep()    {}
 func (*ValidationSpec) compilerBinding() {}
 
-// Abstract models the entire validation pass as a contract that preserves successful input.
-func (p *ValidationSpec) Abstract() *ValidationSpec { panic(notRun) }
-
 type validationCheck struct{}
 type validationFactory struct{}
 
@@ -75,9 +72,6 @@ type TransformSpec struct{}
 
 func (*TransformSpec) pipelineStep()    {}
 func (*TransformSpec) compilerBinding() {}
-
-// Abstract models the entire transform as a typed contract.
-func (p *TransformSpec) Abstract() *TransformSpec { panic(notRun) }
 
 type transformFactory struct{}
 type transformTraversal struct{}

@@ -25,12 +25,12 @@ A compiler needs no Lean at all. Add verification later, and only where you want
 | Level | Commands | Requirements |
 | --- | --- | --- |
 | Go only | `go tool gosetta generate ./...` | None for Lean. Helpers can use any Go. |
-| Modeled | also `go tool go-lean transpile ./...` and `lake build` | A `lakefile.toml`, and `//golean:export` on every helper that a spec uses. Helpers use only Go that go-lean can model, or the pass is [abstract](validation.md#use-go-that-go-lean-cannot-model). |
+| Modeled | also `go tool go-lean transpile ./...` and `lake build` | A `lakefile.toml`, and a directive on every helper that a spec uses: `//golean:export` if go-lean can model it, otherwise [`//golean:opaque`](validation.md#use-go-that-go-lean-cannot-model). |
 | Proven | also laws and proofs | Proofs only for the properties you state. |
 
 `gosetta generate` never requires a helper to be modeled. If one isn't, `go-lean transpile` reports it by name. You can also transpile single packages.
 
-At every level, the helpers of transforms and graph projections must be in the `model` package of their pass. For transforms, `.Abstract()` lifts this rule.
+At every level, the helpers of graph projections must be in the `model` package of their pass.
 
 In this repository, run `task gosetta:generate` to generate the example compilers and their fixtures. `task test` runs the Go tests and `task verify` the Lean build. Both generate first.
 
@@ -120,18 +120,21 @@ validation and lowering passes, so proofs about them are about the code that
 runs. For a pass in the package `internal/lowered`, it writes `lowered.lean` with
 the namespace `GoLean.«<import path>»`, which contains `Run` and the
 functions for each sort, such as `lowerExpr`. Every other Go file in such a
-package must also be one that go-lean can model, except tests and specs.
+package must also be one that go-lean can model, except tests, specs and what
+only opaque functions use.
 
 These functions recurse over the tree. In proofs, unfold one step with
 `rw [lowerExpr.eq_def]`. `cbv` evaluates a pass on a concrete tree.
 
-Gosetta itself writes the Lean files of the other stages:
+Gosetta itself writes some Lean files:
 
 - Transforms, graph projections and pipelines get a Lean model with the same
-  call order as the Go code. For transforms, a generated `matchesModel`
-  assumption connects the two.
-- Parsers, graph analyses and abstract passes get a contract. Enclosing
-  pipelines take the pass as a parameter.
+  call order as the Go code. Nothing checks that the two agree.
+
+Generated parsers and graph analyses are opaque functions. Lean knows their
+types and one assumed law each: `diagnosticStage` for the errors of a parser and
+`indexesEntries` for the index of an analysis. The law is in the namespace
+`GoLean.«<import path>».Assumptions`.
 
 Mark the local diagnostic constructor with `//golean:export`.
 

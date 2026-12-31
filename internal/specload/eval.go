@@ -238,7 +238,7 @@ func (e *evaluator) valid(expr ast.Expr, fn *types.Func, signature types.Type) e
 func (e *evaluator) reference(fn *types.Func, receiver, signature types.Type) *generator.Func {
 	ref := &generator.Func{Name: fn.Name(), Type: e.types.Of(signature)}
 	if fn.Pkg() != nil {
-		ref.Package = fn.Pkg().Path()
+		ref.Package, ref.PackageName = fn.Pkg().Path(), fn.Pkg().Name()
 	}
 	if receiver != nil {
 		ref.Receiver = e.types.Of(receiver)

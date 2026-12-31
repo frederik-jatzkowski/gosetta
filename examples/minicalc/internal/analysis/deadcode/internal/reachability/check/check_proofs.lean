@@ -6,7 +6,7 @@ theorem «emptyRootFacts» : Laws.«emptyRootFacts» := by
   rfl
 
 theorem «assumedFacts» : Laws.«assumedFacts» := by
-  intro dependency graph
-  exact dependency.reachableFacts graph
+  intro reachableFacts graph
+  exact reachableFacts graph
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/check».Proofs

@@ -33,16 +33,16 @@ You can also transpile single packages.
 ## Make a pass modelable
 
 - Put `//golean:export` on every helper that a spec uses, on the diagnostic constructor, and on the settings functions of optional and fixed-point pipelines. `go-lean transpile` reports missing exports by name.
-- Keep helpers within go-lean's subset, or make the pass abstract.
-- Every other Go file in the package of a definition, attribute, validation, or lowering pass must be modelable too, except tests and files tagged `gosetta`.
+- Keep helpers within go-lean's subset, or mark them with `//golean:opaque` instead of `//golean:export`.
+- Every other Go file in the package of a definition, attribute, validation, or lowering pass must be modelable too, except tests, files tagged `gosetta`, and what only opaque functions use.
 
 ## Know what Lean sees
 
 | Stage | In Lean |
 | --- | --- |
 | Definition, attribute, validation, lowering | go-lean translates the generated Go into `<package>.lean`, in the namespace `GoLean.«<import path>»`. |
-| Transform, graph projection, pipeline | Gosetta generates a separate model in the namespace `Gosetta.«<import path>»`. For a transform, the assumption `matchesModel` connects it to the Go code. |
-| Parser, graph analysis, abstract pass | A contract. Enclosing pipelines take the operation and the evidence for its contract as parameters. |
+| Transform, graph projection, pipeline | Gosetta generates a separate model in the namespace `Gosetta.«<import path>»`. Nothing checks that it agrees with the Go code. |
+| Parser, graph analysis | An opaque function with one assumed law, `diagnosticStage` or `indexesEntries`, in `GoLean.«<import path>».Assumptions`. |
 
 ## Prove properties
 
@@ -52,16 +52,14 @@ A successful Lean build does not show that a pass is correct. Check that a law c
 
 ## Use Go that go-lean cannot model
 
-Call `.Abstract()` on a validation, attribute, lowering, or transform spec whose helpers need Go outside the subset. The generated Go code stays the same, and Lean gets a contract. For example, convert number literals with `strconv` in an abstract attribute pass:
+Mark the helper with `//golean:opaque`. Lean then knows its type but not its body, and still sees the pass around it. For example, convert number literals with `strconv`:
 
 ```go
-return f.Pass(f.Indices(), f.Rules(
-    f.For[syntax.Number]().Compute(convert.Number),
-)).Abstract()
+//golean:opaque
+func Number(node syntax.Number) lean.Result[uint64, build.Diagnostics] { /* strconv */ }
 ```
 
-- Put these helpers in a package without modeled types, not in the `model` package of an attribute pass.
-- The contract of a validation says that success returns the input tree. The other contracts fix only the types of the inputs, including tables and indices, and of the result. Proofs about an abstract pass are conditional on its contract.
-- Later passes can still use an index that an abstract attribute pass publishes.
-- If a proof should see a language-specific range of numbers, check it in a later modeled pass.
-- The contract appears as `//golean:assume abstractBoundary`, on `Apply` for transforms and on `Run` otherwise. Nested pipelines pass on the parameters of their abstract passes.
+- This works for the helpers of every pass. The spec and the generated Go code stay the same.
+- Functions, variables, and types that only opaque helpers use need no directive.
+- State what a proof needs with `//golean:assume` on the helper, and name that law as a condition in the theorem. Nothing checks that the Go code meets it.
+- If a proof should see a language-specific range of numbers, check it in a later modeled helper.

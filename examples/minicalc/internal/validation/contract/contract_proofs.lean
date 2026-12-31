@@ -19,7 +19,7 @@ theorem acceptsLiteral : Laws.acceptsLiteral := by
   simp [Validate, Run, validateProgram, validateStatements, validateExpr]
 
 theorem parserBoundary : Laws.parserBoundary := by
-  intro dependency input
-  exact dependency.diagnosticStage input
+  intro diagnosticStage input errors failed
+  exact diagnosticStage input errors failed
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/validation/contract».Proofs

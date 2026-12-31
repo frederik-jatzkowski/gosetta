@@ -1,4 +1,4 @@
-// Package convert is ordinary Go that go-lean does not model.
+// Package convert uses strconv, so its helpers are opaque to Lean.
 package convert
 
 import (
@@ -11,6 +11,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/numbered/model"
 )
 
+//golean:opaque
 func Number(node numberedmodel.Number) lean.Result[uint64, build.Diagnostics] {
 	digits, base := node.Text, 10
 	if text, ok := strings.CutPrefix(node.Text, "0x"); ok {

@@ -15,5 +15,5 @@ func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), resolved.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[resolvedmodel.IntLit]().Compute(convert.Integer),
-	)).Abstract()
+	))
 }

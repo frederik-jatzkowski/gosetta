@@ -68,7 +68,7 @@ Write new helpers in the style that go-lean can model where this costs little. A
 - Traverse with `lean.FoldList` or `lean.FoldN` and a named step function instead of a loop or closure.
 - Declare enums with `//golean:generate:enum`, and write out all fields in struct literals.
 - Avoid package variables, interfaces, function values, and your own generics.
-- Keep code that needs other Go, such as `strconv`, in small helpers in a package of its own, and give it a pass of its own if possible. That pass can become abstract later without affecting the others.
+- Keep code that needs other Go, such as `strconv`, in small helpers of its own. They can become opaque later without affecting the others.
 
 This is a preference, not a requirement. Use ordinary Go when the restricted style makes an algorithm unclear or too slow, and don't rewrite working helpers only for this.
 

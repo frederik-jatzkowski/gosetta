@@ -11,9 +11,6 @@ type LowerSpec struct{}
 func (*LowerSpec) pipelineStep()    {}
 func (*LowerSpec) compilerBinding() {}
 
-// Abstract models the entire lowering pass as a typed contract.
-func (p *LowerSpec) Abstract() *LowerSpec { panic(notRun) }
-
 type lowerExpression interface{ lowerExpression() }
 type typedLowerExpression[S, R any] interface {
 	lowerExpression

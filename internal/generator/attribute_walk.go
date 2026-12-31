@@ -246,14 +246,6 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 		init += "Threaded:" + first + ","
 		reuse += "Threaded:s.Threaded,"
 	}
-	var inputs []passInput
-	if r.model != nil {
-		for _, arg := range strings.Split(strings.TrimPrefix(args, ","), ",") {
-			if name, typ, ok := strings.Cut(arg, " "); ok {
-				inputs = append(inputs, passInput{name, r.leanType(typ), r.model.inputModule(r, typ)})
-			}
-		}
-	}
 	out.WriteString(diagnosticHelper)
 	fmt.Fprintf(&out, "\ntype passState struct { Clock uint64; Failure lean.Option[%s]; Index %s; %s }\n", failure, indexType, fields)
 	fmt.Fprintf(&out, "func (s passState) advance() passState {return passState{Clock:s.Clock+1,Failure:s.Failure,Index:s.Index,%s}}\n", reuse)
@@ -271,11 +263,7 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 	if index.key != nil {
 		result = "Output{Program:final.Node,Index:final.State.Index}"
 	}
-	if p.abstract && r.model != nil {
-		fmt.Fprintf(&out, "\n%s\n", r.model.abstractAssume("Run", inputs))
-	} else {
-		fmt.Fprintln(&out, "\n//golean:export")
-	}
+	fmt.Fprintln(&out, "\n//golean:export")
 	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s] {\ninitial:=passState{Clock:0,Failure:lean.None[%s](),Index:%s,%s}\nfinal:=walk%s(program,initial)\nif final.State.Failure.IsSome() {return lean.Err[%s](final.State.Failure.UnwrapOr(failureDiagnostics(%q, %q, %q)))}\nreturn lean.Ok[%s,%s](%s)\n}\n", r.root, args, resultType, failure, failure, emptyIndex, init, r.root, resultType, r.ctx.Package, "missing_failure", "missing failure", resultType, failure, result)
 	body := measureRecursion(out.String())
 	if r.model != nil {
@@ -283,14 +271,6 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 	}
 	files := r.file(body)
 	if r.model != nil {
-		if p.abstract {
-			path := r.model.importPath()
-			files = append(files, r.model.abstractPass(passContract{
-				input: leanGoName(r.ast, r.root), inputModule: r.model.dependencyModule(r.ast),
-				output: leanGoName(path, resultType), outputModule: r.model.moduleName(path, r.ctx.Package+"model"),
-				inputs: inputs,
-			}))
-		}
 		types := modelRender.file(declarations.String())[0]
 		types.Filename = "model/types_gen.go"
 		files = append(files, types)

@@ -1,6 +1,6 @@
 //go:build gosetta
 
-// Package tickets is an abstract stateful pass.
+// Package tickets is a stateful pass with an opaque helper.
 package tickets
 
 import (
@@ -12,5 +12,5 @@ import (
 
 func Spec() *gosetta.StatefulAttrSpec {
 	f := gosetta.Attributes().StatefulPassFactory[issue.Counter](ticketstree.Spec(), resolved.Spec())
-	return f.Pass(issue.First, f.Rule(issue.Next)).Abstract()
+	return f.Pass(issue.First, f.Rule(issue.Next))
 }

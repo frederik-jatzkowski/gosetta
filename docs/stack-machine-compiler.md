@@ -106,13 +106,13 @@ func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), syntax.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[syntax.IntLit]().Compute(convert.Integer),
-	)).Abstract()
+	))
 }
 ~~~
 
-This attribute pass adds a `Value` of type `int64` to each literal. It is
-[abstract](validation.md#use-go-that-go-lean-cannot-model), because
-`convert.Integer` uses Go's `strconv`, which go-lean cannot model. The type
+This attribute pass adds a `Value` of type `int64` to each literal.
+`convert.Integer` is [opaque](validation.md#use-go-that-go-lean-cannot-model),
+because it uses Go's `strconv`, which go-lean cannot model. The type
 pass checks the range of the value, so that check is still modeled in Lean.
 
 ## 3. Resolve local types

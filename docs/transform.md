@@ -57,13 +57,12 @@ performs one sweep.
 
 Gosetta also generates a Lean traversal model. The stack-machine example
 proves that folding preserves expression evaluation for both traversal
-orders. The modeled compiler connects its Go call to the selected traversal
-through a generated `matchesModel` contract.
+orders. The model is separate from the Go code, and
+nothing checks that the two agree.
 
-Add `.Abstract()` to the pass if its helpers use Go that go-lean cannot model.
-Lean then gets a contract instead of the traversal model, and the helpers may
-live in any package. See
-[the example for numbers](validation.md#use-go-that-go-lean-cannot-model).
+Helpers may live in any package. For Lean, mark them with `//golean:export`, or
+as [opaque](validation.md#use-go-that-go-lean-cannot-model) if they use Go
+that go-lean cannot model.
 
 ## Read a fact index
 
@@ -75,5 +74,5 @@ Generated `Run` takes each referenced index after the tree, in order of its
 first use by a rule.
 
 MiniCalc uses this form to replace dead bindings with no-op statements.
-See the [graph analysis guide](graph-analysis.md) for the spec and index
-contract.
+See the [graph analysis guide](graph-analysis.md) for the spec and the
+index.

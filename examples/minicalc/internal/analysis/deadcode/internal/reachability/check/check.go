@@ -37,8 +37,8 @@ func addRoot(i uint, state rootState) rootState {
 	return state
 }
 
-//golean:abstract algorithm.Compute
-//golean:verify assumedFacts : ∀ graph, MiniCalcReachability.Correct graph (ReachabilityFacts dependency0 graph)
+//golean:verify assumedFacts : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/analysis/deadcode/internal/reachability/algorithm».Assumptions.reachableFacts →
+//golean:verify+   ∀ graph, MiniCalcReachability.Correct graph (ReachabilityFacts graph)
 func ReachabilityFacts(graph defgraphmodel.Graph) lean.List[reachabilitymodel.Entry] {
 	return algorithm.Compute(graph)
 }

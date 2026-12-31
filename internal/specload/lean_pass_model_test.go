@@ -205,84 +205,87 @@ func TestSpans(t *testing.T) {
  }
 }
 `,
-		"abstractcheck/spec.go": `//go:build gosetta
-package abstractcheck
+		"opaquecheck/spec.go": `//go:build gosetta
+package opaquecheck
 import (
  "example.test/compiler/listast"
- "example.test/compiler/abstractcheck/model"
+ "example.test/compiler/opaquecheck/model"
  "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 func Spec() *gosetta.ValidationSpec {
  f := gosetta.Passes().ValidationFactory(listast.WholeSpec())
- return f.CollectingPass(f.Check(model.Check)).Abstract()
+ return f.CollectingPass(f.Check(model.Check))
 }
 `,
-		"abstractcheck/model/check.go": `package model
+		"opaquecheck/model/check.go": `package model
 import (
  "example.test/compiler/listast"
  "example.test/compiler/build"
  "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 )
+//golean:opaque
 func Check(input listast.Program) lean.Result[bool, build.Diagnostics] {
  if input.Items.IsEmpty() { return lean.Err[bool](build.Diagnostics{}) }
  return lean.Ok[bool, build.Diagnostics](true)
 }
 `,
-		"abstractlower/spec.go": `//go:build gosetta
-package abstractlower
+		"opaquelower/spec.go": `//go:build gosetta
+package opaquelower
 import (
  "example.test/compiler/listast"
- "example.test/compiler/abstractlower/model"
+ "example.test/compiler/opaquelower/model"
  "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 func Spec() *gosetta.LowerSpec {
  f := gosetta.IR().LoweringFactory[model.Context](listast.WholeSpec(), listast.Spec())
- return f.Pass(model.Initialize, f.For[listast.Program]().Compute(model.Lower)).Abstract()
+ return f.Pass(model.Initialize, f.For[listast.Program]().Compute(model.Lower))
 }
 `,
-		"abstractlower/model/lower.go": `package model
+		"opaquelower/model/lower.go": `package model
 import (
  "example.test/compiler/listast"
  "example.test/compiler/build"
  "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 )
 type Context struct{}
+//golean:export
 func Initialize(listast.Program) Context { return Context{} }
+//golean:opaque
 func Lower(Context, listast.Program) lean.Result[listast.Program, build.Diagnostics] {
  return lean.Ok[listast.Program, build.Diagnostics](listast.Program{})
 }
 `,
-		"abstractpipeline/spec.go": `//go:build gosetta
-package abstractpipeline
+		"opaquepipeline/spec.go": `//go:build gosetta
+package opaquepipeline
 import (
  "example.test/compiler/build"
- "example.test/compiler/abstractcheck"
- "example.test/compiler/abstractlower"
+ "example.test/compiler/opaquecheck"
+ "example.test/compiler/opaquelower"
  "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
- return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(abstractcheck.Spec(), abstractlower.Spec())
+ return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(opaquecheck.Spec(), opaquelower.Spec())
 }
 `,
-		"nestedabstract/spec.go": `//go:build gosetta
-package nestedabstract
+		"nestedopaque/spec.go": `//go:build gosetta
+package nestedopaque
 import (
  "example.test/compiler/build"
- "example.test/compiler/abstractpipeline"
+ "example.test/compiler/opaquepipeline"
  "github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
- return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(abstractpipeline.Spec())
+ return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(opaquepipeline.Spec())
 }
 `,
-		"nestedabstract/pipeline_test.go": `package nestedabstract
+		"nestedopaque/pipeline_test.go": `package nestedopaque
 import (
  "testing"
  "example.test/compiler/build"
  "example.test/compiler/listast"
  "github.com/frederik-jatzkowski/go-lean/pkg/lean"
 )
-func TestAbstractPipeline(t *testing.T) {
+func TestOpaquePipeline(t *testing.T) {
  input := listast.Program{Items: lean.Cons(listast.Item{Value: 1}, lean.List[listast.Item]{})}
  result := Run(build.Settings{}, input)
  if !result.IsOk() || !result.Value().UnwrapOr(input).Items.IsEmpty() { t.Fatal(result) }
@@ -515,7 +518,7 @@ func TestSuccessAndEmptyFailure(t *testing.T) {
 		"Proof.lean": `import pipeline.pass_gen
 import collectpipeline.pass_gen
 import listcheck
-import nestedabstract.pass_gen
+import nestedopaque.pass_gen
 import spanlower.spanlower
 
 open GoLean.«example.test/compiler/ast»
@@ -558,18 +561,23 @@ theorem listFindings :
       .error [⟨[], [], [], none, 1⟩, ⟨[], [], [], none, 2⟩] := by
   cbv
 
-open GoLean.«example.test/compiler/listast» in
-theorem abstractComposition :
-    Gosetta.«example.test/compiler/nestedabstract».Run .mk
-      ⟨fun input => .ok input, by intro input output h; cases h; rfl⟩
-      ⟨fun _ => .ok ⟨[]⟩⟩ ⟨[⟨1⟩]⟩ = .ok ⟨[]⟩ := by
+local notation "Check" => GoLean.«example.test/compiler/opaquecheck/model».Check
+local notation "Lower" => GoLean.«example.test/compiler/opaquelower/model».Lower
+
+theorem opaqueComposition (checked : Check ⟨[⟨1⟩]⟩ = .ok true) (lowered : ∀ context, Lower context ⟨[⟨1⟩]⟩ = .ok ⟨[]⟩) :
+    Gosetta.«example.test/compiler/nestedopaque».Run .mk ⟨[⟨1⟩]⟩ = .ok ⟨[]⟩ := by
+  cbv
+  rw [checked]
+  cbv
+  rw [lowered]
   rfl
 
-open GoLean.«example.test/compiler/listast» in
-theorem abstractFailure :
-    Gosetta.«example.test/compiler/nestedabstract».Run .mk
-      ⟨fun _ => .error [], by intro input output h; cases h⟩
-      ⟨fun _ => .ok ⟨[]⟩⟩ ⟨[⟨1⟩]⟩ = .error [] := by
+theorem opaqueFailure (checked : Check ⟨[⟨1⟩]⟩ = .error []) :
+    Gosetta.«example.test/compiler/nestedopaque».Run .mk ⟨[⟨1⟩]⟩ = .error [] := by
+  cbv
+  rw [checked]
+  cbv
+  rw [checked]
   rfl
 `,
 		"defs/defs_test.go": `package defs

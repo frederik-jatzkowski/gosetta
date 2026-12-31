@@ -8,12 +8,12 @@ local notation "FrontendTracked" => Gosetta.«github.com/frederik-jatzkowski/gos
 local notation "MiddleTracked" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/middle».RunTracked
 local notation "Typed" => GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed».Run
 
-theorem parseFailureStopsCompilation (failure : Frontend settings parser numbered source = .error diagnostics) :
-    Compiler settings parser numbered source = .error diagnostics := by
+theorem parseFailureStopsCompilation (failure : Frontend settings source = .error diagnostics) :
+    Compiler settings source = .error diagnostics := by
   unfold Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/frontend».Run at failure
   unfold Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».Run
     Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».RunTracked
-  cases h : FrontendTracked settings parser numbered source with
+  cases h : FrontendTracked settings source with
   | error actual =>
       rw [h] at failure
       change Except.error actual = Except.error diagnostics at failure
@@ -25,16 +25,16 @@ theorem parseFailureStopsCompilation (failure : Frontend settings parser numbere
       change Except.ok step.1 = Except.error diagnostics at failure
       cases failure
 
-theorem typeFailureStopsCompilation (parsed : Frontend settings parser numbered source = .ok program)
+theorem typeFailureStopsCompilation (parsed : Frontend settings source = .ok program)
     (failure : Typed program = .error diagnostics) :
-    Compiler settings parser numbered source = .error diagnostics := by
+    Compiler settings source = .error diagnostics := by
   have middleFailed : MiddleTracked settings program = .error diagnostics := by
     rw [Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/middle».RunTracked, failure]
     rfl
   unfold Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/frontend».Run at parsed
   unfold Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».Run
     Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/compiler».RunTracked
-  cases h : FrontendTracked settings parser numbered source with
+  cases h : FrontendTracked settings source with
   | error d =>
       rw [h] at parsed
       change Except.error d = Except.ok program at parsed

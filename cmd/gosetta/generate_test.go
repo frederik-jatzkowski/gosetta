@@ -92,7 +92,7 @@ import (
 
 func Spec() *gosetta.ValidationSpec {
 	f := gosetta.Passes().ValidationFactory(tree.Spec())
-	return f.Pass(f.Check(checkmodel.Check)).Abstract()
+	return f.Pass(f.Check(checkmodel.Check))
 }
 `,
 }
@@ -214,7 +214,21 @@ func (f fixture) fails(want string) {
 
 func TestGenerate(t *testing.T) {
 	f := newFixture(t)
-	generated := []string{"check/pass_gen.go", "check/pass_gen.lean", "mode/lean.gen.go", "tree/ir_gen.go"}
+	f.write("compile/spec.go", `//go:build gosetta
+
+package compile
+
+import (
+	"example.test/compiler/build"
+	"example.test/compiler/check"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
+	return gosetta.Pipelines().PipelineFactory(build.Types()).Pipeline(check.Spec())
+}
+`)
+	generated := []string{"check/pass_gen.go", "compile/pass_gen.go", "compile/pass_gen.lean", "mode/lean.gen.go", "tree/ir_gen.go"}
 	prefixed := func(action string) []string {
 		var lines []string
 		for _, name := range generated {
@@ -226,8 +240,8 @@ func TestGenerate(t *testing.T) {
 	f.expect(false, append(prefixed("Created"), "Updated lakefile.toml")...)
 	f.expect(true)
 	f.expect(false)
-	if !strings.Contains(f.files()["lakefile.toml"], "'check.pass_gen'") {
-		t.Error("the contract of the pass is not a Lake root")
+	if !strings.Contains(f.files()["lakefile.toml"], "'compile.pass_gen'") {
+		t.Error("the model of the pipeline is not a Lake root")
 	}
 
 	f.replace("tree/ir_gen.go", "Value uint", "Value int")
@@ -236,9 +250,10 @@ func TestGenerate(t *testing.T) {
 
 	// The other files of the packages stay.
 	f.remove("check/spec.go")
+	f.remove("compile/spec.go")
 	f.write("mode/mode.go", "package mode\n")
-	f.expect(true, "Left over check/pass_gen.go", "Left over check/pass_gen.lean", "Left over mode/lean.gen.go", "Outdated lakefile.toml")
-	f.expect(false, "Deleted check/pass_gen.go", "Deleted check/pass_gen.lean", "Deleted mode/lean.gen.go", "Updated lakefile.toml")
+	f.expect(true, "Left over check/pass_gen.go", "Left over compile/pass_gen.go", "Left over compile/pass_gen.lean", "Left over mode/lean.gen.go", "Outdated lakefile.toml")
+	f.expect(false, "Deleted check/pass_gen.go", "Deleted compile/pass_gen.go", "Deleted compile/pass_gen.lean", "Deleted mode/lean.gen.go", "Updated lakefile.toml")
 	f.expect(true)
 	files := f.files()
 	if files["check/model/check.go"] != project["check/model/check.go"] || strings.Contains(files["lakefile.toml"], "pass_gen") {
@@ -318,7 +333,7 @@ func Spec() *gosetta.ValidationSpec {
 	return f.Pass(f.Check(helpers.Check))
 }
 `,
-	"trimmed/model/trim.go": `package trimmedmodel
+	"trim/trim.go": `package trim
 
 import (
 	"strings"
@@ -341,13 +356,13 @@ package trimmed
 
 import (
 	"example.test/compiler/source"
-	"example.test/compiler/trimmed/model"
+	"example.test/compiler/trim"
 	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
 )
 
 func Spec() *gosetta.TransformSpec {
 	f := gosetta.Passes().TransformFactory(source.Spec())
-	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(trimmedmodel.Trim)))
+	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(trim.Trim)))
 }
 `,
 	"numbered/tree/spec.go": `//go:build gosetta
@@ -498,7 +513,7 @@ type Diagnostic = build.Diagnostic
 
 func TestGenerateFailures(t *testing.T) {
 	f := newFixture(t)
-	f.expect(false, "Created check/pass_gen.go", "Created check/pass_gen.lean", "Created mode/lean.gen.go", "Created tree/ir_gen.go", "Updated lakefile.toml")
+	f.expect(false, "Created check/pass_gen.go", "Created mode/lean.gen.go", "Created tree/ir_gen.go")
 	restore := func(names ...string) {
 		for _, name := range names {
 			f.write(name, project[name])

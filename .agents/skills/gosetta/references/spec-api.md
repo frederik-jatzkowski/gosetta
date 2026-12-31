@@ -71,7 +71,3 @@ Each factory below takes `CompilerTypes[S, D, L]` and infers all three type argu
 | `Pipelines().FixedPointFactory(types)` | `FixedPoint(input, maxIterations func(S) uint, steps...) → *FixedPointPipelineSpec[S, D]` | Return the declared input tree type, repeat up to the settings limit, and stop early when no rewrite reports a change. |
 
 Use a named exported settings function or value-receiver method expression for the predicate and iteration limit. A pipeline entry point takes settings first and returns a `lean.Result` with shared diagnostics. A failed stage stops subsequent execution. Compose executable specs such as parsers, passes, and nested pipelines. Generate token, syntax, attribute tree, IR, and graph schema dependencies separately.
-
-## Lean contracts
-
-`Abstract()` on a `*ValidationSpec`, `*AttrSpec`, `*StatefulAttrSpec`, `*LowerSpec`, or `*TransformSpec` returns the same type and replaces its Lean model with a contract. The generated Go code stays the same. It matters only for Lean verification, which the `gosetta-lean` skill covers.

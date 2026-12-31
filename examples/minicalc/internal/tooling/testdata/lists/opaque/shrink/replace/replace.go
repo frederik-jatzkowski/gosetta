@@ -4,11 +4,13 @@ import (
 	"strconv"
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/abstract/lengths/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/lengths/model"
 )
 
 // Expr replaces variables that have a long name by its length and drops the
 // last digit of a number.
+//
+//golean:opaque
 func Expr(index lengthsmodel.AttributeIndex, expr lengthsmodel.Expr) lean.Option[lengthsmodel.Expr] {
 	text := ""
 	switch node := expr.Case().(type) {

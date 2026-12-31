@@ -47,7 +47,7 @@ __pycache__/
 /examples/minicalc/internal/tooling/testdata/irchain/spliced/model/splicedmodel.lean
 /examples/minicalc/internal/tooling/testdata/irchain/spliced/spliced.lean
 /examples/minicalc/internal/tooling/testdata/lists/**/*.lean
-!/examples/minicalc/internal/tooling/testdata/lists/abstract/AbstractTests.lean
+!/examples/minicalc/internal/tooling/testdata/lists/opaque/OpaqueTests.lean
 /examples/minicalc/internal/tooling/testdata/optional/predicate/predicate.lean
 /examples/minicalc/internal/tooling/testdata/optional/rewrite/model/rewritemodel.lean
 /examples/minicalc/internal/types/types.lean
@@ -88,6 +88,20 @@ __pycache__/
 /examples/stack_machine_compiler/internal/typed/typed.lean
 /examples/stack_machine_compiler/internal/types/types.lean
 /examples/stack_machine_compiler/internal/vm/vm.lean
+/examples/minicalc/internal/analysis/deadcode/internal/reachability/algorithm/algorithm.lean
+/examples/minicalc/internal/analysis/deadcode/internal/reachability/reachability.lean
+/examples/minicalc/internal/numbered/convert/convert.lean
+/examples/minicalc/internal/numbered/numbered.lean
+/examples/minicalc/internal/syntax/parser/parser.lean
+/examples/sap1_compiler/internal/backend/optimize/redundantstores/internal/knownram/knownram.lean
+/examples/sap1_compiler/internal/frontend/parser/parser.lean
+/examples/sap1_compiler/internal/middle/analysis/dominance/dominance.lean
+/examples/sap1_compiler/internal/middle/analysis/reachability/reachability.lean
+/examples/sap1_compiler/internal/semantics/numbered/convert/convert.lean
+/examples/sap1_compiler/internal/semantics/numbered/numbered.lean
+/examples/stack_machine_compiler/internal/numbered/convert/convert.lean
+/examples/stack_machine_compiler/internal/numbered/numbered.lean
+/examples/stack_machine_compiler/internal/syntax/parser/parser.lean
 
 # This handwritten overlay target is used by the lowering fixture.
 !/examples/minicalc/internal/tooling/testdata/desugar/mapping/pass_gen.go

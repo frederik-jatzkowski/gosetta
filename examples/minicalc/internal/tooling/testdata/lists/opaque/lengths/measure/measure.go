@@ -5,9 +5,10 @@ import (
 
 	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
-	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/abstract/lengths/model"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/opaque/lengths/model"
 )
 
+//golean:opaque
 func Let(node lengthsmodel.Let) lean.Result[uint64, build.Diagnostics] {
 	if strings.HasPrefix(node.Name, "_") {
 		return lean.Err[uint64](lean.Cons(build.NewDiagnostic("lengths", "lengths.name", "reserved name", node.Span), build.Diagnostics{}))

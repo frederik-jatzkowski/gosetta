@@ -90,17 +90,6 @@ func (a *lowerAnalysis) orderedInputs() []string {
 	}
 	return names
 }
-func (a *lowerAnalysis) passInputs() []passInput {
-	var inputs []passInput
-	for _, name := range a.orderedInputs() {
-		for typ, input := range a.inputs {
-			if input == name {
-				inputs = append(inputs, passInput{name, a.leanType(typ), a.model.inputModule(a.attrRender, typ)})
-			}
-		}
-	}
-	return inputs
-}
 func (e *lowerEmitter) childContext(arg lowerArg) (string, error) {
 	if len(arg.contexts) == 0 {
 		return "context", nil
@@ -445,20 +434,8 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	}
 	out.WriteString(helpers.String())
 	result := a.shapes[a.root]
-	if a.abstract && a.model != nil {
-		fmt.Fprintf(&out, "\n%s\n", a.model.abstractAssume("Run", a.passInputs()))
-	} else {
-		fmt.Fprintln(&out, "//golean:export")
-	}
+	fmt.Fprintln(&out, "//golean:export")
 	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s]{context := %s(program); return lower%s(program%s)}\n", a.root, params, result.value, a.failure, a.initialize, a.root, args)
 	body := measureRecursion(out.String())
-	files := a.file(body)
-	if a.abstract && a.model != nil {
-		files = append(files, a.model.abstractPass(passContract{
-			input: leanGoName(a.ast, a.root), inputModule: a.model.dependencyModule(a.ast),
-			output: leanGoName(a.target, a.spec.root.name), outputModule: a.model.dependencyModule(a.target),
-			inputs: a.passInputs(),
-		}))
-	}
-	return files, nil
+	return a.file(body), nil
 }

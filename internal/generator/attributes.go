@@ -18,14 +18,7 @@ type AttrSpec struct {
 	attribute string
 	typ       *Type
 	rules     []*attrRule
-	abstract  bool
 	state     *attrState // nil unless the rules thread a state
-}
-
-// Abstract models the entire attribute pass as a typed contract.
-func (p *AttrSpec) Abstract() *AttrSpec {
-	p.abstract = true
-	return p
 }
 
 type attrRule struct {
@@ -137,13 +130,6 @@ type ValidationSpec struct {
 	upstream   treeSpec
 	checks     []validationCheck
 	collecting bool
-	abstract   bool
-}
-
-// Abstract models the entire validation pass as a contract that preserves successful input.
-func (p *ValidationSpec) Abstract() *ValidationSpec {
-	p.abstract = true
-	return p
 }
 
 type validationCheck struct {

@@ -159,14 +159,14 @@ func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), resolved.Spec())
 	return f.Pass(f.Indices(), f.Rules(
 		f.For[resolvedmodel.IntLit]().Compute(convert.Integer),
-	)).Abstract()
+	))
 }
 ~~~
 
 The syntax tree holds the text of each literal. This pass adds the `Value` and
-reports literals that do not fit in 64 bits. It is
-[abstract](validation.md#use-go-that-go-lean-cannot-model), because
-`convert.Integer` uses Go's `strconv`, which go-lean cannot model.
+reports literals that do not fit in 64 bits. `convert.Integer` is
+[opaque](validation.md#use-go-that-go-lean-cannot-model), because
+it uses Go's `strconv`, which go-lean cannot model.
 
 ## 5. Attach declared types
 

@@ -11,9 +11,10 @@ type CompilerTypes struct{ config Compiler }
 
 // NewCompilerTypes binds the compiler's settings and generated diagnostic constructor.
 func NewCompilerTypes(settings, diagnostic, span *Type, constructor *Func) CompilerTypes {
-	pkg, name, err := leanCallable(constructor)
-	config := Compiler{Settings: settings, Diagnostic: diagnostic, Span: span, ConstructorPackage: pkg, ConstructorName: name, Err: err}
+	_, err := leanCallable(constructor)
+	config := Compiler{Settings: settings, Diagnostic: diagnostic, Span: span, Err: err}
 	if err == nil {
+		config.ConstructorPackage, config.ConstructorName = constructor.Package, constructor.Name
 		// The constructor takes lean.Option[span]. No spec names lean.List[diagnostic].
 		config.SpanOption = constructor.Type.In(3)
 		config.Diagnostics = constructor.Type.universe.list(config.SpanOption, diagnostic)

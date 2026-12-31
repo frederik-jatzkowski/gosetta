@@ -1,4 +1,3 @@
-//golean:verify:import examples.minicalc.internal.syntax.parser.spec_gen
 package contract
 
 import (
@@ -17,8 +16,11 @@ func Validate(program inferredmodel.Program) lean.Result[inferredmodel.Program, 
 	return validation.Run(program)
 }
 
-//golean:abstract parser.Parse
-//golean:verify parserBoundary : ∀ input, Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser».Allows (Parse dependency0 input)
+// Parse reports at least one error if it fails, from the stages lex or syntax.
+//
+//golean:verify parserBoundary : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/syntax/parser».Assumptions.diagnosticStage →
+//golean:verify+   ∀ input errors, Parse input = .error errors → errors ≠ [] ∧
+//golean:verify+     ∀ diagnostic ∈ errors, diagnostic.«field:Stage» = [108, 101, 120] ∨ diagnostic.«field:Stage» = [115, 121, 110, 116, 97, 120]
 func Parse(input lean.ByteArray) lean.Result[syntax.Program, build.Diagnostics] {
 	return parser.Parse(input)
 }
