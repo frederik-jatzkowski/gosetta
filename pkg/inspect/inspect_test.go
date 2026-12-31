@@ -84,7 +84,8 @@ func fail() step1 {
 	return lean.Err[program](lean.ListFromSlice([]diagnostic{{Stage: "check", Message: "bad <b>", Span: lean.Some(sourceSpan{Start: 4, End: 12})}}))
 }
 
-var duration = regexp.MustCompile(` +[0-9.]+(ns|µs|ms|s) +`)
+// duration matches the column of times, whose width depends on its contents.
+var duration = regexp.MustCompile(` +([0-9.]+(ns|µs|ms|s)|TIME) +`)
 
 func text(t *testing.T, write func(io.Writer) error) string {
 	t.Helper()
@@ -104,7 +105,7 @@ func equal(t *testing.T, got, want string) {
 
 func TestSteps(t *testing.T) {
 	equal(t, text(t, Record("test", compile(fail)).WriteSteps), `
-STEP  RESULT       TIME   NAME
+STEP  RESULT T NAME
 1     aborted T compiler (pipeline)
 2     new program T parser (parser)
 3     changed T passes/rewrite (transform)
