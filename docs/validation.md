@@ -69,7 +69,8 @@ the program.
 go-lean models a subset of Go. Validation, attribute, transform and lowering
 passes have an `Abstract` modifier for helpers outside this subset. The
 generated Go code stays the same. In Lean, a contract replaces the model of the
-pass, and enclosing pipelines take it as a parameter.
+pass, and enclosing pipelines take it as a parameter. You only need this if you
+[model the compiler in Lean](generation.md#work-without-verification-first).
 
 A typical case is converting number literals, which the lexer and parser keep
 as text. An attribute pass adds the value to the node:

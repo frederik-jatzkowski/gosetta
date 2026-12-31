@@ -271,16 +271,10 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 	if index.key != nil {
 		result = "Output{Program:final.Node,Index:final.State.Index}"
 	}
-	if r.model == nil {
-		fmt.Fprintln(&out, "\n//golean:export")
-	} else if p.abstract {
+	if p.abstract && r.model != nil {
 		fmt.Fprintf(&out, "\n%s\n", r.model.abstractAssume("Run", inputs))
 	} else {
-		binders := []string{"program"}
-		for _, input := range inputs {
-			binders = append(binders, input.name)
-		}
-		fmt.Fprintln(&out, r.model.assume(strings.Join(binders, " ")))
+		fmt.Fprintln(&out, "\n//golean:export")
 	}
 	fmt.Fprintf(&out, "func Run(program ast.%s%s) lean.Result[%s,%s] {\ninitial:=passState{Clock:0,Failure:lean.None[%s](),Index:%s,%s}\nfinal:=walk%s(program,initial)\nif final.State.Failure.IsSome() {return lean.Err[%s](final.State.Failure.UnwrapOr(failureDiagnostics(%q, %q, %q)))}\nreturn lean.Ok[%s,%s](%s)\n}\n", r.root, args, resultType, failure, failure, emptyIndex, init, r.root, resultType, r.ctx.Package, "missing_failure", "missing failure", resultType, failure, result)
 	body := measureRecursion(out.String())
@@ -289,20 +283,17 @@ func %[2]s(input lean.Option[ast.%[1]s],current passState) maybe%[1]s {
 	}
 	files := r.file(body)
 	if r.model != nil {
-		var model SourceFile
 		if p.abstract {
 			path := r.model.importPath()
-			model = r.model.abstractPass(passContract{
+			files = append(files, r.model.abstractPass(passContract{
 				input: leanGoName(r.ast, r.root), inputModule: r.model.dependencyModule(r.ast),
 				output: leanGoName(path, resultType), outputModule: r.model.moduleName(path, r.ctx.Package+"model"),
 				inputs: inputs,
-			})
-		} else if model, err = r.model.attribute(r, p, rules, index, inputs); err != nil {
-			return nil, err
+			}))
 		}
 		types := modelRender.file(declarations.String())[0]
 		types.Filename = "model/types_gen.go"
-		files = append(files, types, model)
+		files = append(files, types)
 		if index.key != nil {
 			indexRender := *r
 			indexRender.ctx.Package += "model"

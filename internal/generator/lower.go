@@ -126,10 +126,9 @@ type lowerNode struct {
 	sort    string
 }
 type lowerAnalysis struct {
-	abstract       bool
-	context        *Type
-	initialize     string
-	initializeLean string
+	abstract   bool
+	context    *Type
+	initialize string
 	*attrRender
 	spec      *IRSpec
 	target    string
@@ -173,12 +172,6 @@ func (p *LowerSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFi
 		return nil, fmt.Errorf("lowering initializer takes %s, expected %s.%s", signature.In(0), r.ast, r.root)
 	}
 	a.initialize = initial
-	if model != nil && !p.abstract {
-		a.initializeLean, err = model.helper(p.initialize)
-		if err != nil {
-			return nil, fmt.Errorf("lowering initializer: %w", err)
-		}
-	}
 	rules := map[string]*lowerRule{}
 	for _, rule := range p.rules {
 		if rules[rule.node.Name()] != nil {

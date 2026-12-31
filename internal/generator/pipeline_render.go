@@ -237,6 +237,17 @@ func isAbstractPass(step pipelineStep) bool {
 	}
 }
 
+// isTranslatedPass reports whether go-lean models the Go driver of a step. The
+// other steps have a generated Lean model or contract.
+func isTranslatedPass(step pipelineStep) bool {
+	switch step.(type) {
+	case *ValidationSpec, *LowerSpec, attributePass, *DefSpec:
+		return !isAbstractPass(step)
+	default:
+		return false
+	}
+}
+
 func pipelineContracts(resolver *pipelineResolver) ([]pipelineContract, error) {
 	var contracts []pipelineContract
 	for i := range resolver.calls {
@@ -246,7 +257,7 @@ func pipelineContracts(resolver *pipelineResolver) ([]pipelineContract, error) {
 			continue
 		}
 		switch step := call.step.(type) {
-		case *ParserSpec, *DefSpec, *GraphAnalysisSpec:
+		case *ParserSpec, *GraphAnalysisSpec:
 			contracts = append(contracts, pipelineContract{owner: call.owner, call: *call})
 		case pipelineDescription:
 			settings, children := step.pipelineDetails()
@@ -299,6 +310,8 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 		stem := "pass_gen"
 		if _, ok := call.step.(*ParserSpec); ok {
 			stem = "spec_gen"
+		} else if isTranslatedPass(call.step) {
+			stem = call.owner.Package
 		}
 		imports[model.moduleName(call.owner.ImportPath, stem)] = true
 	}
@@ -345,8 +358,6 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 			switch step := contract.call.step.(type) {
 			case *ParserSpec:
 				fmt.Fprintf(&body, "  correct : ∀ input, Gosetta.%s.Allows (operation input)\n", leanIdent(contract.owner.ImportPath))
-			case *DefSpec:
-				fmt.Fprintf(&body, "  correct : ∀ input, Gosetta.%s.Allows input (input, operation input)\n", leanIdent(contract.owner.ImportPath))
 			case *GraphAnalysisSpec:
 				entry := leanGoName(step.entry.PkgPath(), step.entry.Name())
 				fmt.Fprintf(&body, "  compute : %s → List %s\n", input, entry)
@@ -422,6 +433,9 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 	var changes []string
 	for i, call := range resolver.calls {
 		callee := "Gosetta." + leanIdent(call.owner.ImportPath) + ".Run"
+		if isTranslatedPass(call.step) {
+			callee = leanGoName(call.owner.ImportPath, "Run")
+		}
 		var args []string
 		if call.settings {
 			args = append(args, "settings")
@@ -429,7 +443,7 @@ func renderLeanPipeline(model leanPassModel, settings *Type, resolver *pipelineR
 		switch step := call.step.(type) {
 		case *GraphProjectionSpec:
 			callee = "Gosetta." + leanIdent(call.owner.ImportPath) + ".project"
-		case *ParserSpec, *DefSpec, *GraphAnalysisSpec:
+		case *ParserSpec, *GraphAnalysisSpec:
 			callee = arguments[cursor] + ".operation"
 			cursor++
 		case *ValidationSpec, *LowerSpec, attributePass, *TransformSpec:

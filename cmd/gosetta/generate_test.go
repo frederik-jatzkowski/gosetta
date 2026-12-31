@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ import (
 
 func Spec() *gosetta.ValidationSpec {
 	f := gosetta.Passes().ValidationFactory(tree.Spec())
-	return f.Pass(f.Check(checkmodel.Check))
+	return f.Pass(f.Check(checkmodel.Check)).Abstract()
 }
 `,
 }
@@ -226,7 +227,7 @@ func TestGenerate(t *testing.T) {
 	f.expect(true)
 	f.expect(false)
 	if !strings.Contains(f.files()["lakefile.toml"], "'check.pass_gen'") {
-		t.Error("the pass model is not a Lake root")
+		t.Error("the contract of the pass is not a Lake root")
 	}
 
 	f.replace("tree/ir_gen.go", "Value uint", "Value int")
@@ -242,6 +243,230 @@ func TestGenerate(t *testing.T) {
 	files := f.files()
 	if files["check/model/check.go"] != project["check/model/check.go"] || strings.Contains(files["lakefile.toml"], "pass_gen") {
 		t.Error("cleanup removed too much or too little")
+	}
+}
+
+// unmodeled has no lakefile, and its helpers have no directive for go-lean and
+// use Go that go-lean cannot model.
+var unmodeled = map[string]string{
+	"source/spec.go": `//go:build gosetta
+
+package source
+
+import (
+	"example.test/compiler/build"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.IRSpec {
+	f := gosetta.IR().Factory(build.Types())
+	root := f.Sort("Program")
+	return f.Spec(root, f.Record(root, f.Field[string]("Text")))
+}
+`,
+	"helpers/helpers.go": `package helpers
+
+import (
+	"strconv"
+
+	"example.test/compiler/build"
+	"example.test/compiler/numbered/model"
+	"example.test/compiler/source"
+	"example.test/compiler/tree"
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+
+var reserved = map[string]bool{"nil": true}
+
+func Check(program source.Program) lean.Result[bool, build.Diagnostics] {
+	if reserved[program.Text] {
+		return lean.Err[bool](lean.Cons(build.NewDiagnostic("check", "reserved", strconv.Quote(program.Text), lean.None[build.Span]()), build.Diagnostics{}))
+	}
+	return lean.Ok[bool, build.Diagnostics](true)
+}
+
+func Number(program numberedmodel.Program) lean.Result[uint, build.Diagnostics] {
+	value, err := strconv.ParseUint(program.Text, 0, 64)
+	if err != nil {
+		return lean.Err[uint](lean.Cons(build.NewDiagnostic("numbered", "number", err.Error(), lean.None[build.Span]()), build.Diagnostics{}))
+	}
+	return lean.Ok[uint, build.Diagnostics](uint(value))
+}
+
+type Context struct{ Offsets map[string]uint }
+
+func Initialize(numberedmodel.Program) Context {
+	return Context{Offsets: map[string]uint{"0x10": 5}}
+}
+
+func Lower(context Context, program numberedmodel.Program) lean.Result[tree.Program, build.Diagnostics] {
+	return lean.Ok[tree.Program, build.Diagnostics](tree.Program{Value: program.Number + context.Offsets[program.Text]})
+}
+`,
+	"checked/spec.go": `//go:build gosetta
+
+package checked
+
+import (
+	"example.test/compiler/helpers"
+	"example.test/compiler/source"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.ValidationSpec {
+	f := gosetta.Passes().ValidationFactory(source.Spec())
+	return f.Pass(f.Check(helpers.Check))
+}
+`,
+	"trimmed/model/trim.go": `package trimmedmodel
+
+import (
+	"strings"
+
+	"example.test/compiler/source"
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+
+func Trim(program source.Program) lean.Option[source.Program] {
+	text := strings.TrimSpace(program.Text)
+	if text == program.Text {
+		return lean.None[source.Program]()
+	}
+	return lean.Some(source.Program{Text: text})
+}
+`,
+	"trimmed/spec.go": `//go:build gosetta
+
+package trimmed
+
+import (
+	"example.test/compiler/source"
+	"example.test/compiler/trimmed/model"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.TransformSpec {
+	f := gosetta.Passes().TransformFactory(source.Spec())
+	return f.Pass(f.Driver(f.BottomUp()), f.Rules(f.Rewrite(trimmedmodel.Trim)))
+}
+`,
+	"numbered/tree/spec.go": `//go:build gosetta
+
+package numberedtree
+
+import (
+	"example.test/compiler/source"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.AttrTreeSpec[uint] {
+	f := gosetta.Attributes().TreeFactory[uint]()
+	return f.From(source.Spec(), "Number", f.On[source.Program]())
+}
+`,
+	"numbered/spec.go": `//go:build gosetta
+
+package numbered
+
+import (
+	"example.test/compiler/helpers"
+	"example.test/compiler/numbered/tree"
+	"example.test/compiler/source"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.AttrSpec {
+	f := gosetta.Attributes().PassFactory(numberedtree.Spec(), source.Spec())
+	return f.Pass(f.Indices(), f.Rules(f.For[source.Program]().Compute(helpers.Number)))
+}
+`,
+	"lowered/spec.go": `//go:build gosetta
+
+package lowered
+
+import (
+	"example.test/compiler/helpers"
+	"example.test/compiler/numbered"
+	"example.test/compiler/numbered/model"
+	"example.test/compiler/tree"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[helpers.Context](numbered.Spec(), tree.Spec())
+	return f.Pass(helpers.Initialize, f.For[numberedmodel.Program]().Compute(helpers.Lower))
+}
+`,
+	"compiler/spec.go": `//go:build gosetta
+
+package compiler
+
+import (
+	"example.test/compiler/build"
+	"example.test/compiler/checked"
+	"example.test/compiler/lowered"
+	"example.test/compiler/numbered"
+	"example.test/compiler/trimmed"
+	"github.com/frederik-jatzkowski/gosetta/pkg/gosetta"
+)
+
+func Spec() *gosetta.PipelineSpec[build.Settings, build.Diagnostic] {
+	f := gosetta.Pipelines().PipelineFactory(build.Types())
+	return f.Pipeline(checked.Spec(), trimmed.Spec(), numbered.Spec(), lowered.Spec())
+}
+`,
+	"main.go": `package main
+
+import (
+	"fmt"
+
+	"example.test/compiler/build"
+	"example.test/compiler/compiler"
+	"example.test/compiler/source"
+	"example.test/compiler/tree"
+	"github.com/frederik-jatzkowski/go-lean/pkg/lean"
+)
+
+func main() {
+	for _, text := range []string{" 0x10 ", "nil", "x"} {
+		result := compiler.Run(build.Settings{}, source.Program{Text: text})
+		if result.IsOk() {
+			fmt.Println(result.Value().UnwrapOr(tree.Program{}).Value)
+			continue
+		}
+		fmt.Println(lean.FoldList(result.Error().UnwrapOr(build.Diagnostics{}), "", func(d build.Diagnostic, all string) string { return all + d.Message }))
+	}
+}
+`,
+}
+
+// A compiler works without Lean. Only transpiling requires modeled helpers.
+func TestGenerateWithoutLean(t *testing.T) {
+	f := newFixture(t)
+	f.remove("lakefile.toml")
+	f.remove("check/spec.go")
+	for name, content := range unmodeled {
+		f.write(name, content)
+	}
+	if out, err := f.run(false, "./..."); err != nil {
+		t.Fatalf("got %s, %v", out, err)
+	}
+	f.expect(true)
+	goCommand := func(args ...string) (string, error) {
+		cmd := exec.CommandContext(t.Context(), "go", args...)
+		cmd.Dir = f.root
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	want := "21\n\"nil\"\nstrconv.ParseUint: parsing \"x\": invalid syntax\n"
+	if out, err := goCommand("run", "."); err != nil || out != want {
+		t.Errorf("got %s, %v, want %s", out, err, want)
+	}
+
+	f.write("lakefile.toml", lakefile)
+	f.replace("build/build.go", "func NewDiagnostic", "//golean:export\nfunc NewDiagnostic")
+	if out, err := goCommand("tool", "go-lean", "transpile", "./checked"); err == nil || !strings.Contains(out, "helpers.Check") {
+		t.Errorf("got %s, %v, want an error for the helper", out, err)
 	}
 }
 

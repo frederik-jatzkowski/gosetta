@@ -29,18 +29,19 @@ theorem fixedPointStops (tree : Lengths) (index : Index) (input : Resolved) :
 /-- The lowering receives the definition table and the index. Nested pipelines are skipped without optimization. -/
 theorem loweringComposition (module : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/ir».Module) (tree : Lengths) (index : Index)
     (lower : Lengths → GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/bindings/model».DefTable → Index → Except _ GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/ir».Module)
-    (lowered : ∀ table, lower tree table index = .ok module) (table : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/bindings/model».DefTable) :
-    Run ⟨0⟩ ⟨fun _ => .ok (.ProgramNode (.mk [] none)), fun _ => trivial⟩ ⟨fun _ => .ok table, fun _ => rfl⟩
+    (lowered : ∀ table, lower tree table index = .ok module) :
+    Run ⟨0⟩ ⟨fun _ => .ok (.ProgramNode (.mk [] none)), fun _ => trivial⟩
       ⟨fun _ => .error []⟩ ⟨fun tree _ => (tree, false)⟩ ⟨fun _ => .error []⟩ ⟨fun tree _ => (tree, false)⟩
       ⟨fun _ => .ok (.mk tree index)⟩ ⟨lower⟩ .empty = .ok module := by
-  simp [Run, RunTracked]
-  exact lowered table
+  cbv
+  rw [lowered]
+  rfl
 
 /-- A stateful pass numbers children before their parent. -/
 theorem uniqueIDs (name : List UInt8) (typeSpan declSpan programSpan) :
-    Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/identified».Run (.ProgramNode (.mk [.TypeDecl (.mk name (.ScalarType (.mk typeSpan)) declSpan)] programSpan)) =
-      .ok (.ProgramNode (.mk [.TypeDecl (.mk name (.ScalarType (.mk typeSpan 1)) declSpan 2)] programSpan 3)) :=
-  rfl
+    GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/identified».Run (.ProgramNode (.mk [.TypeDecl (.mk name (.ScalarType (.mk typeSpan)) declSpan)] programSpan)) =
+      .ok (.ProgramNode (.mk [.TypeDecl (.mk name (.ScalarType (.mk typeSpan 1)) declSpan 2)] programSpan 3)) := by
+  cbv
 
 /-- The optional pipeline passes the tree of the abstract stateful pass to the abstract transform. -/
 theorem statefulComposition (issued replaced : GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/stateful/tickets/model».Program) (changed : Bool) (input : Resolved)

@@ -447,9 +447,6 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 	result := a.shapes[a.root]
 	if a.abstract && a.model != nil {
 		fmt.Fprintf(&out, "\n%s\n", a.model.abstractAssume("Run", a.passInputs()))
-	} else if a.model != nil {
-		binders := append([]string{"program"}, a.orderedInputs()...)
-		fmt.Fprintln(&out, a.model.assume(strings.Join(binders, " ")))
 	} else {
 		fmt.Fprintln(&out, "//golean:export")
 	}
@@ -462,12 +459,6 @@ func (a *lowerAnalysis) render() ([]SourceFile, error) {
 			output: leanGoName(a.target, a.spec.root.name), outputModule: a.model.dependencyModule(a.target),
 			inputs: a.passInputs(),
 		}))
-	} else if a.model != nil {
-		model, err := a.model.lower(a)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, model)
 	}
 	return files, nil
 }

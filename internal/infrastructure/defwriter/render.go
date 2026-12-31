@@ -7,13 +7,13 @@ import (
 )
 
 type Spec struct {
-	Package, AST, Root  string
-	Sorts               []Sort
-	HasLists            bool
-	Optionals           []Child
-	Imports             []Import
-	ModelOnly           bool
-	ModelImport, Assume string
+	Package, AST, Root string
+	Sorts              []Sort
+	HasLists           bool
+	Optionals          []Child
+	Imports            []Import
+	ModelOnly          bool
+	ModelImport        string
 }
 type Sort struct {
 	Name     string
@@ -302,7 +302,7 @@ func walk{{$variant}}{{.Field}}Step(value ast.{{.Sort}}, acc listState) lean.Fol
 {{end}}{{end}}{{end}}{{end}}{{end}}
 
 // Run builds the immutable definition table for a tree.
-{{if .Assume}}{{.Assume}}{{end}}
+//golean:export
 func Run(program ast.{{.Root}}) lean.Result[{{if $.ModelImport}}model.{{end}}DefTable,gosetta.Diagnostics] {
  empty:={{if $.ModelImport}}model.{{end}}DefTable{Entries:lean.OrderedMap[uint32,{{if $.ModelImport}}model.{{end}}Binding]{},Scopes:lean.OrderedMap[uint64,{{if $.ModelImport}}model.{{end}}ScopeInfo]{},Exits:lean.OrderedMap[uint64,uint64]{},Declarations:lean.OrderedMap[uint64,{{if $.ModelImport}}model.{{end}}Key]{},OccurrenceScopes:lean.OrderedMap[uint64,uint64]{}}
  initial:=state{Table:{{if $.ModelImport}}addScope(empty,{{else}}empty.addScope({{end}}0,lean.None[uint64]()),Scope:scope{Names:lean.OrderedMap[string,{{if $.ModelImport}}model.{{end}}Key]{},ID:0},Clock:0,Next:0,Failure:lean.None[gosetta.Diagnostics]()}

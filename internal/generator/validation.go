@@ -21,18 +21,10 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 	r.imports[diagnosticsImport] = "gosetta"
 	failure := r.qualifier(diagnosticsImport) + "Diagnostics"
 	checks := map[string][]string{}
-	leanChecks := map[string][]string{}
 	for _, check := range p.checks {
 		name, fn, err := r.helper(check.helper)
 		if err != nil {
 			return nil, err
-		}
-		if model != nil && !p.abstract {
-			qualified, err := model.helper(check.helper)
-			if err != nil {
-				return nil, err
-			}
-			leanChecks[check.node.Name()] = append(leanChecks[check.node.Name()], qualified)
 		}
 		if fn.IsVariadic() || fn.NumIn() != 1 || fn.In(0) != check.node || fn.NumOut() != 1 || !resultFrom(fn.Out(0), nil, ctx.Compiler.Diagnostics) {
 			return nil, fmt.Errorf("validation helper %s requires %s and a result with %s", name, check.node, failure)
@@ -147,8 +139,6 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 	}
 	if p.abstract && model != nil {
 		fmt.Fprintf(&out, "\n%s\n", model.abstractAssume("Run", nil))
-	} else if model != nil {
-		fmt.Fprintln(&out, model.assume("program"))
 	} else {
 		fmt.Fprintln(&out, "\n//golean:export")
 	}
@@ -171,12 +161,6 @@ func (p *ValidationSpec) generate(ctx stageContext, model *leanPassModel) ([]Sou
 		files = append(files, model.abstractPass(passContract{
 			input: tree, output: tree, inputModule: model.dependencyModule(r.ast), preservesInput: true,
 		}))
-	} else if model != nil {
-		leanFile, err := model.validation(r, leanChecks, p.collecting)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, leanFile)
 	}
 	return files, nil
 }

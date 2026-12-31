@@ -6,7 +6,7 @@ local notation "Compiler" => Gosetta.«github.com/frederik-jatzkowski/gosetta/ex
 local notation "Frontend" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/frontend».Run
 local notation "FrontendTracked" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/frontend».RunTracked
 local notation "MiddleTracked" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/middle».RunTracked
-local notation "Typed" => Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed».Run
+local notation "Typed" => GoLean.«github.com/frederik-jatzkowski/gosetta/examples/stack_machine_compiler/internal/typed».Run
 
 theorem parseFailureStopsCompilation (failure : Frontend settings parser numbered source = .error diagnostics) :
     Compiler settings parser numbered source = .error diagnostics := by

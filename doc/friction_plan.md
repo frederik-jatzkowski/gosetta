@@ -1,7 +1,7 @@
 # Removing friction from Gosetta
 
-**Status:** changes 1, 2, 4 to 10 and 12 are approved and implemented.
-Change 3 is dropped. Change 11 is a proposal and not approved.
+**Status:** changes 1, 2 and 4 to 12 are approved and implemented. Change 3 is
+dropped. Change 11 leaves transforms, graph projections and pipelines open.
 
 Goal: a compiler of realistic size should need no workarounds around Gosetta.
 The reference case is HVIL, a typed, block-based intermediate language that
@@ -314,18 +314,23 @@ files. go-lean provides its enum generator as `pkg/codegen`.
 
 ### 11. Drivers modeled by go-lean
 
-A pass with a `model` package gets a Go driver and a separate Lean model, and
-`matchesModel` assumes that the two agree. go-lean can now model the recursion
-of these drivers, so it could translate the driver itself. The assumption and
-the second renderer for each kind of pass would go away.
+Gosetta wrote a Go driver and a separate Lean model for each pass, and the
+assumption `matchesModel` claimed that the two agree. go-lean now translates
+the drivers of lowering, validation, attribute and definition passes. The
+assumption and the separate models of these passes are gone, and proofs about
+them are about the Go code that runs.
 
-- go-lean does not model string concatenation, which definition and attribute
-  drivers use in their messages.
-- Transform drivers and graph projections use closures and pointers.
-- Most proofs about passes refer to the separate models and would change.
+- Helpers of a modeled pass need `//golean:export`.
+- Definition passes are no longer a contract in pipelines.
+- The translated Lean is harder to read than the separate models were.
 
-The [list fixture](../examples/minicalc/internal/tooling/testdata/lists/gen/plain.go)
-already checks this path for validation, lowering and attributes with constants.
+A compiler must also work without any verification, so none of this applies
+until its author runs `go-lean transpile`. See
+[Work without verification first](../docs/generation.md#work-without-verification-first).
+
+Still open: the drivers of transforms, graph projections and pipelines use
+closures, pointers and reassignment, which go-lean does not model. They keep
+their separate models, and transforms keep the assumption.
 
 ### 12. No numbers in the lexer
 
@@ -512,6 +517,4 @@ diagnostics without a span.
 
 ## Approval
 
-Changes 1, 2, 4 to 10 and 12 were approved with their API, breaks, codes and messages.
-According to [AGENTS.md](../AGENTS.md), the API in change 11
-needs explicit approval before its implementation starts.
+Changes 1, 2 and 4 to 12 were approved with their API, breaks, codes and messages.

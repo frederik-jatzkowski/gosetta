@@ -81,7 +81,7 @@ Run the generation task from the module root to rebuild the MiniCalc definition 
 ~~~console
 task gosetta:generate
 go test ./examples/minicalc/internal/symbols
-go tool go-lean verify ./examples/minicalc/internal/symbols
+go tool go-lean verify ./examples/minicalc/internal/symbols/...
 ~~~
 
 ## eDSL reference

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frederik-jatzkowski/gosetta/internal/generator"
 	"github.com/frederik-jatzkowski/gosetta/internal/infrastructure/gowriter"
 	"github.com/frederik-jatzkowski/gosetta/internal/specload"
 )
@@ -516,9 +515,8 @@ func TestSuccessAndEmptyFailure(t *testing.T) {
 		"Proof.lean": `import pipeline.pass_gen
 import collectpipeline.pass_gen
 import listcheck
-import pass_gen
 import nestedabstract.pass_gen
-import spanlower.pass_gen
+import spanlower.spanlower
 
 open GoLean.«example.test/compiler/ast»
 open Gosetta.«example.test/compiler/pipeline»
@@ -528,7 +526,7 @@ def leafLink (value : List UInt8) : Link := .More (.mk (.Leaf (.mk value [] none
 theorem firstFailure :
     Run .mk (Tree.Branch (.mk (leafLink [49]) (leafLink [50]) none))
       = .error [⟨[99, 104, 101, 99, 107], [99, 104, 101, 99, 107, 46, 102, 105, 114, 115, 116], [102, 105, 114, 115, 116], none, 7⟩] := by
-  rfl
+  cbv
 
 def expectedDiagnostic (code : UInt8) (detail : UInt64) : GoLean.«example.test/compiler/build».Diagnostic :=
   ⟨[99, 111, 108, 108, 101, 99, 116], [code], [],
@@ -538,32 +536,27 @@ theorem allFindings :
     Gosetta.«example.test/compiler/collectpipeline».Run .mk (Tree.Branch (.mk (leafLink [49]) (leafLink [50]) none))
       = .error [expectedDiagnostic 97 1, expectedDiagnostic 98 2, expectedDiagnostic 99 3,
           expectedDiagnostic 100 4, expectedDiagnostic 101 5] := by
-  rfl
+  cbv
 
 theorem emptyFailure :
-    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk [51] [] none)) = .error [] := by
-  rfl
+    GoLean.«example.test/compiler/collect».Run (.Leaf (.mk [51] [] none)) = .error [] := by
+  cbv
 
 theorem validTree :
-    Gosetta.«example.test/compiler/collect».Run (.Leaf (.mk [48] [] none)) = .ok (.Leaf (.mk [48] [] none)) := by
-  rfl
+    GoLean.«example.test/compiler/collect».Run (.Leaf (.mk [48] [] none)) = .ok (.Leaf (.mk [48] [] none)) := by
+  cbv
 
 open GoLean.«example.test/compiler/spanir» in
 theorem loweringSelectsSpans (value left right branch : Option GoLean.«example.test/compiler/build».SourceSpan) :
-    Gosetta.«example.test/compiler/spanlower».Run
+    GoLean.«example.test/compiler/spanlower».Run
       (.Branch (.mk (.More (.mk (.Leaf (.mk [55] [] value)) left)) (.End (.mk right)) branch)) =
       .ok (.Pair (.mk branch (.Scalar (.mk [55])) (.Empty (.mk right)))) := by
-  rfl
+  cbv
 
 theorem listFindings :
     GoLean.«example.test/compiler/listcheck».Run ⟨[⟨1⟩, ⟨2⟩]⟩ =
       .error [⟨[], [], [], none, 1⟩, ⟨[], [], [], none, 2⟩] := by
-  rfl
-
-theorem listModelFindings :
-    Gosetta.«example.test/compiler/listcheck».Run ⟨[⟨1⟩, ⟨2⟩]⟩ =
-      .error [⟨[], [], [], none, 1⟩, ⟨[], [], [], none, 2⟩] := by
-  rfl
+  cbv
 
 open GoLean.«example.test/compiler/listast» in
 theorem abstractComposition :
@@ -608,8 +601,14 @@ func TestMutualDefinitions(t *testing.T) {
 		}
 		files[name] = string(content)
 	}
+	// The fixture uses the go-lean of this checkout, which a workspace may replace.
+	golean, err := exec.CommandContext(t.Context(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/frederik-jatzkowski/go-lean").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
 	files["go.mod"] = strings.Replace(files["go.mod"], "module github.com/frederik-jatzkowski/gosetta", "module example.test/compiler", 1) +
-		fmt.Sprintf("\nrequire github.com/frederik-jatzkowski/gosetta v0.0.0\nreplace github.com/frederik-jatzkowski/gosetta => %q\n", filepath.ToSlash(repo))
+		fmt.Sprintf("\nrequire github.com/frederik-jatzkowski/gosetta v0.0.0\nreplace github.com/frederik-jatzkowski/gosetta => %q\nreplace github.com/frederik-jatzkowski/go-lean => %q\n",
+			filepath.ToSlash(repo), filepath.ToSlash(strings.TrimSpace(string(golean))))
 	for name, content := range files {
 		path := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -629,21 +628,6 @@ func TestMutualDefinitions(t *testing.T) {
 	}
 	if _, changes, err = specload.Plan(root, "./..."); err != nil || len(changes) != 0 {
 		t.Fatalf("a second run changes %v, %v", changes, err)
-	}
-	// Replace the runtime pass by one that go-lean models.
-	reader, err := specload.NewReader(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const listcheck = "example.test/compiler/listcheck"
-	rendered, err := reader.Render(listcheck, "Spec", generator.StageLocation{Package: "listcheck", ImportPath: listcheck})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, file := range rendered {
-		if err := os.WriteFile(filepath.Join(root, "listcheck", file.Filename), []byte(file.Source), 0o644); err != nil {
-			t.Fatal(err)
-		}
 	}
 	run := func(program string, args ...string) {
 		t.Helper()

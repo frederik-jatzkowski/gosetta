@@ -190,8 +190,6 @@ func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile
 	}
 	if model != nil {
 		spec.ModelImport = model.importPath()
-		namespace := model.namespace()
-		spec.Assume = "//golean:assume preservesInput : ∀ program, " + namespace + ".Allows program (" + namespace + ".Observe Run program)"
 	}
 	body, err := defwriter.Render(spec)
 	if err != nil {
@@ -202,13 +200,12 @@ func (p *DefSpec) generate(ctx stageContext, model *leanPassModel) ([]SourceFile
 		spec.Package += "model"
 		spec.ModelOnly = true
 		spec.ModelImport = ""
-		spec.Assume = ""
 		spec.Sorts, spec.Imports = nil, nil
 		types, err := defwriter.Render(spec)
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, SourceFile{Filename: "model/types_gen.go", Source: types}, model.definitions(tree))
+		files = append(files, SourceFile{Filename: "model/types_gen.go", Source: types})
 	}
 	return files, nil
 }

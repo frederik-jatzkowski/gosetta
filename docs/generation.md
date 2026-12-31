@@ -5,10 +5,9 @@ One command generates all compiler stages of a module:
 ```sh
 go get -tool github.com/frederik-jatzkowski/gosetta/cmd/gosetta
 go tool gosetta generate ./...
-go tool go-lean transpile ./...
 ```
 
-`gosetta generate` finds each package with a function `Spec()` that returns a Gosetta spec, in files with the build tag `gosetta`. It orders the specs by their imports and includes specs of the same module that they depend on. It also creates the `lean.gen.go` files for go-lean enums, so `go-lean generate` is not needed. `go-lean transpile` stays a separate step for the Lean models of your helpers.
+`gosetta generate` finds each package with a function `Spec()` that returns a Gosetta spec, in files with the build tag `gosetta`. It orders the specs by their imports and includes specs of the same module that they depend on. It also creates the `lean.gen.go` files for go-lean enums, so `go-lean generate` is not needed.
 
 - Files are written only if every stage succeeds, and only if they change.
 - Generated files that no longer belong to a spec are deleted. Gosetta only touches files with its own or go-lean's header, and reports a handwritten file that has the name of a generated one.
@@ -18,6 +17,20 @@ go tool go-lean transpile ./...
 `gosetta generate --check ./...` writes nothing. It lists missing, outdated and leftover files and fails if there are any, for example in CI.
 
 Track the handwritten specs, helpers, and proofs. You can generate the Go and Lean artifacts locally or check them in.
+
+## Work without verification first
+
+A compiler needs no Lean at all. Add verification later, and only where you want it:
+
+| Level | Commands | Requirements |
+| --- | --- | --- |
+| Go only | `go tool gosetta generate ./...` | None for Lean. Helpers can use any Go. |
+| Modeled | also `go tool go-lean transpile ./...` and `lake build` | A `lakefile.toml`, and `//golean:export` on every helper that a spec uses. Helpers use only Go that go-lean can model, or the pass is [abstract](validation.md#use-go-that-go-lean-cannot-model). |
+| Proven | also laws and proofs | Proofs only for the properties you state. |
+
+`gosetta generate` never requires a helper to be modeled. If one isn't, `go-lean transpile` reports it by name. You can also transpile single packages.
+
+At every level, the helpers of transforms and graph projections must be in the `model` package of their pass. For transforms, `.Abstract()` lifts this rule.
 
 In this repository, run `task gosetta:generate` to generate the example compilers and their fixtures. `task test` runs the Go tests and `task verify` the Lean build. Both generate first.
 
@@ -102,8 +115,24 @@ A span carries a path and half-open byte offsets. Generated compiler
 code imports these runtime types from the compiler's own module. Spec factories
 and generation code use the `gosetta` tag.
 
-The generated Lean drivers use the same call order and data bindings as their
-Go counterparts. Model the local constructor with `//golean:export`. Parser
-and other abstract stages continue to use contracts.
+`go-lean transpile` translates the generated Go of definition, attribute,
+validation and lowering passes, so proofs about them are about the code that
+runs. For a pass in the package `internal/lowered`, it writes `lowered.lean` with
+the namespace `GoLean.«<import path>»`, which contains `Run` and the
+functions for each sort, such as `lowerExpr`. Every other Go file in such a
+package must also be one that go-lean can model, except tests and specs.
+
+These functions recurse over the tree. In proofs, unfold one step with
+`rw [lowerExpr.eq_def]`. `cbv` evaluates a pass on a concrete tree.
+
+Gosetta itself writes the Lean files of the other stages:
+
+- Transforms, graph projections and pipelines get a Lean model with the same
+  call order as the Go code. For transforms, a generated `matchesModel`
+  assumption connects the two.
+- Parsers, graph analyses and abstract passes get a contract. Enclosing
+  pipelines take the pass as a parameter.
+
+Mark the local diagnostic constructor with `//golean:export`.
 
 Gosetta places its generated Lean pass roots in the managed Lake library with the most specific matching local `srcDir`. Define distinct source directories and use a managed roots block for each library. Gosetta preserves handwritten roots and go-lean managed roots.

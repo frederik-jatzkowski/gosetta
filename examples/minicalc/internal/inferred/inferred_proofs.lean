@@ -1,11 +1,13 @@
-import examples.minicalc.internal.inferred.pass_gen
+import examples.minicalc.internal.inferred.inferred
 
 namespace GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred».Proofs
 
-open Gosetta.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred»
+open GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred»
 
 theorem integerLiteral (text span value index) :
-    runExpr index 0 (.IntLit (.mk text span value)) = .ok (.IntLit (.mk text span value 1), 2) := by
+    walkExpr (.IntLit (.mk text span value)) ⟨0, none, false, index⟩ =
+      ⟨.IntLit (.mk text span value 1), ⟨2, none, false, index⟩⟩ := by
+  rw [walkExpr.eq_def]
   rfl
 
 end GoLean.«github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/inferred».Proofs
