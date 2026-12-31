@@ -58,6 +58,20 @@ Gosetta reads specs and never runs them. A spec and the functions it calls to bu
 
 Run ordinary and `gosetta`-tagged Go tests after generation. Exercise the generated compiler end to end, including enabled and skipped optimizations when relevant.
 
+## Prefer helpers that can be verified later
+
+Write new helpers in the style that go-lean can model where this costs little. Adding verification then needs few rewrites.
+
+- Write pure, total functions with one unnamed result. Return failures as a `lean.Result`.
+- Use `lean.List`, `lean.Option`, `lean.OrderedMap`, and `lean.OrderedSet` instead of slices, pointers, and maps.
+- Initialize locals once with `:=` and return early instead of reassigning.
+- Traverse with `lean.FoldList` or `lean.FoldN` and a named step function instead of a loop or closure.
+- Declare enums with `//golean:generate:enum`, and write out all fields in struct literals.
+- Avoid package variables, interfaces, function values, and your own generics.
+- Keep code that needs other Go, such as `strconv`, in small helpers in a package of its own, and give it a pass of its own if possible. That pass can become abstract later without affecting the others.
+
+This is a preference, not a requirement. Use ordinary Go when the restricted style makes an algorithm unclear or too slow, and don't rewrite working helpers only for this.
+
 ## Optional: verify in Lean
 
 Building a compiler needs no Lean. When the user asks for Lean models or proofs, use the add-on skill `gosetta-lean`. If it is missing, install it with `go tool gosetta skills install --lean`.
