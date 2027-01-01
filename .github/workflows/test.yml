@@ -28,6 +28,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Two tests check generated code with Lean.
+      - uses: leanprover/lean-action@v1
+        with:
+          build: false
       - run: $TASK test
       - run: go vet ./...
       # The generated files are not in git, except for the list of modules in the lakefile.
