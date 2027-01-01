@@ -14,7 +14,6 @@ designed and approved one by one.
 
 | Direction | Next milestone |
 | --- | --- |
-| Reproducible setup | Exercise generation, tests, and verification from a clean checkout in CI. At the moment, CI only builds the documentation. |
 | Namespaces | Support several namespaces in one definition pass. Today, each needs its own definition pass, analysis pipeline, and attribute pass. |
 | Independent analyses | Let several analyses of one group read the same tree, so that they don't need a pipeline each. |
 | Attributes of variable length | Allow lists as attributes, for example for the registers that a call saves. Today, this needs a lowering to another IR. |
