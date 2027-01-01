@@ -155,7 +155,7 @@ This regenerates the target types and the complete [MiniCalc pipeline](minicalc.
 | `IR().Factory(build.Types())`, `Sort(name)`, `Spec(root, declarations...)` | Name sorts and build the target schema. |
 | `Record(sort, fields...)`, `Enum(sort, variants...)`, `Variant(name, fields...)` | Define records and enum payloads. |
 | `Field[T](name)`, `SortField(name, sort)`, `ListField(name, sort)`, `OptionalField(name, sort)` | Declare value, sort, list, and optional fields. |
-| `IR().LoweringFactory[C](upstream, ir)`, `Pass(initializer, rules...)`, `For[Variant]()` | Select the trees, context, and variant for lowering. |
+| `IR().LoweringFactory[C](upstream, ir)`, `Pass(initializer, rules...)`, `For[Variant]()` | Select the trees, context, and variant for lowering. The upstream is the spec that declares the tree: a syntax, IR, or attribute spec, not a lowering or validation. |
 | `Build(fn, args...)`, `Compute(helper)`, `Call(helper, args...)` | Apply a constructor or invoke a helper. |
 | `Sequence[I](steps...)`, `Emit(fn)` | Concatenate steps or emit a singleton list. |
 | `Child[R](selector)`, `Splice[I](selector)`, `Field(selector)` | Lower a child, list, or optional part, splice the lists that children produce, or read a field. |

@@ -74,6 +74,25 @@ Attribute Pass, use `FromDeclaration` and `FromReference` with a table
 producer spec such as `symbols.Spec()`. The generated passes
 share occurrence numbering, so the spec only needs to select the name.
 
+## Separate namespaces
+
+All declarations of a pass share one namespace. If functions, blocks and variables
+may have the same name, write one definition pass for each of them. Run all of these
+over the same tree, and resolve the names with one attribute pass per namespace
+afterwards. The tables still work in the later attribute passes, although these
+receive a tree with more attributes.
+
+An analysis group gives the results of a step to the next one. Definition passes that
+all read the same tree therefore need an
+[analysis pipeline](generation.md#compose-a-compiler) each:
+
+```go
+return f.Pipeline(
+    functionbindings.Spec(), blockbindings.Spec(), // one analysis pipeline each
+    functions.Spec(), blocks.Spec(),               // attribute passes
+)
+```
+
 ## Generate and verify
 
 Run the generation task from the module root to rebuild the MiniCalc definition pass and its consumers.

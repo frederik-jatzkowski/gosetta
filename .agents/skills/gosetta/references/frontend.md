@@ -8,6 +8,10 @@ Generate tokens first so grammar rules can refer to their Go types. Define your 
 
 Test tree shape for mixed precedence and associativity as well as acceptance. Exercise lexical and parser failures through the compiler entry point to check that the source span survives. Report semantic errors with `node.Span`, which the parser fills in and passes keep.
 
+## Keep quirks of the notation out of the AST
+
+If many constructs have a similar form, such as `mem.load(p)` and `alu.add(a, b)`, parse them with one general production and lower this CST to an AST with one variant per construct. The names of the operations then don't need to be keywords, and unknown ones get a clear error. Reserve only the words that decide how to parse. Another compiler can generate the AST directly, so place all checks that it also needs after the AST. Use the same names for what exists in both trees.
+
 ## Turn name spelling into binding identity
 
 Use a definition pass to collect scoped declarations. A block can use `ShadowingScope[Block]()` to inherit outer names. For a local declaration, `VisibleAfter[LetStmt]()` makes the binding visible after its initializer. Hoisted declarations can use `VisibleIn[Block]()` to activate at entry to the enclosing block.
@@ -24,6 +28,8 @@ return f.Pass(f.Rules(
 ```
 
 In the example above, `resolvedtree.Spec()` targets those three variants and adds their binding key. Downstream passes can now use that key for type lookup, assigning storage, or finding dependencies. Test that same-spelled names in nested scopes resolve to distinct keys and that initializers obey the visibility rule.
+
+For several namespaces, such as functions and variables, write one definition pass and one attribute pass each. Let all definition passes read the same tree, each in its own analysis pipeline, and put the attribute passes after them.
 
 ## Attach facts and diagnose at the right boundary
 

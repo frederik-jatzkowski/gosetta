@@ -19,6 +19,14 @@ func Spec() *gosetta.AttrTreeSpec[types.Type] {
 
 `f.OnAll()` gives the field to every variant. It replaces the list of `On` targets.
 
+An attribute is a scalar or a named struct of these, but not a list. If a pass decides
+something of variable length, such as the registers that a call has to save, lower to an
+IR with a `Field[lean.List[T]]` instead.
+
+The output package contains new Go types for all sorts of the tree, also for those
+without the field. A helper that takes a node of the input tree cannot be used for the
+output tree. Keep what many passes need, such as types, in a plain Go value.
+
 The pass spec
 supplies a rule for every declared variant:
 

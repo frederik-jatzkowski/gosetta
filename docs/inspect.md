@@ -83,5 +83,9 @@ The `inspect` packages are ordinary Go. go-lean ignores them, and proofs are abo
 the normal pipelines. Nothing in a pipeline imports its `inspect` package, so
 programs without an inspector do not contain it.
 
+Each `inspect` package imports its pipeline. A Go function that uses both, for example to
+offer `Compile` and `Inspect` side by side, must therefore be in another package than the
+pipeline's spec.
+
 A test in the package of a pipeline must use the external test package, such as
 `compiler_test`, to import its `inspect` package.
