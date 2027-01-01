@@ -210,9 +210,16 @@ func (t *Type) arguments(name string) []*Type {
 	if named == nil || t.PkgPath() != leanImport || named.Obj().Name() != name {
 		return nil
 	}
+	return t.typeArguments()
+}
+
+// typeArguments returns the type arguments of an instance of any generic type.
+func (t *Type) typeArguments() []*Type {
 	var args []*Type
-	for arg := range named.TypeArgs().Types() {
-		args = append(args, t.universe.Of(arg))
+	if named := t.named(); named != nil {
+		for arg := range named.TypeArgs().Types() {
+			args = append(args, t.universe.Of(arg))
+		}
 	}
 	return args
 }

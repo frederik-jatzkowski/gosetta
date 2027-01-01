@@ -78,10 +78,87 @@ func (r *attrRender) typeName(typ *Type) string {
 	if item, ok := listElement(typ); ok {
 		return listShape(r.typeName(item)).value
 	}
+	if value, ok := optionElement(typ); ok {
+		return optionShape(r.typeName(value)).value
+	}
 	if typ.PkgPath() == "" {
 		return typ.String()
 	}
-	return r.qualifier(typ.PkgPath()) + typ.Name()
+	name := r.qualifier(typ.PkgPath()) + typ.named().Obj().Name()
+	if args := typ.typeArguments(); len(args) != 0 {
+		names := make([]string, len(args))
+		for i, arg := range args {
+			names[i] = r.typeName(arg)
+		}
+		name += "[" + strings.Join(names, ",") + "]"
+	}
+	return name
+}
+
+// checkName reports types that typeName cannot render.
+func (r *attrRender) checkName(typ *Type) error {
+	if named := typ.named(); named != nil {
+		if typ.PkgPath() != "" && typ.PkgPath() != r.ctx.ImportPath && !named.Obj().Exported() {
+			return fmt.Errorf("unsupported type %s: generated code cannot use unexported types", typ)
+		}
+		for _, arg := range typ.typeArguments() {
+			if err := r.checkName(arg); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	// The name of an unnamed type is rendered without imports.
+	if strings.Contains(typ.String(), ".") {
+		return unsupportedType(typ)
+	}
+	return nil
+}
+
+// checkZero reports types for which zero cannot render a value.
+func (r *attrRender) checkZero(typ *Type) error {
+	if err := r.checkName(typ); err != nil {
+		return err
+	}
+	if _, ok := listElement(typ); ok || typ.isAny() {
+		return nil
+	}
+	if _, ok := optionElement(typ); ok {
+		return nil
+	}
+	switch typ.Kind() {
+	case reflect.Struct:
+		for field := range typ.Fields() {
+			if !field.IsExported() {
+				if typ.named() == nil {
+					return unsupportedType(typ)
+				}
+				continue
+			}
+			if err := r.checkZero(field.Type); err != nil {
+				return fmt.Errorf("%s.%s: %w", typ, field.Name, err)
+			}
+		}
+		return nil
+	case reflect.Slice, reflect.Array, reflect.Map, reflect.Pointer, reflect.Func, reflect.Chan, reflect.Interface:
+		return unsupportedType(typ)
+	}
+	return nil
+}
+
+func unsupportedType(typ *Type) error {
+	hint := "use a scalar, a named struct, lean.List, or lean.Option"
+	switch typ.Kind() {
+	case reflect.Slice, reflect.Array:
+		hint = "use lean.List"
+	case reflect.Map:
+		hint = "use lean.OrderedMap"
+	case reflect.Pointer:
+		hint = "use lean.Option"
+	case reflect.Struct:
+		hint = "use a named struct"
+	}
+	return fmt.Errorf("unsupported type %s: %s", typ, hint)
 }
 
 // listElement returns T for lean.List[T].
@@ -360,6 +437,9 @@ func (r *attrRender) zero(typ *Type) string {
 	}
 	if _, ok := listElement(typ); ok {
 		return r.typeName(typ) + "{}"
+	}
+	if value, ok := optionElement(typ); ok {
+		return "lean.None[" + r.typeName(value) + "]()"
 	}
 	switch typ.Kind() {
 	case reflect.Bool:

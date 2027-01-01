@@ -175,3 +175,112 @@ func NestedBuildAndCall() *gosetta.LowerSpec {
 		unless.Child[core.Expr](surface.Unless.UseBody),
 	)
 }
+
+func HelperResults() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.FromSummary, literal.Compute(mapping.Summarize), literal.Call(mapping.FindLast)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnSlice: unsupported type []core.Expr: use lean.List"
+func ReturnSlice() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UseSlice, literal.Call(mapping.ReturnSlice)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnSliceField: mapping.Fragment.Items: unsupported type []core.Expr: use lean.List"
+func ReturnSliceField() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UseSliceField, literal.Call(mapping.ReturnSliceField)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnNestedSlice: unsupported type []core.Expr: use lean.List"
+func ReturnNestedSlice() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UseNestedSlice, literal.Call(mapping.ReturnNestedSlice)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnArray: unsupported type [2]int: use lean.List"
+func ReturnArray() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UseArray, literal.Call(mapping.ReturnArray)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnMap: unsupported type map[string]int: use lean.OrderedMap"
+func ReturnMap() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UseMap, literal.Call(mapping.ReturnMap)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnPointer: unsupported type *core.Expr: use lean.Option"
+func ReturnPointer() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UsePointer, literal.Call(mapping.ReturnPointer)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnFunction: unsupported type func(): use a scalar"
+func ReturnFunction() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UseFunction, literal.Call(mapping.ReturnFunction)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnInterface: unsupported type error: use a scalar"
+func ReturnInterface() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UseInterface, literal.Call(mapping.ReturnInterface)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}
+
+// want "result of helper ReturnAnonymous: unsupported type struct{Item core.Expr}: use a named struct"
+func ReturnAnonymous() *gosetta.LowerSpec {
+	f := gosetta.IR().LoweringFactory[int64](surface.Grammar(), core.Schema())
+	literal := f.For[surface.Literal]()
+	return f.Pass(mapping.InitialContext,
+		literal.Call(mapping.UseAnonymous, literal.Call(mapping.ReturnAnonymous)),
+		f.For[surface.Group]().Child[core.Expr](surface.Group.UseInner),
+		f.For[surface.Unless]().Child[core.Expr](surface.Unless.UseBody),
+	)
+}

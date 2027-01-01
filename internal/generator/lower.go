@@ -432,6 +432,9 @@ func (a *lowerAnalysis) function(arg lowerArg) (string, *Type, lowerShape, bool,
 	fallible := resultFrom(out, nil, a.ctx.Compiler.Diagnostics)
 	if fallible {
 		out = lowerResultPayload(out)
+		if err := a.checkZero(out); err != nil {
+			return "", nil, lowerShape{}, false, fmt.Errorf("result of helper %s: %w", arg.value.(*Func).Name, err)
+		}
 	} else if lowerResultPayload(out) != nil {
 		return "", nil, lowerShape{}, false, fmt.Errorf("helper %s uses an incompatible error type", name)
 	}

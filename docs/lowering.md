@@ -129,6 +129,12 @@ lowering, and derive the names from the IDs.
 Fallible lowering helpers return shared diagnostics. The generated pipeline
 forwards them to its caller.
 
+A helper of `Emit`, `Compute`, or `Call` can return a scalar, a named struct, or a
+go-lean type such as `lean.List` or `lean.Option`, also nested. Generation reports
+slices, arrays, maps, pointers, functions, and interfaces with methods, also in the
+exported fields of a struct. Use `lean.List` instead of a slice. The context can have
+any type.
+
 The chained fixture uses the MiniCalc parser and runs definition collection,
 attributes, and validation between two lowerings. Regenerate and check it from
 the module root.

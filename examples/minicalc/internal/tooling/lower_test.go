@@ -32,6 +32,14 @@ func TestLowering(t *testing.T) {
 	if first < 0 || second <= first || !strings.Contains(source, "MakeUnless(") || !strings.Contains(source, "lowerExpr(node.Inner, step") {
 		t.Fatal(source)
 	}
+	testMapping(t, source, ".")
+	// This one only has to compile.
+	testMapping(t, sources["HelperResults"], "^$")
+}
+
+// testMapping compiles the mapping package with a generated lowering and runs its tests that match a pattern.
+func testMapping(t *testing.T, source, pattern string) {
+	t.Helper()
 	dir := t.TempDir()
 	emitted := filepath.Join(dir, "pass_gen.go")
 	if err := os.WriteFile(emitted, []byte(source), 0o600); err != nil {
@@ -49,7 +57,7 @@ func TestLowering(t *testing.T) {
 	if err := os.WriteFile(config, overlay, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "go", "test", "-overlay", config, "./testdata/desugar/mapping")
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-run", pattern, "-overlay", config, "./testdata/desugar/mapping")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("generated mapping failed: %v\n%s", err, output)
 	}
