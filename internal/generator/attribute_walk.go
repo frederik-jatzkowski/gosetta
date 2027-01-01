@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -375,7 +376,10 @@ func (r *attrRender) ruleExpression(p *AttrSpec, v attrVariant, rule *attrRule, 
 			if !typ.is("string") {
 				return "", false, false, fmt.Errorf("reference selector must return string")
 			}
-			expr = "entered." + input + ".ResolveAt(node." + field + ",entered.Clock)"
+			if spec := rule.table.spec; spec != nil && !slices.Contains(spec.namespaces, rule.namespace) {
+				return "", false, false, fmt.Errorf("unknown namespace %q: expected %s", rule.namespace, strings.Join(spec.namespaces, ", "))
+			}
+			expr = fmt.Sprintf("entered.%s.ResolveAt(%q,node.%s,entered.Clock)", input, rule.namespace, field)
 		}
 
 	}

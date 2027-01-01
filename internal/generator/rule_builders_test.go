@@ -48,8 +48,8 @@ func TestFactoriesTakeRulesInArgumentOrder(t *testing.T) {
 	ast := syntax.Spec(root, syntax.Productions(syntax.Production(root, "Empty")))
 	definitions := Passes().DefinitionFactory(ast)
 	declaration := definitions.Declare(node, p.method(ruleFixtures, "Node", "UseName"), definitions.VisibleAfter(node))
-	pass := definitions.Pass(definitions.Declarations(declaration), definitions.Scopes(definitions.IndependentScope(node)))
-	if len(pass.rules) != 1 || !pass.scopes[node] {
+	pass := definitions.Pass(definitions.Namespace("names", definitions.Declarations(declaration), definitions.Scopes(definitions.IndependentScope(node))))
+	if len(pass.rules) != 1 || !slices.Equal(pass.scopes[node], []namespaceScope{{"names", true}}) {
 		t.Fatal(pass.rules, pass.scopes)
 	}
 }

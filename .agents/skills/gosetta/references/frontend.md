@@ -22,14 +22,14 @@ Use an attribute tree to add the same binding-key field to declaration and use v
 f := gosetta.Attributes().PassFactory(resolvedtree.Spec(), syntax.Spec())
 return f.Pass(f.Rules(
     f.For[syntax.LetStmt]().FromDeclaration(symbols.Spec()),
-    f.For[syntax.AssignStmt]().FromReference(symbols.Spec(), syntax.AssignStmt.UseName),
-    f.For[syntax.VarExpr]().FromReference(symbols.Spec(), syntax.VarExpr.UseName),
+    f.For[syntax.AssignStmt]().FromReference(symbols.Spec(), "variables", syntax.AssignStmt.UseName),
+    f.For[syntax.VarExpr]().FromReference(symbols.Spec(), "variables", syntax.VarExpr.UseName),
 ))
 ```
 
 In the example above, `resolvedtree.Spec()` targets those three variants and adds their binding key. Downstream passes can now use that key for type lookup, assigning storage, or finding dependencies. Test that same-spelled names in nested scopes resolve to distinct keys and that initializers obey the visibility rule.
 
-For several namespaces, such as functions and variables, write one definition pass and one attribute pass each. Let all definition passes read the same tree, each in its own analysis pipeline, and put the attribute passes after them.
+For several namespaces, such as functions and variables, give the definition pass one `Namespace` each, with its own declarations and scopes. `FromReference` names the namespace to search, so one attribute pass can resolve all names. A variant declares a name in at most one namespace.
 
 ## Attach facts and diagnose at the right boundary
 

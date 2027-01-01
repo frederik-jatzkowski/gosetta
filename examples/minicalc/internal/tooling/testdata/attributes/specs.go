@@ -15,7 +15,14 @@ import (
 func SelectedTable() *gosetta.AttrSpec {
 	tree := gosetta.Attributes().TreeFactory[symbolsmodel.Key]()
 	f := gosetta.Attributes().PassFactory(tree.From(syntax.Spec(), "DefKey", tree.On[syntax.VarExpr]()), syntax.Spec())
-	return f.Pass(f.Rules(f.For[syntax.VarExpr]().FromReference(symbols.Spec(), syntax.VarExpr.UseName)))
+	return f.Pass(f.Rules(f.For[syntax.VarExpr]().FromReference(symbols.Spec(), "variables", syntax.VarExpr.UseName)))
+}
+
+// want "unknown namespace \"functions\": expected variables"
+func UnknownNamespace() *gosetta.AttrSpec {
+	tree := gosetta.Attributes().TreeFactory[symbolsmodel.Key]()
+	f := gosetta.Attributes().PassFactory(tree.From(syntax.Spec(), "DefKey", tree.On[syntax.VarExpr]()), syntax.Spec())
+	return f.Pass(f.Rules(f.For[syntax.VarExpr]().FromReference(symbols.Spec(), "functions", syntax.VarExpr.UseName)))
 }
 
 // want "field collision"

@@ -10,7 +10,7 @@ to be evaluated.
 | Toolchain | The specs use Go 1.27.1 generic methods. Gosetta pins go-lean as a Go tool, and Lean verification also needs Elan. |
 | Lexing | Rules match byte patterns built from literals and character classes with simple repetition. See the [lexer guide](lexer.md) for the supported pattern syntax. |
 | Parsing | The grammar must fit LALR(1). The generator rejects unresolved conflicts. The scanner and parser stop at the first error and cannot recover from it. |
-| Names | Definition visibility uses entry and exit anchors. All declarations of a definition pass share one namespace, so [separate namespaces](definitions.md#separate-namespaces) need a pass each. |
+| Names | Definition visibility uses entry and exit anchors. A variant declares a name in at most one [namespace](definitions.md#separate-namespaces). |
 | Attributes | Each attribute pass adds one named field and rebuilds the tree, with new Go types for all sorts. An attribute is a scalar or a named struct of these, but not a list. Stateful passes neither read nor publish indexes. |
 | Analysis | The steps of an analysis group run one after another, each on the result of the previous one. Passes that read the same tree need a group each. |
 | Lowering | Generated walks inherit typed context by default. A rule can derive a scoped context for a child. Rules cannot thread an updated state. For fresh registers and labels, number the nodes with a [stateful attribute pass](attributes.md#carry-a-state-through-the-tree) before the lowering. Helpers cannot return slices, maps, or pointers. |

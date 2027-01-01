@@ -9,10 +9,12 @@ import (
 
 func Spec() *gosetta.DefSpec {
 	f := gosetta.Passes().DefinitionFactory(first.Spec())
-	return f.Pass(f.Declarations(
-		f.Declare(first.Declare.UseName, f.VisibleAfter[first.Declare]()),
-	), f.Scopes(
-		f.IndependentScope[first.Program](),
-	),
-	)
+	return f.Pass(f.Namespace("names",
+		f.Declarations(
+			f.Declare(first.Declare.UseName, f.VisibleAfter[first.Declare]()),
+		),
+		f.Scopes(
+			f.IndependentScope[first.Program](),
+		),
+	))
 }

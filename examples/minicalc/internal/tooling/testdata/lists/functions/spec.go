@@ -10,11 +10,14 @@ import (
 
 func Spec() *gosetta.DefSpec {
 	f := gosetta.Passes().DefinitionFactory(syntax.Spec())
-	return f.Pass(f.Declarations(
-		f.Declare(syntax.FnDecl.UseName, f.VisibleIn[syntax.ProgramNode]()),
-		f.Declare(syntax.ParamNode.UseName, f.VisibleIn[syntax.FnDecl]()),
-	), f.Scopes(
-		f.IndependentScope[syntax.ProgramNode](),
-		f.ShadowingScope[syntax.FnDecl](),
+	return f.Pass(f.Namespace("names",
+		f.Declarations(
+			f.Declare(syntax.FnDecl.UseName, f.VisibleIn[syntax.ProgramNode]()),
+			f.Declare(syntax.ParamNode.UseName, f.VisibleIn[syntax.FnDecl]()),
+		),
+		f.Scopes(
+			f.IndependentScope[syntax.ProgramNode](),
+			f.ShadowingScope[syntax.FnDecl](),
+		),
 	))
 }

@@ -32,6 +32,7 @@ func (*DefSpec) compilerBinding() {}
 type defFactory struct{}
 type declarationsBlock struct{}
 type scopesBlock struct{}
+type namespaceBlock struct{}
 type definitionScope struct{}
 type visibilityBoundary struct{}
 type definitionRule struct{}
@@ -39,7 +40,11 @@ type definitionRule struct{}
 // DefinitionFactory creates a factory for collecting definitions from a tree.
 func (PassFactories) DefinitionFactory(upstream treeSpec) defFactory { panic(notRun) }
 
-func (defFactory) Pass(declarations declarationsBlock, scopes ...scopesBlock) *DefSpec {
+func (defFactory) Pass(namespaces ...namespaceBlock) *DefSpec { panic(notRun) }
+
+// Namespace groups declarations whose names don't conflict with those of other
+// namespaces, and the scopes that these names belong to. FromReference names it.
+func (defFactory) Namespace(name string, declarations declarationsBlock, scopes scopesBlock) namespaceBlock {
 	panic(notRun)
 }
 

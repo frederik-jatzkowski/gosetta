@@ -446,8 +446,8 @@ import (
 
 func Spec() *gosetta.DefSpec {
 	f := gosetta.Passes().DefinitionFactory(ast.Spec())
-	return f.Pass(f.Declarations(f.Declare(ast.Leaf.UseName, f.VisibleAfter[ast.Leaf]())),
-		f.Scopes(f.ShadowingScope[ast.Branch]()))
+	return f.Pass(f.Namespace("names", f.Declarations(f.Declare(ast.Leaf.UseName, f.VisibleAfter[ast.Leaf]())),
+		f.Scopes(f.ShadowingScope[ast.Branch]())))
 }
 `,
 

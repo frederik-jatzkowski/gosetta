@@ -11,21 +11,33 @@ import (
 
 type DefSpec struct {
 	specSource
-	upstream treeSpec
-	scopes   map[*Type]bool
-	rules    map[*Type]declaration
-	err      error
+	upstream   treeSpec
+	namespaces []string
+	scopes     map[*Type][]namespaceScope
+	rules      map[*Type]declaration
+	err        error
+}
+
+type namespaceScope struct {
+	namespace   string
+	independent bool
 }
 
 type declaration struct {
-	accessor string
-	anchor   *Type
-	after    bool
+	namespace string
+	accessor  string
+	anchor    *Type
+	after     bool
 }
 
 type defFactory struct{ upstream treeSpec }
 type declarationsBlock struct{ rules []definitionRule }
 type scopesBlock struct{ rules []definitionScope }
+type namespaceBlock struct {
+	name         string
+	declarations []definitionRule
+	scopes       []definitionScope
+}
 type definitionScope struct {
 	node        *Type
 	independent bool
@@ -43,27 +55,49 @@ type definitionRule struct {
 // DefinitionFactory creates a factory for collecting definitions from a tree.
 func (PassFactories) DefinitionFactory(upstream treeSpec) defFactory { return defFactory{upstream} }
 
-func (f defFactory) Pass(declarations declarationsBlock, scopes ...scopesBlock) *DefSpec {
-	spec := &DefSpec{specSource: sourceOf(f.upstream), upstream: f.upstream, scopes: make(map[*Type]bool), rules: make(map[*Type]declaration)}
-	if len(scopes) > 1 {
-		spec.fail(fmt.Errorf("definitions accept at most one scopes block"))
+// Namespace groups declarations and the scopes that their names belong to.
+func (defFactory) Namespace(name string, declarations declarationsBlock, scopes scopesBlock) namespaceBlock {
+	return namespaceBlock{name, declarations.rules, scopes.rules}
+}
+
+func (f defFactory) Pass(namespaces ...namespaceBlock) *DefSpec {
+	spec := &DefSpec{specSource: sourceOf(f.upstream), upstream: f.upstream, scopes: make(map[*Type][]namespaceScope), rules: make(map[*Type]declaration)}
+	if len(namespaces) == 0 {
+		spec.fail(fmt.Errorf("definition pass requires a namespace"))
 	}
-	if len(scopes) == 1 {
-		for _, scope := range scopes[0].rules {
-			if _, exists := spec.scopes[scope.node]; exists {
-				spec.fail(fmt.Errorf("duplicate scope rule for %s", scope.node))
-			}
-			spec.scopes[scope.node] = scope.independent
-		}
-	}
-	for _, rule := range declarations.rules {
-		spec.fail(rule.err)
-		if _, exists := spec.rules[rule.node]; exists {
-			spec.fail(fmt.Errorf("duplicate declaration rule for %s", rule.node))
-		}
-		spec.rules[rule.node] = rule.value
+	for _, namespace := range namespaces {
+		spec.add(namespace)
 	}
 	return spec
+}
+
+func (p *DefSpec) add(namespace namespaceBlock) {
+	if namespace.name == "" {
+		p.fail(fmt.Errorf("a namespace requires a name"))
+	}
+	if slices.Contains(p.namespaces, namespace.name) {
+		p.fail(fmt.Errorf("duplicate namespace %q", namespace.name))
+	}
+	if len(namespace.scopes) == 0 || len(namespace.declarations) == 0 {
+		p.fail(fmt.Errorf("namespace %q requires a scope and declaration rule", namespace.name))
+	}
+	p.namespaces = append(p.namespaces, namespace.name)
+	for _, scope := range namespace.scopes {
+		for _, other := range p.scopes[scope.node] {
+			if other.namespace == namespace.name {
+				p.fail(fmt.Errorf("duplicate scope rule for %s in namespace %q", scope.node, namespace.name))
+			}
+		}
+		p.scopes[scope.node] = append(p.scopes[scope.node], namespaceScope{namespace.name, scope.independent})
+	}
+	for _, rule := range namespace.declarations {
+		p.fail(rule.err)
+		if _, exists := p.rules[rule.node]; exists {
+			p.fail(fmt.Errorf("duplicate declaration rule for %s", rule.node))
+		}
+		rule.value.namespace = namespace.name
+		p.rules[rule.node] = rule.value
+	}
 }
 
 func (p *DefSpec) fail(err error) {
@@ -103,9 +137,6 @@ func (p *DefSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, er
 		return nil, p.err
 	}
 
-	if len(p.scopes) == 0 || len(p.rules) == 0 {
-		return nil, fmt.Errorf("definition pass requires a scope and declaration rule")
-	}
 	nodes := make([]*Type, 0, len(p.scopes)+len(p.rules))
 	for typ := range p.scopes {
 		nodes = append(nodes, typ)
@@ -117,7 +148,7 @@ func (p *DefSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, er
 	if err != nil {
 		return nil, err
 	}
-	spec := defwriter.Spec{Package: ctx.Package, AST: tree.ast, Root: tree.root}
+	spec := defwriter.Spec{Package: ctx.Package, AST: tree.ast, Root: tree.root, Namespaces: p.namespaces}
 	variants := map[string]bool{}
 	for _, sort := range tree.sorts {
 		for _, variant := range sort.variants {
@@ -158,17 +189,19 @@ func (p *DefSpec) generate(ctx stageContext, model *passModel) ([]SourceFile, er
 					v.Children = append(v.Children, child)
 				}
 			}
-			for typ, independent := range p.scopes {
-				if typ.Name() == v.Name {
-					v.Scope = true
-					v.Independent = independent
+			for typ, scopes := range p.scopes {
+				if typ.Name() != v.Name {
+					continue
+				}
+				for _, scope := range scopes {
+					v.Scopes = append(v.Scopes, defwriter.Scope{Namespace: scope.namespace, Independent: scope.independent})
 				}
 			}
 			for typ, decl := range p.rules {
 				if typ.Name() != v.Name {
 					continue
 				}
-				v.Accessor, v.Anchor, v.After = decl.accessor, decl.anchor.Name(), decl.after
+				v.Namespace, v.Accessor, v.Anchor, v.After = decl.namespace, decl.accessor, decl.anchor.Name(), decl.after
 				valid := false
 				for _, f := range rule.fields {
 					if "Use"+f.name == v.Accessor && f.typ == "string" {

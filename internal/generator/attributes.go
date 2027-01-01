@@ -27,7 +27,9 @@ type attrRule struct {
 	key     any
 	indexed bool
 	table   tableInput
-	indexes []indexProducer
+	// namespace is the one of the table that a reference looks up.
+	namespace string
+	indexes   []indexProducer
 }
 
 // tableInput names a definition table dependency.
@@ -82,8 +84,8 @@ func (r attrVariantFactory) Compute(fn *Func, indexes ...indexProducer) attribut
 func (r attrVariantFactory) FromDeclaration(table *DefSpec) attributeValue {
 	return r.value(attrRule{op: "declaration", table: tableFrom(table)})
 }
-func (r attrVariantFactory) FromReference(table *DefSpec, selector *Func) attributeValue {
-	return r.value(attrRule{op: "reference", table: tableFrom(table), input: selector})
+func (r attrVariantFactory) FromReference(table *DefSpec, namespace string, selector *Func) attributeValue {
+	return r.value(attrRule{op: "reference", table: tableFrom(table), namespace: namespace, input: selector})
 }
 func (r attributeValue) IndexBy(_ *Type, selector *Func) indexedAttribute {
 	r.rule.indexed, r.rule.key = true, selector

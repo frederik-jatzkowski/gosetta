@@ -12,6 +12,7 @@ type Spec struct {
 	HasLists           bool
 	Optionals          []Child
 	Imports            []Import
+	Namespaces         []string
 	ModelOnly          bool
 	ModelImport        string
 }
@@ -21,11 +22,16 @@ type Sort struct {
 	Variants []Variant
 }
 type Variant struct {
-	Name               string
-	Children           []Child
-	Scope, Independent bool
-	Accessor, Anchor   string
-	After, HasSpan     bool
+	Name     string
+	Children []Child
+	Scopes   []Scope
+	// Namespace, Accessor and Anchor are empty if the variant declares nothing.
+	Namespace, Accessor, Anchor string
+	After, HasSpan              bool
+}
+type Scope struct {
+	Namespace   string
+	Independent bool
 }
 type Child struct {
 	Field, Sort string
@@ -113,7 +119,8 @@ import (
 // Key is the source-order identity of a declaration.
 type Key struct { ID uint32 }
 
-// Binding records the name, lexical scope, and visibility boundary.
+// Binding records the name, lexical scope, and visibility boundary. Each scope
+// belongs to one namespace.
 // Obtain AvailableFrom through DefTable.Lookup, which resolves exit anchors.
 type Binding struct {
  Name string
@@ -135,7 +142,8 @@ type DefTable struct {
  Scopes lean.OrderedMap[uint64, ScopeInfo]
  Exits lean.OrderedMap[uint64, uint64]
  Declarations lean.OrderedMap[uint64, Key]
- OccurrenceScopes lean.OrderedMap[uint64, uint64]
+ // OccurrenceScopes contains the innermost scope of each namespace.
+ OccurrenceScopes lean.OrderedMap[uint64, lean.OrderedMap[string, uint64]]
 }
 
 // DeclarationAt looks up the key assigned at a node's entry timestamp.
@@ -144,10 +152,10 @@ func (table DefTable) DeclarationAt(occurrence uint64) lean.Option[Key] {
  return table.Declarations.Find(occurrence)
 }
 
-// ResolveAt finds the visible binding at a node's entry timestamp.
+// ResolveAt finds the visible binding of a namespace at a node's entry timestamp.
 //golean:export
-func (table DefTable) ResolveAt(name string, occurrence uint64) lean.Option[Key] {
- scopeID:=table.OccurrenceScopes.Find(occurrence)
+func (table DefTable) ResolveAt(namespace string, name string, occurrence uint64) lean.Option[Key] {
+ scopeID:=table.OccurrenceScopes.Find(occurrence).UnwrapOr(lean.OrderedMap[string,uint64]{}).Find(namespace)
  if !scopeID.IsSome() {return lean.None[Key]()}
  return resolveInScope(table,name,occurrence,scopeID.UnwrapOr(0))
 }
@@ -184,11 +192,6 @@ func (table DefTable) Insert(key Key, entry Binding) DefTable {
 
 {{end}}
 {{if not .ModelOnly}}
-type scope struct {
- Names lean.OrderedMap[string, {{if $.ModelImport}}model.{{end}}Key]
- ID uint64
-}
-
 {{if $.ModelImport}}func addScope(table model.DefTable, {{else}}func (table DefTable) addScope({{end}}id uint64,parent lean.Option[uint64]) {{if $.ModelImport}}model.{{end}}DefTable {
  return {{if $.ModelImport}}model.{{end}}DefTable{Entries:table.Entries,Scopes:table.Scopes.Insert(id,{{if $.ModelImport}}model.{{end}}ScopeInfo{Parent:parent,Names:lean.OrderedMap[string,{{if $.ModelImport}}model.{{end}}Key]{}}),Exits:table.Exits,Declarations:table.Declarations,OccurrenceScopes:table.OccurrenceScopes}
 }
@@ -197,8 +200,8 @@ type scope struct {
  return {{if $.ModelImport}}model.{{end}}DefTable{Entries:table.Entries,Scopes:table.Scopes,Exits:table.Exits.Insert(id,time),Declarations:table.Declarations,OccurrenceScopes:table.OccurrenceScopes}
 }
 
-{{if $.ModelImport}}func recordOccurrence(table model.DefTable, {{else}}func (table DefTable) recordOccurrence({{end}}id uint64,scopeID uint64) {{if $.ModelImport}}model.{{end}}DefTable {
- return {{if $.ModelImport}}model.{{end}}DefTable{Entries:table.Entries,Scopes:table.Scopes,Exits:table.Exits,Declarations:table.Declarations,OccurrenceScopes:table.OccurrenceScopes.Insert(id,scopeID)}
+{{if $.ModelImport}}func recordOccurrence(table model.DefTable, {{else}}func (table DefTable) recordOccurrence({{end}}id uint64,scopes lean.OrderedMap[string,uint64]) {{if $.ModelImport}}model.{{end}}DefTable {
+ return {{if $.ModelImport}}model.{{end}}DefTable{Entries:table.Entries,Scopes:table.Scopes,Exits:table.Exits,Declarations:table.Declarations,OccurrenceScopes:table.OccurrenceScopes.Insert(id,scopes)}
 }
 
 {{if $.ModelImport}}func recordDeclaration(table model.DefTable, {{else}}func (table DefTable) recordDeclaration({{end}}id uint64,key {{if $.ModelImport}}model.{{end}}Key,entry {{if $.ModelImport}}model.{{end}}Binding) {{if $.ModelImport}}model.{{end}}DefTable {
@@ -206,47 +209,50 @@ type scope struct {
  return {{if $.ModelImport}}model.{{end}}DefTable{Entries:table.Entries.Insert(key.ID,entry),Scopes:table.Scopes.Insert(entry.ScopeID,{{if $.ModelImport}}model.{{end}}ScopeInfo{Parent:info.Parent,Names:info.Names.Insert(entry.Name,key)}),Exits:table.Exits,Declarations:table.Declarations.Insert(id,key),OccurrenceScopes:table.OccurrenceScopes}
 }
 
+// state contains the innermost scope of each namespace.
 type state struct {
  Table {{if $.ModelImport}}model.{{end}}DefTable
- Scope scope
+ Scopes lean.OrderedMap[string,uint64]
+ NextScope uint64
  Clock uint64
  Next uint32
  Failure lean.Option[gosetta.Diagnostics]
 }
 
 func (s state) advance() state {
- return state{Table:s.Table,Scope:s.Scope,Clock:s.Clock+1,Next:s.Next,Failure:s.Failure}
+ return state{Table:s.Table,Scopes:s.Scopes,NextScope:s.NextScope,Clock:s.Clock+1,Next:s.Next,Failure:s.Failure}
 }
 
 func (s state) recordOccurrence() state {
- return state{Table:{{if $.ModelImport}}recordOccurrence(s.Table,{{else}}s.Table.recordOccurrence({{end}}s.Clock,s.Scope.ID),Scope:s.Scope,Clock:s.Clock,Next:s.Next,Failure:s.Failure}
+ return state{Table:{{if $.ModelImport}}recordOccurrence(s.Table,{{else}}s.Table.recordOccurrence({{end}}s.Clock,s.Scopes),Scopes:s.Scopes,NextScope:s.NextScope,Clock:s.Clock,Next:s.Next,Failure:s.Failure}
 }
 
-func (s state) open(independent bool) state {
- return state{Table:{{if $.ModelImport}}addScope(s.Table,{{else}}s.Table.addScope({{end}}s.Clock,scopeParent(independent,s.Scope.ID)),Scope:scope{Names:lean.OrderedMap[string,{{if $.ModelImport}}model.{{end}}Key]{},ID:s.Clock},Clock:s.Clock,Next:s.Next,Failure:s.Failure}
+func (s state) open(namespace string,independent bool) state {
+ return state{Table:{{if $.ModelImport}}addScope(s.Table,{{else}}s.Table.addScope({{end}}s.NextScope,scopeParent(independent,s.Scopes.Find(namespace))),Scopes:s.Scopes.Insert(namespace,s.NextScope),NextScope:s.NextScope+1,Clock:s.Clock,Next:s.Next,Failure:s.Failure}
 }
 
-func scopeParent(independent bool,id uint64) lean.Option[uint64] {
+func scopeParent(independent bool,outer lean.Option[uint64]) lean.Option[uint64] {
  if independent {return lean.None[uint64]()}
- return lean.Some(id)
+ return outer
 }
 
-func (s state) close(outer scope, id uint64) state {
- return state{Table:{{if $.ModelImport}}addExit(s.Table,{{else}}s.Table.addExit({{end}}id,s.Clock),Scope:outer,Clock:s.Clock+1,Next:s.Next,Failure:s.Failure}
+func (s state) close(outer lean.OrderedMap[string,uint64], id uint64) state {
+ return state{Table:{{if $.ModelImport}}addExit(s.Table,{{else}}s.Table.addExit({{end}}id,s.Clock),Scopes:outer,NextScope:s.NextScope,Clock:s.Clock+1,Next:s.Next,Failure:s.Failure}
 }
 
 func (s state) fail(code string,message string,span lean.Option[gosetta.SourceSpan]) state {
- return state{Table:s.Table,Scope:s.Scope,Clock:s.Clock,Next:s.Next,Failure:lean.Some(lean.Cons(gosetta.NewDiagnostic({{printf "%q" .Package}},code,message,span), gosetta.Diagnostics{}))}
+ return state{Table:s.Table,Scopes:s.Scopes,NextScope:s.NextScope,Clock:s.Clock,Next:s.Next,Failure:lean.Some(lean.Cons(gosetta.NewDiagnostic({{printf "%q" .Package}},code,message,span), gosetta.Diagnostics{}))}
 }
 
-func (s state) declare(name string,anchor uint64,after bool,span lean.Option[gosetta.SourceSpan]) state {
- if s.Scope.Names.Contains(name) {return s.fail("definitions.duplicate_name","duplicate declaration \""+name+"\"",span)}
+func (s state) declare(namespace string,name string,anchor uint64,after bool,span lean.Option[gosetta.SourceSpan]) state {
+ scopeID:=s.Scopes.Find(namespace).UnwrapOr(0)
+ info:=s.Table.Scopes.Find(scopeID).UnwrapOr({{if $.ModelImport}}model.{{end}}ScopeInfo{Parent:lean.None[uint64](),Names:lean.OrderedMap[string,{{if $.ModelImport}}model.{{end}}Key]{}})
+ if info.Names.Contains(name) {return s.fail("definitions.duplicate_name","duplicate declaration \""+name+"\"",span)}
  if s.Next == 4294967295 {return s.fail("definitions.too_many","declaration key space exhausted",span)}
  key:={{if $.ModelImport}}model.{{end}}Key{ID:s.Next}
  return state{
-  Table:{{if $.ModelImport}}recordDeclaration(s.Table,{{else}}s.Table.recordDeclaration({{end}}s.Clock,key,{{if $.ModelImport}}model.{{end}}Binding{Name:name,ScopeID:s.Scope.ID,Anchor:anchor,After:after,AvailableFrom:anchor}),
-  Scope:scope{Names:s.Scope.Names.Insert(name,key),ID:s.Scope.ID},
-  Clock:s.Clock,Next:s.Next+1,Failure:s.Failure,
+  Table:{{if $.ModelImport}}recordDeclaration(s.Table,{{else}}s.Table.recordDeclaration({{end}}s.Clock,key,{{if $.ModelImport}}model.{{end}}Binding{Name:name,ScopeID:scopeID,Anchor:anchor,After:after,AvailableFrom:anchor}),
+  Scopes:s.Scopes,NextScope:s.NextScope,Clock:s.Clock,Next:s.Next+1,Failure:s.Failure,
  }
 }
 
@@ -265,9 +271,9 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
   entered:=current.advance()
   {{$state:="entered"}}
   {{if or .Children .Accessor}}path:=ancestry.Insert({{printf "%q" .Name}},entered.Clock){{end}}
-  {{$outer:="current"}}
-  {{if .Accessor}}declared:={{$state}}.declare(node.{{.Accessor}}(),path.Find({{printf "%q" .Anchor}}).UnwrapOr(0),{{.After}},{{if .HasSpan}}node.Span{{else}}lean.None[gosetta.SourceSpan](){{end}}){{$state = "declared"}}{{$outer = "declared"}}{{end}}
-  {{if .Scope}}scoped:={{$state}}.open({{.Independent}}){{$state = "scoped"}}{{end}}
+  {{if .Accessor}}declared:={{$state}}.declare({{printf "%q" .Namespace}},node.{{.Accessor}}(),path.Find({{printf "%q" .Anchor}}).UnwrapOr(0),{{.After}},{{if .HasSpan}}node.Span{{else}}lean.None[gosetta.SourceSpan](){{end}}){{$state = "declared"}}{{end}}
+  {{range $i,$scope:=.Scopes}}scoped{{$i}}:={{$state}}.open({{printf "%q" $scope.Namespace}},{{$scope.Independent}})
+  {{$state = printf "scoped%d" $i}}{{end}}
   occurrence:={{$state}}.recordOccurrence(){{$state = "occurrence"}}
   {{range $i,$child:=.Children}}
   {{if $child.List}}
@@ -276,7 +282,7 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
   {{else}}step{{$i}}:=walk{{$child.Sort}}(node.{{$child.Field}},{{$state}},path){{end}}
   {{$state = printf "step%d" $i}}
   {{end}}
-  return {{$state}}.close({{if .Scope}}{{$outer}}.Scope{{else}}{{$state}}.Scope{{end}},entered.Clock)
+  return {{$state}}.close(current.Scopes,entered.Clock)
  {{end}}
  {{if $enum}}}
  return current.fail("definitions.invalid_declaration","unknown AST variant",lean.None[gosetta.SourceSpan]()){{end}}
@@ -305,8 +311,8 @@ func walk{{$variant}}{{.Field}}Step(value ast.{{.Sort}}, acc listState) lean.Fol
 // Run builds the immutable definition table for a tree.
 //golean:export
 func Run(program ast.{{.Root}}) lean.Result[{{if $.ModelImport}}model.{{end}}DefTable,gosetta.Diagnostics] {
- empty:={{if $.ModelImport}}model.{{end}}DefTable{Entries:lean.OrderedMap[uint32,{{if $.ModelImport}}model.{{end}}Binding]{},Scopes:lean.OrderedMap[uint64,{{if $.ModelImport}}model.{{end}}ScopeInfo]{},Exits:lean.OrderedMap[uint64,uint64]{},Declarations:lean.OrderedMap[uint64,{{if $.ModelImport}}model.{{end}}Key]{},OccurrenceScopes:lean.OrderedMap[uint64,uint64]{}}
- initial:=state{Table:{{if $.ModelImport}}addScope(empty,{{else}}empty.addScope({{end}}0,lean.None[uint64]()),Scope:scope{Names:lean.OrderedMap[string,{{if $.ModelImport}}model.{{end}}Key]{},ID:0},Clock:0,Next:0,Failure:lean.None[gosetta.Diagnostics]()}
+ empty:={{if $.ModelImport}}model.{{end}}DefTable{Entries:lean.OrderedMap[uint32,{{if $.ModelImport}}model.{{end}}Binding]{},Scopes:lean.OrderedMap[uint64,{{if $.ModelImport}}model.{{end}}ScopeInfo]{},Exits:lean.OrderedMap[uint64,uint64]{},Declarations:lean.OrderedMap[uint64,{{if $.ModelImport}}model.{{end}}Key]{},OccurrenceScopes:lean.OrderedMap[uint64,lean.OrderedMap[string,uint64]]{}}
+ initial:=state{Table:empty,Scopes:lean.OrderedMap[string,uint64]{},NextScope:0,Clock:0,Next:0,Failure:lean.None[gosetta.Diagnostics]()}{{range .Namespaces}}.open({{printf "%q" .}},true){{end}}
  result:=walk{{.Root}}(program,initial,lean.OrderedMap[string,uint64]{})
  if result.Failure.IsSome() {return lean.Err[{{if $.ModelImport}}model.{{end}}DefTable](result.Failure.UnwrapOr(gosetta.Diagnostics{}))}
  return lean.Ok[{{if $.ModelImport}}model.{{end}}DefTable,gosetta.Diagnostics](result.Table)

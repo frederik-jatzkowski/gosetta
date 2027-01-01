@@ -14,12 +14,14 @@ MiniCalc opens one scope for the program and declares a name for each
 ```go
 func Spec() *gosetta.DefSpec {
 	f := gosetta.Passes().DefinitionFactory(syntax.Spec())
-	return f.Pass(f.Declarations(
-		f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
-	), f.Scopes(
-		f.IndependentScope[syntax.ProgramNode](),
-	),
-	)
+	return f.Pass(f.Namespace("variables",
+		f.Declarations(
+			f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
+		),
+		f.Scopes(
+			f.IndependentScope[syntax.ProgramNode](),
+		),
+	))
 }
 ```
 
@@ -47,7 +49,7 @@ A grammar with blocks and function declarations could use:
 
 ```go
 f := gosetta.Passes().DefinitionFactory(syntax.Spec())
-spec := f.Pass(
+spec := f.Pass(f.Namespace("names",
     f.Declarations(
         f.Declare(syntax.FunctionDecl.UseName, f.VisibleIn[syntax.Block]()),
         f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
@@ -56,10 +58,10 @@ spec := f.Pass(
         f.IndependentScope[syntax.ProgramNode](),
         f.ShadowingScope[syntax.Block](),
     ),
-)
+))
 ```
 
-Group name and visibility rules in `Declarations` and scope rules in the optional `Scopes` block. Each declaration gets a key in traversal order. Multiple declaration rules
+Group name and visibility rules in `Declarations` and scope rules in the `Scopes` block. Each declaration gets a key in traversal order. Multiple declaration rules
 share the table and key sequence. Duplicate names in the same frame fail
 the pass with the code `definitions.duplicate_name`, a message such as
 `duplicate declaration "x"`, and the span of the second declaration's node.
@@ -78,22 +80,40 @@ share occurrence numbering, so the spec only needs to select the name.
 
 ## Separate namespaces
 
-All declarations of a pass share one namespace. If functions, blocks and variables
-may have the same name, write one definition pass for each of them. Run all of these
-over the same tree, and resolve the names with one attribute pass per namespace
-afterwards. The tables still work in the later attribute passes, although these
-receive a tree with more attributes.
-
-An analysis group gives the results of a step to the next one. Definition passes that
-all read the same tree therefore need an
-[analysis pipeline](generation.md#compose-a-compiler) each:
+Names of different namespaces don't conflict. If functions and variables may have the
+same name, give each its own `Namespace` with its declarations and scopes:
 
 ```go
-return f.Pipeline(
-    functionbindings.Spec(), blockbindings.Spec(), // one analysis pipeline each
-    functions.Spec(), blocks.Spec(),               // attribute passes
+return f.Pass(
+	f.Namespace("functions",
+		f.Declarations(f.Declare(ast.Function.UseName, f.VisibleIn[ast.Program]())),
+		f.Scopes(f.IndependentScope[ast.Program]()),
+	),
+	f.Namespace("variables",
+		f.Declarations(
+			f.Declare(ast.Global.UseName, f.VisibleAfter[ast.Global]()),
+			f.Declare(ast.Variable.UseName, f.VisibleIn[ast.Function]()),
+		),
+		f.Scopes(f.IndependentScope[ast.Program](), f.ShadowingScope[ast.Function]()),
+	),
 )
 ```
+
+One attribute pass can then resolve all names. A reference names its namespace, and the
+generator rejects one that the table doesn't have:
+
+```go
+f.For[ast.Function]().FromDeclaration(table),
+f.For[ast.Call]().FromReference(table, "functions", ast.Call.UseFunction),
+f.For[ast.VariableRead]().FromReference(table, "variables", ast.VariableRead.UseName),
+```
+
+- A scope rule only affects its own namespace. The same variant can open a scope in
+  several namespaces.
+- A variant declares a name in at most one namespace.
+- All namespaces share one key sequence, so a key identifies a declaration without its
+  namespace.
+- A variant that refers to names of two namespaces needs a second attribute pass.
 
 ## Generate and verify
 
@@ -109,9 +129,10 @@ go tool go-lean verify ./examples/minicalc/internal/symbols/...
 
 | eDSL | Purpose |
 | --- | --- |
-| `Passes().DefinitionFactory(upstream)`, `Pass(declarations, scopes...)` | Build a definition walk from declaration rules and an optional scopes block. |
+| `Passes().DefinitionFactory(upstream)`, `Pass(namespaces...)` | Build a definition walk from one or more namespaces. |
+| `Namespace(name, declarations, scopes)` | Group declarations with the scopes of their names. |
 | `Declarations(rules...)`, `Scopes(rules...)` | Group the two classes of rules. |
 | `IndependentScope[Variant]()`, `ShadowingScope[Variant]()` | Open a scope with outer bindings hidden or accessible, respectively. |
 | `Declare(nameSelector, visibility)` | Select a declaration variant and its generated string accessor. |
 | `VisibleIn[Anchor]()`, `VisibleAfter[Anchor]()` | Activate a binding on entry to or exit from the nearest matching anchor. |
-| `FromDeclaration(producer)`, `FromReference(producer, selector)` | Bind an attribute rule to the selected definition producer. |
+| `FromDeclaration(producer)`, `FromReference(producer, namespace, selector)` | Bind an attribute rule to the selected definition producer. |

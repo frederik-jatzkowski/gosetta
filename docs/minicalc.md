@@ -119,12 +119,14 @@ higher precedence. Parentheses produce a `GroupExpr` for later passes.
 ~~~go
 func Spec() *gosetta.DefSpec {
 	f := gosetta.Passes().DefinitionFactory(syntax.Spec())
-	return f.Pass(f.Declarations(
-		f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
-	), f.Scopes(
-		f.IndependentScope[syntax.ProgramNode](),
-	),
-	)
+	return f.Pass(f.Namespace("variables",
+		f.Declarations(
+			f.Declare(syntax.LetStmt.UseName, f.VisibleAfter[syntax.LetStmt]()),
+		),
+		f.Scopes(
+			f.IndependentScope[syntax.ProgramNode](),
+		),
+	))
 }
 ~~~
 
@@ -142,7 +144,7 @@ func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(resolvedtree.Spec(), syntax.Spec())
 	return f.Pass(f.Rules(
 		f.For[syntax.LetStmt]().FromDeclaration(bindings),
-		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
+		f.For[syntax.VarExpr]().FromReference(bindings, "variables", syntax.VarExpr.UseName),
 	))
 }
 ~~~

@@ -11,6 +11,8 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/bindings"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/compiler"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/functions"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/namespaces"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/namespaces/named"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/numbered"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/projection"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/resolved"
@@ -145,7 +147,7 @@ func TestListForms(t *testing.T) {
 func TestDeclarationOpensScope(t *testing.T) {
 	for _, test := range []struct{ name, source, want string }{
 		{"own name as parameter", "fn f(f: int) {}", "f in 1, f in 2"},
-		{"same parameters", "fn f(a: int) {} fn g(a: int) {}", "f in 1, a in 2, g in 1, a in 8"},
+		{"same parameters", "fn f(a: int) {} fn g(a: int) {}", "f in 1, a in 2, g in 1, a in 3"},
 		{"duplicate", "fn f(g: int) {} fn g() {} fn f() {}", `error: duplicate declaration "f"@26-35`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -161,6 +163,33 @@ func TestDeclarationOpensScope(t *testing.T) {
 				got = strings.Join(bindings, ", ")
 			}
 			if got != test.want {
+				t.Fatalf("got %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+// Functions, variables and types can have the same name. Keys are unique.
+func TestNamespaces(t *testing.T) {
+	for _, test := range []struct{ name, source, want string }{
+		{"same name", "type a = int fn a(a: int) {} fn b(b: int) { mark a; print b; }",
+			"(ProgramNode [(TypeDecl a (ScalarType)) (FnDecl a [(ParamNode a (ScalarType) (Key 2))] - [] (Key 1)) " +
+				"(FnDecl b [(ParamNode b (ScalarType) (Key 4))] - [(Mark [(LabelNode a (Key 1))]) (Print [(Variable b (Key 4))])] (Key 3))])"},
+		{"scopes of one namespace only", "fn a() {} fn b() { let a; if 1 { let a; mark a; print a; }; print a; }",
+			"(FnDecl b [] - [(Let a - (Key 2)) (If (Number 1) [(Let a - (Key 3)) (Mark [(LabelNode a (Key 0))]) (Print [(Variable a (Key 3))])] -) (Print [(Variable a (Key 2))])] (Key 1))"},
+		{"declared in another namespace", "fn a() {} fn b() { print a; }", `error: unresolved name "a"@25-26`},
+		{"visibility", "fn a() { mark a; }", `error: unresolved name "a"@14-15`},
+		{"duplicate function", "fn a() {} fn a() {}", `error: duplicate declaration "a"@10-19`},
+		{"duplicate variable", "fn a(a: int) { let a; }", `error: duplicate declaration "a"@15-20`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			program := mustParse(t, test.source)
+			table := namespaces.Run(program)
+			got := "error: " + messages(table)
+			if table.IsOk() {
+				got = describe(named.Run(program, value(table)))
+			}
+			if !strings.Contains(got, test.want) {
 				t.Fatalf("got %s, want %s", got, test.want)
 			}
 		})

@@ -62,7 +62,8 @@ func (attrVariantFactory[A, S]) Compute(helper any, indexes ...indexProducer) at
 
 func (attrVariantFactory[A, S]) FromDeclaration(table *DefSpec) attributeValue[S] { panic(notRun) }
 
-func (attrVariantFactory[A, S]) FromReference(table *DefSpec, selector func(S) string) attributeValue[S] {
+// FromReference looks up the selected name in a namespace of the table.
+func (attrVariantFactory[A, S]) FromReference(table *DefSpec, namespace string, selector func(S) string) attributeValue[S] {
 	panic(notRun)
 }
 

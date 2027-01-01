@@ -14,7 +14,7 @@ func Spec() *gosetta.AttrSpec {
 	f := gosetta.Attributes().PassFactory(resolvedtree.Spec(), syntax.Spec())
 	return f.Pass(f.Rules(
 		f.For[syntax.LetStmt]().FromDeclaration(bindings),
-		f.For[syntax.AssignStmt]().FromReference(bindings, syntax.AssignStmt.UseName),
-		f.For[syntax.VarExpr]().FromReference(bindings, syntax.VarExpr.UseName),
+		f.For[syntax.AssignStmt]().FromReference(bindings, "variables", syntax.AssignStmt.UseName),
+		f.For[syntax.VarExpr]().FromReference(bindings, "variables", syntax.VarExpr.UseName),
 	))
 }
