@@ -39,6 +39,31 @@ The page also works
 while the compiler is running, so it shows a pass that does not end. The arrow
 keys go to the previous and next step.
 
+Click on the source, or on a position in a tree, to follow it through the
+compiler. A click on the source selects the smallest node around it. The selection
+stays when you go to another step, and the nodes with the same span are
+highlighted. If there are none, the page highlights the smallest node around it.
+On a failed step, the position of the first error is selected.
+
+A node is written on one line, with its values in the order of the fields. If it
+is too long, its last fields move to their own rows until the rest fits:
+
+```
+Function "sum" Parameters [(Variable "p" (ScalarType 1))] Locals []
+  0 Block "entry"
+    8 items
+      0 Instruction (RegisterWrite "r1" RefType) (MemPtr "p" [])
+      ...
+    Return
+```
+
+A field shows its name only if it is next to a field of the same type, or if it
+has changed. Move the mouse over a value to see the name, or use "show names" to
+see all of them.
+
+The list of steps shows how many values and subtrees a step added, removed or
+changed.
+
 The text methods wait until the compilation has ended. Their output is made for
 `grep`, which suits scripts and coding agents. Except in the list of steps, every
 line contains the step, an event, the path of a node, its contents, and the

@@ -2,15 +2,18 @@ package inspect
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"errors"
 	"fmt"
 	"html/template"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,25 +92,33 @@ func (r *Recording) firstStep() int {
 // Limits of what one page shows.
 const (
 	maxItems = 100 // children of one node
-	maxNodes = 600
-	openSize = 60 // nodes of a subtree that starts open
+	maxRows  = 600
+	openSize = 400 // nodes of a subtree that starts open
 	maxLines = 400
 )
 
 type pageData struct {
 	Name           string
 	Running        bool
-	Steps          []row
+	Steps          []stepLink
 	Number         int
 	Step           row
-	Previous, Next int // 0 if there is none
+	Previous, Next string // links, empty if there is no such step
 	Messages       []message
 	Crash          string
 	Views          []viewLink
+	Names          viewLink // shows or hides the names of all fields
 	Trees          []tree
+	Selected       string // position of the selected source
+	Clear          string // link that removes the selection
 	Source         []sourceLine
 	Before, After  string // links to more source lines
 	HasSource      bool
+}
+
+type stepLink struct {
+	row
+	URL string
 }
 
 type viewLink struct {
@@ -116,31 +127,38 @@ type viewLink struct {
 }
 
 type tree struct {
+	ID    string
 	Title string
-	Up    string // link to the whole tree if only a part is shown
+	URL   string     // link to the whole tree if only a part is shown
+	Path  []viewLink // from the whole tree to the shown part
+	Note  string     // says if nothing matches the selection exactly
 	Node  *treeNode
 	Same  bool
 }
 
+// treeNode is a row, with the rows below it.
 type treeNode struct {
-	Label, Type, Text string
-	Fields            []treeField
-	Change            string
-	Was               string
-	Position, Mark    string // position and link that marks the source
-	Open              bool
-	Children          []*treeNode
-	More              string // link that shows hidden children
-	MoreText          string
-	Less              string // link to earlier items
+	Label          string
+	Parts          []part
+	Change         string
+	Position, Mark string // position and link that selects the source
+	Selected       bool
+	Open           bool
+	Children       []*treeNode
+	More           string // link that shows hidden children
+	MoreText       string
+	Less           string // link to earlier items
 }
 
-type treeField struct{ Name, Text, Change, Was string }
-
 type sourceLine struct {
-	Number              int
-	Before, Mark, After string
-	First               bool
+	Number int
+	Parts  []sourcePart
+}
+
+type sourcePart struct {
+	Text   string
+	URL    string // link that selects the smallest node around the text
+	Marked bool
 }
 
 func (r *Recording) servePage(w http.ResponseWriter, request *http.Request) {
@@ -163,14 +181,8 @@ func (r *Recording) servePage(w http.ResponseWriter, request *http.Request) {
 	}
 	query := request.URL.Query()
 	data := &pageData{
-		Name: r.name, Running: !finished, Steps: rows, Number: number, Step: rows[number-1],
+		Name: r.name, Running: !finished, Number: number, Step: rows[number-1],
 		HasSource: r.source != nil,
-	}
-	if number > 1 {
-		data.Previous = number - 1
-	}
-	if number < len(rows) {
-		data.Next = number + 1
 	}
 	r.mu.Lock()
 	data.Messages = r.messages(s)
@@ -179,7 +191,27 @@ func (r *Recording) servePage(w http.ResponseWriter, request *http.Request) {
 	}
 	r.mu.Unlock()
 
+	mark := parseSpan(query.Get("mark"))
 	l := linker{path: request.URL.Path, query: query}
+	if mark != nil {
+		data.Clear = l.with("mark", "")
+	} else if len(data.Messages) != 0 {
+		mark = data.Messages[0].span
+	}
+	data.Selected = r.position(mark)
+	for _, row := range rows {
+		data.Steps = append(data.Steps, stepLink{row, stepURL(row.Number, mark, query.Get("names"))})
+	}
+	if number > 1 {
+		data.Previous = data.Steps[number-2].URL
+	}
+	if number < len(rows) {
+		data.Next = data.Steps[number].URL
+	}
+	data.Names = viewLink{"show names", l.with("names", "1"), query.Get("names") != ""}
+	if data.Names.Current {
+		data.Names.Name, data.Names.URL = "hide names", l.with("names", "")
+	}
 	views := []string{"result", "input"}
 	switch {
 	case v.value == nil:
@@ -198,10 +230,10 @@ func (r *Recording) servePage(w http.ResponseWriter, request *http.Request) {
 	for _, name := range views {
 		data.Views = append(data.Views, viewLink{name, l.with("view", name, "tree", "", "node", "", "from", ""), name == current})
 	}
+	spans := map[span]bool{} // of the shown nodes
 	show := func(id, title string, node *diffNode) {
-		t := r.tree(l, id, node)
-		t.Title = title
-		data.Trees = append(data.Trees, t)
+		node.collectSpans(spans)
+		data.Trees = append(data.Trees, r.tree(l, id, title, node, mark))
 	}
 	switch current {
 	case "changes":
@@ -218,11 +250,10 @@ func (r *Recording) servePage(w http.ResponseWriter, request *http.Request) {
 		show("index", "Index", whole(v.index, same))
 	}
 
-	mark := parseSpan(query.Get("mark"))
-	if mark == nil && len(data.Messages) != 0 {
-		mark = data.Messages[0].span
+	if len(spans) == 0 {
+		whole(v.input, same).collectSpans(spans)
 	}
-	r.sourceLines(data, l, mark)
+	r.sourceLines(data, l, mark, spans)
 
 	var out bytes.Buffer
 	if err := page.Execute(&out, data); err != nil {
@@ -234,6 +265,19 @@ func (r *Recording) servePage(w http.ResponseWriter, request *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(out.Bytes())
+}
+
+// stepURL returns the link to a step, which keeps the selection.
+func stepURL(number int, mark *span, names string) string {
+	l := linker{path: fmt.Sprintf("/steps/%d", number)}
+	return l.with("mark", markText(mark), "names", names)
+}
+
+func markText(s *span) string {
+	if s == nil {
+		return ""
+	}
+	return fmt.Sprintf("%d-%d", s.start, s.end)
 }
 
 // linker creates links to the current step with other parameters.
@@ -262,8 +306,8 @@ func (l linker) with(pairs ...string) string {
 
 // tree prepares the part of a tree that the parameters tree, node and from
 // select. A node is a path of child numbers such as 0.12.
-func (r *Recording) tree(l linker, id string, root *diffNode) tree {
-	t := tree{Same: id == "changes" && root.change == same}
+func (r *Recording) tree(l linker, id, title string, root *diffNode, mark *span) tree {
+	t := tree{ID: id, Title: title, Same: id == "changes" && root.change == same}
 	from, path := 0, ""
 	if l.query.Get("tree") == id {
 		if from, _ = strconv.Atoi(l.query.Get("from")); from < 0 {
@@ -276,15 +320,77 @@ func (r *Recording) tree(l linker, id string, root *diffNode) tree {
 			}
 			root = root.children[i]
 			path = join(path, i)
+			t.Path = append(t.Path, viewLink{root.label, l.with("tree", id, "node", path, "from", ""), false})
 		}
 		if path != "" || from != 0 {
-			t.Up = l.with("tree", "", "node", "", "from", "")
+			t.URL = l.with("tree", "", "node", "", "from", "")
+		}
+		if path != "" {
+			t.Path[len(t.Path)-1].Current = true
 		}
 	}
-	budget := maxNodes
-	p := treePrinter{r, l, id, &budget}
-	t.Node = p.node(root, path, from, 0)
+	selected := root.closest(mark)
+	if mark != nil && id != "index" && root.kind != scalar {
+		switch {
+		case selected == nil:
+			t.Note = "Nothing here comes from " + r.position(mark) + "."
+		case *selected != *mark:
+			t.Note = "Nothing here comes from exactly " + r.position(mark) + ". The closest node is highlighted."
+		}
+	}
+	budget := maxRows
+	p := treePrinter{r, l, id, l.query.Get("names") != "", selected, &budget}
+	t.Node = p.node(rowRef{diffNode: root, label: root.label}, path, root.pathTo(selected), from, 0)
 	return t
+}
+
+func (d *diffNode) collectSpans(spans map[span]bool) {
+	if d.span != nil {
+		spans[*d.span] = true
+	}
+	for _, child := range d.children {
+		child.collectSpans(spans)
+	}
+}
+
+// closest returns the mark if a node has this span, or else the smallest span
+// around it. It returns nil if there is none.
+func (d *diffNode) closest(mark *span) *span {
+	if mark == nil {
+		return nil
+	}
+	var best *span
+	if s := d.span; s != nil && s.start <= mark.start && mark.end <= s.end {
+		best = s
+	}
+	for _, child := range d.children {
+		if s := child.closest(mark); s != nil && (best == nil || s.end-s.start < best.end-best.start) {
+			best = s
+		}
+	}
+	return best
+}
+
+// pathTo returns the child numbers that lead to the first node with a span, or
+// nil if there is none or the node itself has it.
+func (d *diffNode) pathTo(s *span) []int {
+	path, _ := d.find(s)
+	return path
+}
+
+func (d *diffNode) find(s *span) ([]int, bool) {
+	if s == nil {
+		return nil, false
+	}
+	if d.span != nil && *d.span == *s {
+		return nil, true
+	}
+	for i, child := range d.children {
+		if path, ok := child.find(s); ok {
+			return append([]int{i}, path...), true
+		}
+	}
+	return nil, false
 }
 
 func join(path string, i int) string {
@@ -294,69 +400,100 @@ func join(path string, i int) string {
 	return path + "." + strconv.Itoa(i)
 }
 
+func joinAll(path string, below []int) string {
+	for _, i := range below {
+		path = join(path, i)
+	}
+	return path
+}
+
 type treePrinter struct {
 	*Recording
 	linker
-	id     string
-	budget *int
+	id        string
+	showNames bool  // show the names of all fields
+	selected  *span // of the highlighted nodes
+	budget    *int  // rows that are left
+}
+
+func (p treePrinter) isSelected(d *diffNode) bool {
+	return p.selected != nil && d.span != nil && *d.span == *p.selected
+}
+
+// markLink returns the link that selects the source of a node.
+func (p treePrinter) markLink(s *span) string {
+	if p.source == nil {
+		return ""
+	}
+	return p.with("mark", markText(s))
 }
 
 var changeNames = map[change]string{same: "", added: "added", removed: "removed", modified: "modified", within: "within"}
 
-func (p treePrinter) node(d *diffNode, path string, from, depth int) *treeNode {
+// node returns the row of a node, and the rows below it. The target is the path
+// to the first selected node, if it is below.
+func (p treePrinter) node(d rowRef, path string, target []int, from, depth int) *treeNode {
 	*p.budget--
-	n := &treeNode{Label: d.label, Type: d.typ, Change: changeNames[d.change], Was: d.before}
-	switch d.kind {
-	case scalar:
-		n.Text = shorten(d.text)
-	case list, table:
-		n.Text = count(len(d.node.children))
-	}
+	n := &treeNode{Label: d.label, Change: changeNames[d.change], Selected: p.isSelected(d.diffNode)}
 	if d.span != nil {
-		n.Position = p.position(d.span)
-		if p.source != nil {
-			n.Mark = p.with("mark", fmt.Sprintf("%d-%d", d.span.start, d.span.end)) + "#mark"
-		}
+		n.Position, n.Mark = p.position(d.span), p.markLink(d.span)
 	}
-	type child struct {
-		*diffNode
-		index int
+	var rows []rowRef
+	n.Parts, rows = p.line(d.diffNode)
+	below := path // node that the rows belong to
+	if d.label == "" && len(n.Parts) != 0 {
+		n.Parts[0].Title = d.node.label
 	}
-	var children []child
-	for i, c := range d.children {
-		if d.kind == record && c.kind == scalar {
-			n.Fields = append(n.Fields, treeField{c.label, shorten(c.text), changeNames[c.change], c.before})
-			continue
-		}
-		children = append(children, child{c, i})
+	// The entries of a list do not need another row if nothing else is left.
+	if len(rows) == 1 && (rows[0].kind == list || rows[0].kind == table) {
+		below = joinAll(path, rows[0].path)
+		rows = p.fields(rows[0])
 	}
-	if len(children) == 0 {
+	if len(rows) == 0 {
 		return n
 	}
+	first := slices.IndexFunc(rows, func(row rowRef) bool { // leads to the first selected node
+		return len(target) >= len(row.path) && slices.Equal(target[:len(row.path)], row.path)
+	})
 	link := func(from int) string {
 		start := ""
 		if from != 0 {
 			start = strconv.Itoa(from)
 		}
-		return p.with("tree", p.id, "node", path, "from", start)
+		return p.with("tree", p.id, "node", below, "from", start)
 	}
 	// Unchanged parts of a comparison stay closed.
 	quiet := p.id == "changes" && d.change == same && depth != 0
-	if *p.budget <= 0 || quiet && d.size > openSize {
-		n.More, n.MoreText = link(0), "show "+count(len(children))
+	if first < 0 && (*p.budget <= 0 || quiet && d.size > openSize) {
+		n.More, n.MoreText = link(0), "show "+count(len(rows))
 		return n
 	}
-	n.Open = !quiet && (depth < 2 || d.size <= openSize || d.change == within)
-	from = min(from, len(children)-1)
+	n.Open = first >= 0 || n.Selected || d.change == within || !quiet && (depth < 2 || d.size <= openSize)
+	from = min(from, len(rows)-1)
+	if first >= 0 && from == 0 {
+		from = first / maxItems * maxItems
+	}
 	if from > 0 {
 		n.Less = link(max(from-maxItems, 0))
 	}
-	for i, c := range children[from:] {
-		if i == maxItems || *p.budget <= 0 {
-			n.More, n.MoreText = link(from+i), fmt.Sprintf("%d more", len(children)-from-i)
+	// Large nodes before the selected one must not use all rows.
+	reserve := 0
+	if first >= from {
+		reserve = *p.budget / 2
+		*p.budget -= reserve
+	}
+	for i, row := range rows[from:] {
+		i += from
+		var inner []int
+		if i == first {
+			*p.budget += reserve
+			inner = target[len(row.path):]
+		}
+		if i == from+maxItems || *p.budget <= 0 && i > first {
+			n.More, n.MoreText = link(i), fmt.Sprintf("%d more", len(rows)-i)
 			break
 		}
-		n.Children = append(n.Children, p.node(c.diffNode, join(path, c.index), 0, depth+1))
+		n.Children = append(n.Children, p.node(row, joinAll(path, row.path), inner, 0, depth+1))
 	}
 	return n
 }
@@ -379,8 +516,9 @@ func parseSpan(text string) *span {
 	return &span{uint(start), uint(end)}
 }
 
-// sourceLines adds the lines around the mark, or from the parameter line.
-func (r *Recording) sourceLines(data *pageData, l linker, mark *span) {
+// sourceLines adds the lines around the mark, or from the parameter line. Each
+// character is a link to the smallest of the spans around it.
+func (r *Recording) sourceLines(data *pageData, l linker, mark *span, spans map[span]bool) {
 	if r.source == nil {
 		return
 	}
@@ -400,6 +538,16 @@ func (r *Recording) sourceLines(data *pageData, l linker, mark *span) {
 	if last < len(lines) {
 		data.After = l.with("line", strconv.Itoa(last+1))
 	}
+	size := uint(len(r.source))
+	targets := make([]*span, size)
+	largest := slices.SortedFunc(maps.Keys(spans), func(a, b span) int {
+		return cmp.Or(cmp.Compare(b.end-b.start, a.end-a.start), cmp.Compare(a.start, b.start))
+	})
+	for _, s := range largest {
+		for i := s.start; i < min(s.end, size); i++ {
+			targets[i] = &s
+		}
+	}
 	offset := uint(0)
 	for i, line := range lines[:last] {
 		start := offset
@@ -407,13 +555,21 @@ func (r *Recording) sourceLines(data *pageData, l linker, mark *span) {
 		if i < first {
 			continue
 		}
-		text := strings.TrimRight(string(line), "\r\n")
-		shown := sourceLine{Number: i + 1, Before: text}
-		if mark != nil && mark.start < offset && mark.end > start {
-			from := min(max(mark.start, start)-start, uint(len(text)))
-			to := min(min(mark.end, offset)-start, uint(len(text)))
-			shown.Before, shown.Mark, shown.After = text[:from], text[from:to], text[to:]
-			shown.First = mark.start >= start
+		shown := sourceLine{Number: i + 1}
+		end := start + uint(len(bytes.TrimRight(line, "\r\n")))
+		isMarked := func(at uint) bool { return mark != nil && mark.start <= at && at < mark.end }
+		for from := start; from < end; {
+			to := from + 1
+			for to < end && targets[to] == targets[from] && isMarked(to) == isMarked(from) {
+				to++
+			}
+			part := sourcePart{Text: string(r.source[from:to]), Marked: isMarked(from)}
+			if targets[from] != nil && strings.TrimSpace(part.Text) != "" {
+				// The selected node can be outside of the shown part of a tree.
+				part.URL = l.with("mark", markText(targets[from]), "tree", "", "node", "", "from", "")
+			}
+			shown.Parts = append(shown.Parts, part)
+			from = to
 		}
 		data.Source = append(data.Source, shown)
 	}

@@ -13,37 +13,40 @@
 <h1>{{.Name}}</h1>
 {{if .Running}}<span class="running">running</span>{{end}}
 <nav>
-{{if .Previous}}<a id="previous" href="/steps/{{.Previous}}">← Previous</a>{{else}}<span>← Previous</span>{{end}}
-{{if .Next}}<a id="next" href="/steps/{{.Next}}">Next →</a>{{else}}<span>Next →</span>{{end}}
+{{if .Previous}}<a id="previous" href="{{.Previous}}">← Previous</a>{{else}}<span>← Previous</span>{{end}}
+{{if .Next}}<a id="next" href="{{.Next}}">Next →</a>{{else}}<span>Next →</span>{{end}}
 </nav>
 </header>
 <nav class="steps" aria-label="Steps">
 <ol>
-{{range .Steps}}<li><a href="/steps/{{.Number}}"{{if eq .Number $.Number}} aria-current="step"{{end}} title="{{.Kind}}, {{.Duration}}">
-<span class="number">{{.Number}}</span><span class="name depth-{{if gt .Depth 7}}7{{else}}{{.Depth}}{{end}}">{{.Name}}</span><span class="summary {{.Summary}}">{{.Summary}}</span></a></li>
+{{range .Steps}}<li><a href="{{.URL}}"{{if eq .Number $.Number}} aria-current="step"{{end}} title="{{.Name}} ({{.Kind}}), {{.Duration}}">
+<span class="number">{{.Number}}</span><span class="name depth-{{if gt .Depth 7}}7{{else}}{{.Depth}}{{end}}">{{.Short}}</span>{{template "summary" .}}</a></li>
 {{end}}</ol>
 </nav>
 <main>
 <h2>{{.Step.Name}}</h2>
-<p>Step {{.Number}}, {{.Step.Kind}}: <span class="summary {{.Step.Summary}}">{{.Step.Summary}}</span> in {{.Step.Duration}}</p>
+<p>Step {{.Number}}, {{.Step.Kind}}: {{template "summary" .Step}} in {{.Step.Duration}}</p>
 {{range .Messages}}<p class="message">{{if .Position}}<span class="position">{{.Position}}</span> {{end}}{{.Text}}</p>
 {{end}}{{with .Crash}}<pre class="message">{{.}}</pre>
-{{end}}<p class="views">{{range .Views}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</p>
+{{end}}<p class="views">{{range .Views}}<a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}<a class="names" href="{{.Names.URL}}">{{.Names.Name}}</a></p>
 <div class="trees{{if gt (len .Trees) 1}} columns{{end}}">
-{{range .Trees}}<section>
-<h3>{{.Title}}{{with .Up}} <a href="{{.}}">show all</a>{{end}}</h3>
-{{if .Same}}<p>No changes.</p>{{end}}
+{{range .Trees}}<section id="{{.ID}}">
+<h3>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}{{range .Path}} › {{if .Current}}{{.Name}}{{else}}<a href="{{.URL}}">{{.Name}}</a>{{end}}{{end}}</h3>
+{{if .Same}}<p>No changes.</p>{{end}}{{with .Note}}<p class="note">{{.}}</p>{{end}}
 <ul class="tree"><li>{{template "node" .Node}}</li></ul>
 </section>
 {{end}}</div>
 </main>
 {{if .HasSource}}<aside aria-label="Source">
-{{with .Before}}<a href="{{.}}">earlier lines</a>{{end}}
-<table>{{range .Source}}<tr><td class="number">{{.Number}}</td><td><pre>{{.Before}}{{if or .Mark .First}}<mark{{if .First}} id="mark"{{end}}>{{.Mark}}</mark>{{end}}{{.After}}</pre></td></tr>{{end}}</table>
+{{if .Selected}}<p>Selected: <mark>{{.Selected}}</mark>{{with .Clear}} <a href="{{.}}">clear</a>{{end}}</p>
+{{end}}{{with .Before}}<a href="{{.}}">earlier lines</a>{{end}}
+<table>{{range .Source}}<tr><td class="number">{{.Number}}</td><td><pre>{{range .Parts}}{{if .URL}}<a href="{{.URL}}">{{end}}{{if .Marked}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{if .URL}}</a>{{end}}{{end}}</pre></td></tr>{{end}}</table>
 {{with .After}}<a href="{{.}}">later lines</a>{{end}}
 </aside>{{end}}
 </body>
 </html>
 {{define "node"}}{{if or .Children .More}}{{if .Children}}<details{{if .Open}} open{{end}}><summary>{{template "head" .}}</summary>{{else}}{{template "head" .}}{{end}}
 <ul>{{with .Less}}<li><a href="{{.}}">earlier items</a></li>{{end}}{{range .Children}}<li>{{template "node" .}}</li>{{end}}{{if .More}}<li><a href="{{.More}}">{{.MoreText}}</a></li>{{end}}</ul>{{if .Children}}</details>{{end}}{{else}}{{template "head" .}}{{end}}{{end}}
-{{define "head"}}<span class="head {{.Change}}">{{with .Label}}<span class="label">{{.}}</span> {{end}}{{with .Type}}<span class="type">{{.}}</span> {{end}}{{with .Text}}<span class="text">{{.}}</span> {{end}}{{with .Was}}<del>{{.}}</del> {{end}}{{range .Fields}}<span class="field {{.Change}}"><span class="label">{{.Name}}</span> <span class="text">{{.Text}}</span>{{with .Was}} <del>{{.}}</del>{{end}}</span> {{end}}</span>{{if .Mark}}<a class="position" href="{{.Mark}}">{{.Position}}</a>{{else if .Position}}<span class="position">{{.Position}}</span>{{end}}{{end}}
+{{define "head"}}<span class="head{{with .Change}} {{.}}{{end}}{{if .Selected}} selected{{end}}">{{with .Label}}<span class="label">{{.}}</span> {{end}}{{range .Parts}}{{template "part" .}}{{end}}</span>{{if .Mark}} <a class="position" href="{{.Mark}}">{{.Position}}</a>{{else if .Position}} <span class="position">{{.Position}}</span>{{end}}{{end}}
+{{define "part"}}{{if .Mark}}<a class="{{.Class}}{{with .Change}} {{.}}{{end}}{{if .Selected}} selected{{end}}" title="{{.Title}}" href="{{.Mark}}">{{.Text}}</a>{{else if or .Class .Change .Title}}<span class="{{.Class}}{{with .Change}} {{.}}{{end}}{{if .Selected}} selected{{end}}"{{with .Title}} title="{{.}}"{{end}}>{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}
+{{define "summary"}}<span class="summary {{.Summary}}">{{if .Changes}}{{.Changes}} change{{if ne .Changes 1}}s{{end}}{{else}}{{.Summary}}{{end}}</span>{{end}}

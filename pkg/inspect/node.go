@@ -39,6 +39,7 @@ type span struct{ start, end uint }
 type node struct {
 	kind     nodeKind
 	label    string // field name, position or key
+	named    bool   // a field next to one of the same type
 	typ      string // name of a struct or enum variant
 	text     string // value of a scalar
 	span     *span
@@ -140,6 +141,7 @@ func (b builder) node(label string, value reflect.Value) *node {
 func (b builder) record(label string, value reflect.Value) *node {
 	typ := value.Type()
 	n := &node{kind: record, label: label, typ: typ.Name()}
+	var previous reflect.Type
 	for i := range typ.NumField() {
 		field := typ.Field(i)
 		if !field.IsExported() {
@@ -151,7 +153,13 @@ func (b builder) record(label string, value reflect.Value) *node {
 				continue
 			}
 		}
-		n.children = append(n.children, b.node(field.Name, value.Field(i)))
+		child := b.node(field.Name, value.Field(i))
+		if field.Type == previous {
+			n.children[len(n.children)-1].named = true
+			child.named = true
+		}
+		previous = field.Type
+		n.children = append(n.children, child)
 	}
 	return finish(n)
 }

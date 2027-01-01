@@ -37,7 +37,8 @@ type step struct {
 	input, value, index, diagnostics any
 	start                            time.Time
 	duration                         time.Duration
-	compared, changed                bool // changed is valid if compared is set
+	compared                         bool
+	changes                          int // number of changes, valid if compared is set
 }
 
 // Recording holds the results of all steps of a compilation. Its methods are
@@ -211,12 +212,27 @@ func (s *step) summary() string {
 	}
 	if !s.compared {
 		s.compared = true
-		s.changed = newNode("", s.input).hash != newNode("", s.value).hash
+		s.changes = countChanges(pair(newNode("", s.input), newNode("", s.value)))
 	}
-	if s.changed {
+	if s.changes != 0 {
 		return "changed"
 	}
 	return "unchanged"
+}
+
+// countChanges counts a changed value and an added or removed subtree once.
+func countChanges(nodes []*diffNode) int {
+	total := 0
+	for _, d := range nodes {
+		switch d.change {
+		case same:
+		case within:
+			total += countChanges(d.children)
+		default:
+			total++
+		}
+	}
+	return total
 }
 
 func typeName(typ reflect.Type) string {
@@ -229,8 +245,10 @@ type row struct {
 	Number   int
 	Depth    int
 	Name     string
+	Short    string // name without the path of the closest enclosing step
 	Kind     string
 	Summary  string
+	Changes  int
 	Duration string
 }
 
@@ -239,12 +257,31 @@ func (r *Recording) rows() []row {
 	defer r.mu.Unlock()
 	prefix := r.commonPrefix()
 	rows := make([]row, len(r.steps))
+	var open []int // steps that enclose the current one
 	for i, s := range r.steps {
 		duration := s.duration
 		if s.status == running {
 			duration = time.Since(s.start)
 		}
-		rows[i] = row{i + 1, s.depth, strings.TrimPrefix(s.stage.Package, prefix), s.stage.Kind, s.summary(), shortDuration(duration)}
+		name := strings.TrimPrefix(s.stage.Package, prefix)
+		open = open[:s.depth]
+		short := name
+		for j := len(open) - 1; j >= 0; j-- {
+			outer := rows[open[j]]
+			if name == outer.Name {
+				short = outer.Short
+				break
+			}
+			if rest, ok := strings.CutPrefix(name, outer.Name+"/"); ok {
+				short = rest
+				break
+			}
+		}
+		open = append(open, i)
+		rows[i] = row{
+			Number: i + 1, Depth: s.depth, Name: name, Short: short, Kind: s.stage.Kind,
+			Summary: s.summary(), Changes: s.changes, Duration: shortDuration(duration),
+		}
 	}
 	return rows
 }
