@@ -34,6 +34,8 @@ unresolved reference when it resolves names.
 - `ShadowingScope[Variant]()` opens a frame that can read visible bindings in
   its parent. A visible inner binding takes precedence over the same name
   in an outer frame.
+- A variant can declare a name and open a scope, like a function. The name
+  then belongs to the surrounding scope, not to the one that the variant opens.
 - `VisibleIn[Anchor]()` activates the binding on entry to the nearest
   matching node, including the declaration itself. Use a block anchor
   to hoist a declaration across its enclosing block.

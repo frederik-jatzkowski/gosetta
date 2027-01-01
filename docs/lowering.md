@@ -29,7 +29,7 @@ func Spec() *gosetta.IRSpec {
 }
 ```
 
-`Field[T]` adds a Go value field, `SortField` refers to another target sort, `ListField` adds a `lean.List` of that sort, and `OptionalField` a `lean.Option`. `Field` also accepts a `lean.List` of a scalar or named value struct. Sort descriptors can be used before their definitions.
+`Field[T]` adds a Go value field, `SortField` refers to another target sort, `ListField` adds a `lean.List` of that sort, and `OptionalField` a `lean.Option`. `Field` also accepts a `lean.List` of a scalar or named value struct. A generated go-lean enum is not a field type. Define it as a sort of the tree instead. Sort descriptors can be used before their definitions.
 
 Sorts may contain each other, for example a composite type with a list of items that have a type. The first enum variant supplies the zero value and must have a finite default. Lists and optional fields are empty by default. A record cannot contain itself through direct and optional fields alone, because Go stores them inline. Put an enum or a list in between.
 

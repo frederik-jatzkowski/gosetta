@@ -265,9 +265,10 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
   entered:=current.advance()
   {{$state:="entered"}}
   {{if or .Children .Accessor}}path:=ancestry.Insert({{printf "%q" .Name}},entered.Clock){{end}}
-  {{if .Scope}}scoped:=entered.open({{.Independent}}){{$state = "scoped"}}{{end}}
+  {{$outer:="current"}}
+  {{if .Accessor}}declared:={{$state}}.declare(node.{{.Accessor}}(),path.Find({{printf "%q" .Anchor}}).UnwrapOr(0),{{.After}},{{if .HasSpan}}node.Span{{else}}lean.None[gosetta.SourceSpan](){{end}}){{$state = "declared"}}{{$outer = "declared"}}{{end}}
+  {{if .Scope}}scoped:={{$state}}.open({{.Independent}}){{$state = "scoped"}}{{end}}
   occurrence:={{$state}}.recordOccurrence(){{$state = "occurrence"}}
-  {{if .Accessor}}declared:={{$state}}.declare(node.{{.Accessor}}(),path.Find({{printf "%q" .Anchor}}).UnwrapOr(0),{{.After}},{{if .HasSpan}}node.Span{{else}}lean.None[gosetta.SourceSpan](){{end}}){{$state = "declared"}}{{end}}
   {{range $i,$child:=.Children}}
   {{if $child.List}}
   step{{$i}}:=lean.FoldListUntil(node.{{$child.Field}},listState{State:{{$state}},Path:path},walk{{$variant}}{{$child.Field}}Step).State.State
@@ -275,7 +276,7 @@ func walk{{.Name}}(input ast.{{.Name}},current state,ancestry lean.OrderedMap[st
   {{else}}step{{$i}}:=walk{{$child.Sort}}(node.{{$child.Field}},{{$state}},path){{end}}
   {{$state = printf "step%d" $i}}
   {{end}}
-  return {{$state}}.close({{if .Scope}}current.Scope{{else}}{{$state}}.Scope{{end}},entered.Clock)
+  return {{$state}}.close({{if .Scope}}{{$outer}}.Scope{{else}}{{$state}}.Scope{{end}},entered.Clock)
  {{end}}
  {{if $enum}}}
  return current.fail("definitions.invalid_declaration","unknown AST variant",lean.None[gosetta.SourceSpan]()){{end}}

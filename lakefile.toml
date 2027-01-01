@@ -81,6 +81,8 @@ roots = [
   'examples.minicalc.internal.tooling.testdata.lists.compiler.compiler',
   'examples.minicalc.internal.tooling.testdata.lists.firstcheck.firstcheck',
   'examples.minicalc.internal.tooling.testdata.lists.firstcheck.model.firstcheckmodel',
+  'examples.minicalc.internal.tooling.testdata.lists.functions.functions',
+  'examples.minicalc.internal.tooling.testdata.lists.functions.model.functionsmodel',
   'examples.minicalc.internal.tooling.testdata.lists.indexed.all.all',
   'examples.minicalc.internal.tooling.testdata.lists.indexed.compiler.compiler',
   'examples.minicalc.internal.tooling.testdata.lists.indexed.counts.count.count',

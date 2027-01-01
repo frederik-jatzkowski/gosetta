@@ -10,6 +10,7 @@ import (
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/build"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/bindings"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/compiler"
+	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/functions"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/numbered"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/projection"
 	"github.com/frederik-jatzkowski/gosetta/examples/minicalc/internal/tooling/testdata/lists/resolved"
@@ -134,6 +135,32 @@ func TestListForms(t *testing.T) {
 			result := parse(test.source)
 			got := describe(result)
 			if !strings.Contains(got, test.want) {
+				t.Fatalf("got %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+// A node that declares a name and opens a scope belongs to the scope around it.
+func TestDeclarationOpensScope(t *testing.T) {
+	for _, test := range []struct{ name, source, want string }{
+		{"own name as parameter", "fn f(f: int) {}", "f in 1, f in 2"},
+		{"same parameters", "fn f(a: int) {} fn g(a: int) {}", "f in 1, a in 2, g in 1, a in 8"},
+		{"duplicate", "fn f(g: int) {} fn g() {} fn f() {}", `error: duplicate declaration "f"@26-35`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			result := functions.Run(mustParse(t, test.source))
+			got := "error: " + messages(result)
+			if result.IsOk() {
+				var bindings []string
+				entries := value(result).Entries
+				for id := uint32(0); entries.Contains(id); id++ {
+					binding := entries.Find(id).Get()
+					bindings = append(bindings, fmt.Sprintf("%s in %d", binding.Name, binding.ScopeID))
+				}
+				got = strings.Join(bindings, ", ")
+			}
+			if got != test.want {
 				t.Fatalf("got %s, want %s", got, test.want)
 			}
 		})
