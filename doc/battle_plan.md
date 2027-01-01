@@ -54,7 +54,7 @@ and [MiniCalc walkthrough](../docs/minicalc.md) in the same pass.
 
 | Gate | Deliverable and checks |
 | --- | --- |
-| **0 · Generation infrastructure** | Complete. Composer, CLI handler, transactional writer, harness configuration, and MkDocs. |
+| **0 · Generation infrastructure** | Complete. Composer, CLI handler, transactional writer, and MkDocs. |
 | **1 · Lexer** | Complete. Longest-match DFA, typed token payloads, and `tools/tokensgen`. Declaration order breaks equal-length matches. |
 | **2 · Syntax** | Complete. LALR(1) runtime, typed fluent spec, modeled recursive AST. Tests exercise precedence, grouping, and typed errors. |
 | **3A · Symbols** | Complete. `Passes().DefinitionFactory` builds an immutable binding table from the grammar, using generated name accessors and entry or exit visibility anchors. The table exposes lookups at AST occurrences. Verify deterministic keys, scoped visibility, and lookup after insertion. |
@@ -82,8 +82,6 @@ task gosetta:generate
 go build ./examples/minicalc/...
 go test ./...
 go test -tags=gosetta ./...
-go tool go-harness check
-go tool go-harness check --tags gosetta
 go tool go-lean verify ./examples/minicalc/internal/symbols
 python -m mkdocs build --strict
 ```

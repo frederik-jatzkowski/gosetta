@@ -1,8 +1,7 @@
 # CLI quickstart
 
-Use Go 1.27.1 or later. The module pins go-lean and go-harness as Go tools,
-so a standalone checkout can use `go tool go-lean` and
-`go tool go-harness`. Use a Go workspace if you need to test local changes
+Use Go 1.27.1 or later. The module pins go-lean as a Go tool,
+so a standalone checkout can use `go tool go-lean`. Use a Go workspace if you need to test local changes
 in a sibling tool checkout.
 
 Run the aggregate task from the Gosetta module root.

@@ -7,7 +7,7 @@ to be evaluated.
 
 | Area | Current boundary |
 | --- | --- |
-| Toolchain | The specs use Go 1.27.1 generic methods. Gosetta pins go-lean and go-harness as Go tools, and Lean verification also needs Elan. |
+| Toolchain | The specs use Go 1.27.1 generic methods. Gosetta pins go-lean as a Go tool, and Lean verification also needs Elan. |
 | Lexing | Rules match byte patterns built from literals and character classes with simple repetition. See the [lexer guide](lexer.md) for the supported pattern syntax. |
 | Parsing | The grammar must fit LALR(1). The generator rejects unresolved conflicts. The scanner and parser stop at the first error and cannot recover from it. |
 | Names | Definition visibility uses entry and exit anchors. All declarations of a definition pass share one namespace, so [separate namespaces](definitions.md#separate-namespaces) need a pass each. |
