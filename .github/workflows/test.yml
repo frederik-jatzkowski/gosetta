@@ -32,6 +32,9 @@ jobs:
       - uses: leanprover/lean-action@v1
         with:
           build: false
+      # The action adds a path that only Git Bash understands.
+      - if: runner.os == 'Windows'
+        run: cygpath -w "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: $TASK test
       - run: go vet ./...
       # The generated files are not in git, except for the list of modules in the lakefile.
